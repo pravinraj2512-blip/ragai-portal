@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAGAI All-in-One Online Service Center</title>
-  <link rel="stylesheet" href="./portal-style.css?v=42">
+  <link rel="stylesheet" href="./portal-style.css?v=43">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -13,11 +13,11 @@
   <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
   <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
   <!-- Bundled Offline QR Generator -->
-  <script src="./qrcode-gen.js?v=42"></script>
+  <script src="./qrcode-gen.js?v=43"></script>
   <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=42"></script>
+  <script src="./embedded-assets.js?v=43"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=42"></script>
+  <script src="./apps-engine.js?v=43"></script>
 </head>
 
 <body>
@@ -124,24 +124,6 @@
         <button class="btn btn-primary btn-lg" style="width:100%; margin-top:4px;" onclick="handlePortalLogin()">
           🔓 Login & Open Applications
         </button>
-
-        <!-- Quick Demo / Master Admin Helper Box -->
-        <div style="margin-top:18px; padding-top:14px; border-top:1px dashed #cbd5e1;">
-          <div style="font-size:12px; font-weight:700; color:#64748b; margin-bottom:8px;">
-            Quick Test Logins (Click to Fill):
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-amber btn-sm" onclick="quickFillLogin('admin', 'admin123')">
-              👑 Master Admin
-            </button>
-            <button class="btn btn-purple btn-sm" onclick="quickFillLogin('9876543210', '1234')">
-              🏢 Demo Distributor
-            </button>
-            <button class="btn btn-outline btn-sm" onclick="quickFillLogin('9123456780', '1234')">
-              🏪 Demo Retailer
-            </button>
-          </div>
-        </div>
       </div>
 
       <!-- NEW USER REGISTRATION FORM -->
@@ -2864,7 +2846,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=42"></script>
+  <script src="./portal-main.js?v=43"></script>
 </body>
 
 </html>
