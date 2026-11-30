@@ -1,0 +1,1 @@
+# Zero external dependencies required — portal_server.py uses Python 3 standard library
