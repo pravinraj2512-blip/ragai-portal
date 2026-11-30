@@ -1,0 +1,441 @@
+{
+    "photo": {
+        "type": "photo",
+        "value": "",
+        "pos": [
+            46,
+            529
+        ],
+        "size": [
+            430,
+            470
+        ],
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "side": "front",
+        "x": 46,
+        "y": 529,
+        "width": 430,
+        "height": 470
+    },
+    "head": {
+        "type": "text",
+        "value": "head",
+        "pos": [
+            1178,
+            515
+        ],
+        "size": [
+            799,
+            66
+        ],
+        "font_size": 65,
+        "font_mode": "Auto Mixed",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "front",
+        "x": 1178,
+        "y": 515,
+        "width": 799,
+        "height": 66
+    },
+    "father": {
+        "type": "text",
+        "value": "father",
+        "pos": [
+            1186,
+            609
+        ],
+        "size": [
+            791,
+            81
+        ],
+        "font_size": 65,
+        "font_mode": "Auto Mixed",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "front",
+        "x": 1186,
+        "y": 609,
+        "width": 791,
+        "height": 81
+    },
+    "dob": {
+        "type": "text",
+        "value": "dob",
+        "pos": [
+            1178,
+            708
+        ],
+        "size": [
+            200,
+            50
+        ],
+        "font_size": 48,
+        "font_mode": "Calibri",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": true,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "front",
+        "x": 1178,
+        "y": 708,
+        "width": 200,
+        "height": 50
+    },
+    "address": {
+        "type": "text",
+        "value": "address",
+        "pos": [
+            1182,
+            795
+        ],
+        "size": [
+            800,
+            200
+        ],
+        "font_size": 65,
+        "font_mode": "Auto Mixed",
+        "english_font_size": 45,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": true,
+        "line_spacing": 6,
+        "side": "front",
+        "x": 1182,
+        "y": 795,
+        "width": 800,
+        "height": 200
+    },
+    "ufc": {
+        "type": "text",
+        "value": "ufc",
+        "pos": [
+            65,
+            1034
+        ],
+        "size": [
+            200,
+            50
+        ],
+        "font_size": 55,
+        "font_mode": "Auto Mixed",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": true,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": false,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "front",
+        "x": 65,
+        "y": 1034,
+        "width": 200,
+        "height": 50
+    },
+    "card": {
+        "type": "text",
+        "value": "card",
+        "pos": [
+            67,
+            1136
+        ],
+        "size": [
+            200,
+            50
+        ],
+        "font_size": 45,
+        "font_mode": "Calibri",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": true,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "front",
+        "x": 67,
+        "y": 1136,
+        "width": 200,
+        "height": 50
+    },
+    "cardtype": {
+        "type": "text",
+        "value": "cardtype",
+        "pos": [
+            166,
+            1033
+        ],
+        "size": [
+            400,
+            50
+        ],
+        "font_size": 50,
+        "font_mode": "Calibri",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": true,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "front",
+        "font": "Calibri",
+        "x": 166,
+        "y": 1033,
+        "width": 400,
+        "height": 50
+    },
+    "shop": {
+        "type": "text",
+        "value": "shop",
+        "pos": [
+            874,
+            143
+        ],
+        "size": [
+            200,
+            50
+        ],
+        "font_size": 55,
+        "font_mode": "Calibri",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": true,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "back",
+        "x": 874,
+        "y": 143,
+        "width": 200,
+        "height": 50
+    },
+    "members": {
+        "type": "text",
+        "value": "members",
+        "pos": [
+            46,
+            101
+        ],
+        "size": [
+            677,
+            338
+        ],
+        "font_size": 65,
+        "font_mode": "TAM003",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": true,
+        "line_spacing": 6,
+        "side": "back",
+        "x": 46,
+        "y": 101,
+        "width": 677,
+        "height": 338
+    },
+    "year": {
+        "type": "text",
+        "value": "year",
+        "pos": [
+            886,
+            230
+        ],
+        "size": [
+            200,
+            50
+        ],
+        "font_size": 50,
+        "font_mode": "Calibri",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "back",
+        "x": 886,
+        "y": 230,
+        "width": 200,
+        "height": 50
+    },
+    "unique": {
+        "type": "text",
+        "value": "unique",
+        "pos": [
+            1006,
+            1168
+        ],
+        "size": [
+            200,
+            50
+        ],
+        "font_size": 30,
+        "font_mode": "Calibri",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "back",
+        "x": 1006,
+        "y": 1168,
+        "width": 200,
+        "height": 50
+    },
+    "qr": {
+        "type": "qr",
+        "value": "",
+        "pos": [
+            789,
+            387
+        ],
+        "size": [
+            456,
+            463
+        ],
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "side": "back",
+        "width": 456,
+        "height": 463,
+        "x": 789,
+        "y": 387
+    },
+    "member_count": {
+        "type": "text",
+        "value": "member_count",
+        "pos": [
+            674,
+            819
+        ],
+        "size": [
+            400,
+            50
+        ],
+        "font_size": 45,
+        "font_mode": "Calibri",
+        "english_font_size": 8,
+        "english_bold": true,
+        "color": "#000000",
+        "bg_color": "",
+        "bold": true,
+        "italic": false,
+        "underline": false,
+        "alignment": "left",
+        "visible": true,
+        "locked": false,
+        "rotation": 0,
+        "maintain_ratio": false,
+        "wrap": false,
+        "line_spacing": 6,
+        "side": "back",
+        "x": 674,
+        "y": 819,
+        "width": 400,
+        "height": 50
+    }
+}
