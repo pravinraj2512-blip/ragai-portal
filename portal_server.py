@@ -1,4 +1,5 @@
 import os
+import time
 import json
 import hmac
 import hashlib
@@ -10,6 +11,52 @@ from http.server import HTTPServer, ThreadingHTTPServer, SimpleHTTPRequestHandle
 from urllib.parse import urlparse, parse_qs
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+GITHUB_RAW_BASE = "https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main"
+AUTO_SYNC_FILES = ["index.html", "portal-main.js", "portal-style.css", "apps-engine.js"]
+
+
+def sync_files_from_github():
+    updated = []
+    ts = int(time.time())
+    for rel in AUTO_SYNC_FILES:
+        url = f"{GITHUB_RAW_BASE}/{rel}?t={ts}"
+        req = urllib.request.Request(url, headers={"User-Agent": "RAGAI-Cloud-Sync", "Cache-Control": "no-cache"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                if r.status == 200:
+                    new_bytes = r.read()
+                    local_path = os.path.join(BASE_DIR, rel)
+                    old_bytes = b""
+                    if os.path.isfile(local_path):
+                        with open(local_path, "rb") as lf:
+                            old_bytes = lf.read()
+                    if new_bytes and new_bytes != old_bytes:
+                        tmp_p = local_path + ".sync_tmp"
+                        with open(tmp_p, "wb") as wf:
+                            wf.write(new_bytes)
+                        os.replace(tmp_p, local_path)
+                        updated.append(rel)
+        except Exception:
+            pass
+    return updated
+
+
+def start_cloud_github_autosync():
+    # Only auto-pull from GitHub when running on Cloud (Render) so local edits on PC are never overwritten
+    if not (os.environ.get("RENDER") or os.environ.get("PORT", "8090") != "8090"):
+        return
+
+    def _loop():
+        while True:
+            try:
+                sync_files_from_github()
+            except Exception:
+                pass
+            time.sleep(20)
+
+    t = threading.Thread(target=_loop, daemon=True)
+    t.start()
+
 LAYOUT_JSON_PATH = os.path.join(
     BASE_DIR, "FamilyCardIDGenerator_V15_9_FIXED", "assets", "layout.json"
 )
@@ -358,6 +405,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    start_cloud_github_autosync()
     port = int(os.environ.get("PORT", "8090"))
     server = ThreadingHTTPServer(("0.0.0.0", port), PortalRequestHandler)
     print(f"RAGAI All-in-One Cloud Portal Server running at http://localhost:{port}")
