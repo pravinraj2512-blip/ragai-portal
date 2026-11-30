@@ -1,0 +1,2870 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAGAI All-in-One Online Service Center</title>
+  <link rel="stylesheet" href="./portal-style.css?v=42">
+  <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
+  <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
+  <script src="./DocumentScannerPro/libs/pdf.min.js"></script>
+  <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
+  <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
+  <!-- Bundled Offline QR Generator -->
+  <script src="./qrcode-gen.js?v=42"></script>
+  <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
+  <script src="./embedded-assets.js?v=42"></script>
+  <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
+  <script src="./apps-engine.js?v=42"></script>
+</head>
+
+<body>
+
+  <!-- ===================================================================== -->
+  <!-- TOP PERSISTENT HEADER (Visible Everywhere)                            -->
+  <!-- ===================================================================== -->
+  <header class="portal-header">
+    <div class="brand-box">
+      <div class="brand-logo">R</div>
+      <div class="brand-title">
+        <h1 id="portalHeaderTitle">RAGAI All-in-One Service Center</h1>
+        <p id="portalHeaderSub">Photo Print • Passport Photo • Smart Ration Card • Tamil Jathagam • Document Cleaner •
+          PDF Compressor • PDF ↔ JPG • UTI &amp; NSDL PAN Resizer</p>
+      </div>
+    </div>
+
+    <!-- Shown only when a user is logged in -->
+    <div class="header-right" id="loggedInHeaderBar" style="display: none;">
+      <button class="btn btn-outline btn-sm" id="btnBackToHome" onclick="showPortalHome()"
+        style="display: none; background:#1e293b; color:#fff; border-color:#475569;">
+        ⬅️ Back to All Apps
+      </button>
+
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="headerUserName" style="font-weight:700; font-size:14px;">User</span>
+        <span id="headerRoleBadge" class="role-badge role-retailer">RETAILER</span>
+      </div>
+
+      <!-- MONTHLY / YEARLY PLAN VALIDITY PILL -->
+      <button type="button" id="headerPlanStatusPill" onclick="openPlanSubscriptionModal()"
+        style="background:#1e3a8a; border:1.5px solid #60a5fa; color:#eff6ff; padding:6px 12px; border-radius:999px; font-size:12.5px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:6px;"
+        title="Click to View or Renew Monthly / Yearly Portal Plan">
+        <span>🗓️ Plan:</span>
+        <strong id="headerPlanStatusText" style="color:#fde047;">Active (30d)</strong>
+      </button>
+
+      <!-- PLAIN NUMBER WALLET (NO ₹ OR Rs. SYMBOL) -->
+      <div class="wallet-pill" id="headerWalletPill" title="Your Available Wallet Credits (Plain Number)">
+        <span>Wallet:</span>
+        <span class="wallet-number" id="headerWalletNumber">0</span>
+      </div>
+
+      <button class="btn btn-success btn-sm" id="btnOpenAddWallet" onclick="openAddWalletModal()">
+        ➕ Add Wallet (Min <span id="lblMinWalletBtn">100</span>)
+      </button>
+
+      <button class="btn btn-outline btn-sm" onclick="openPassbookModal()"
+        style="background:#1e293b; color:#e2e8f0; border-color:#475569;">
+        📜 History
+      </button>
+
+      <button class="btn btn-amber btn-sm" id="btnMasterAdminPanel" onclick="openAdminModal()" style="display: none;">
+        👑 Master Admin Control
+      </button>
+
+      <button class="btn btn-danger btn-sm" onclick="logoutPortalUser()">
+        🚪 Logout
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 1. LOGIN & NEW USER REGISTRATION VIEW                                 -->
+  <!-- ===================================================================== -->
+  <div id="authScreenView" class="auth-wrapper">
+    <!-- Left Info Card (Dynamic Common-Look Showcase of All Current & Future Applications) -->
+    <div class="hero-card">
+      <div id="lblLandingAppCountBadge"
+        style="display:inline-block; background:rgba(16,185,129,0.2); border:1px solid #34d399; color:#6ee7b7; font-size:12px; font-weight:800; padding:4px 12px; border-radius:999px; margin-bottom:10px;">
+        ✨ ALL 7 APPLICATIONS IN 1 WEBSITE
+      </div>
+      <h2>One Unified Portal for All Your Studio &amp; E-Sevai Works</h2>
+      <p class="lead" style="margin-bottom:14px;">
+        Create your account once, unlock every application together (including all future applications), and use any
+        service anytime with your Wallet Credits.
+      </p>
+
+      <!-- Dynamically populated 2-Column Common-Look Showcase Grid -->
+      <div class="hero-app-list" id="landingAppsShowcase"></div>
+    </div>
+
+    <!-- Right Login / Signup Card -->
+    <div class="auth-card">
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tabBtnLogin" onclick="switchAuthTab('login')">
+          🔑 Login (Existing User)
+        </button>
+        <button class="auth-tab" id="tabBtnRegister" onclick="switchAuthTab('register')">
+          📝 New User (Register)
+        </button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <div id="loginFormBox">
+        <div class="form-group">
+          <label>Mobile Number (or Username)</label>
+          <input type="text" id="loginMobile" class="form-input" placeholder="Enter your 10-digit Mobile Number">
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="password" id="loginPassword" class="form-input" placeholder="Enter your Password">
+        </div>
+        <button class="btn btn-primary btn-lg" style="width:100%; margin-top:4px;" onclick="handlePortalLogin()">
+          🔓 Login & Open Applications
+        </button>
+
+        <!-- Quick Demo / Master Admin Helper Box -->
+        <div style="margin-top:18px; padding-top:14px; border-top:1px dashed #cbd5e1;">
+          <div style="font-size:12px; font-weight:700; color:#64748b; margin-bottom:8px;">
+            Quick Test Logins (Click to Fill):
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-amber btn-sm" onclick="quickFillLogin('admin', 'admin123')">
+              👑 Master Admin
+            </button>
+            <button class="btn btn-purple btn-sm" onclick="quickFillLogin('9876543210', '1234')">
+              🏢 Demo Distributor
+            </button>
+            <button class="btn btn-outline btn-sm" onclick="quickFillLogin('9123456780', '1234')">
+              🏪 Demo Retailer
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- NEW USER REGISTRATION FORM -->
+      <div id="registerFormBox" style="display: none;">
+        <div class="form-group">
+          <label>Your Full Name / Shop Name *</label>
+          <input type="text" id="regName" class="form-input" placeholder="e.g. Sri Murugan E-Sevai & Studio">
+        </div>
+        <div class="form-group">
+          <label>Mobile Number (This will be your Login ID) *</label>
+          <input type="tel" id="regMobile" class="form-input" placeholder="Enter 10-digit Mobile Number" maxlength="10">
+        </div>
+        <div class="form-group">
+          <label>Create Password *</label>
+          <input type="password" id="regPassword" class="form-input" placeholder="Create a password to login">
+        </div>
+
+        <label style="display:block; font-size:13px; font-weight:700; color:#334155; margin-bottom:6px;">
+          Select Account Type (Unlocks All Applications) *
+        </label>
+        <div class="role-selector">
+          <div class="role-option selected" id="regRoleRetailerCard" onclick="selectRegistrationRole('retailer')">
+            <div class="r-title">🏪 Retailer</div>
+            <div class="r-sub">For Shops, Studios & Centers</div>
+            <div class="r-fee">One-Time Fee: ₹<span id="lblRegRetailerFee">500</span></div>
+          </div>
+          <div class="role-option" id="regRoleDistributorCard" onclick="selectRegistrationRole('distributor')">
+            <div class="r-title">🏢 Distributor</div>
+            <div class="r-sub">Dealer / Lower Per-Click Rate</div>
+            <div class="r-fee">One-Time Fee: ₹<span id="lblRegDistributorFee">1000</span></div>
+          </div>
+        </div>
+
+        <!-- DIRECT BANK UPI QR FOR ONE-TIME REGISTRATION -->
+        <div class="upi-payment-box">
+          <h4>Pay One-Time Joining Fee: ₹<span id="lblRegPayAmount">500</span></h4>
+          <p>
+            Scan with GPay, PhonePe, or Paytm. Money goes directly to Owner Bank Account (<strong
+              id="lblRegUpiId">ragai@upi</strong>).
+            <br><span style="color:#b45309; font-weight:700;">Note: First payment unlocks all apps (Starting Wallet =
+              0).</span>
+          </p>
+          <div class="qr-canvas-holder">
+            <canvas id="regUpiQrCanvas" width="170" height="170"></canvas>
+            <img id="regCustomQrImg" src="" alt="Bank QR"
+              style="display:none; width:170px; height:170px; object-fit:contain;">
+          </div>
+          <div style="text-align:left; margin-top:6px;">
+            <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">
+              Enter 12-Digit UPI Reference / UTR Number After Paying *
+            </label>
+            <input type="text" id="regUtrNumber" class="form-input"
+              placeholder="Enter 12-digit UPI UTR / Ref No (e.g. 431289451234)">
+          </div>
+        </div>
+
+        <button class="btn btn-success btn-lg" style="width:100%;" onclick="handleNewUserRegistration()">
+          ✅ I Have Paid — Create & Activate My Account
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 2. LOGGED-IN ALL APPLICATIONS HOME DASHBOARD                          -->
+  <!-- ===================================================================== -->
+  <div id="portalHomeView" class="dashboard-container" style="display: none;">
+    <div class="welcome-banner">
+      <div>
+        <h2 id="welcomeHeading">Welcome! Choose Any Application Below</h2>
+        <p id="welcomeSubtext">
+          All applications are unlocked for your account. Your Wallet Credits are deducted only when you click Print or
+          Download.
+        </p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn btn-success" onclick="openAddWalletModal()">
+          ➕ Add Wallet Credits (Min <span id="lblBannerMinLoad">100</span>)
+        </button>
+        <button class="btn btn-outline" onclick="openPassbookModal()"
+          style="background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.25);">
+          📜 View Wallet History
+        </button>
+      </div>
+    </div>
+
+    <!-- Common-Look Service Filter & Instant Search Bar (Scales to 20+ Future Apps) -->
+    <div class="portal-filter-bar">
+      <div class="cat-filter-pills" id="portalCategoryPills">
+        <button type="button" class="cat-filter-pill active" onclick="setPortalCategoryFilter('all')">✨ All
+          Services</button>
+        <button type="button" class="cat-filter-pill" onclick="setPortalCategoryFilter('photo')">📸 Photo &amp;
+          Studio</button>
+        <button type="button" class="cat-filter-pill" onclick="setPortalCategoryFilter('idcard')">🪪 ID &amp; PAN
+          Cards</button>
+        <button type="button" class="cat-filter-pill" onclick="setPortalCategoryFilter('pdf')">📄 PDF &amp; Document
+          Tools</button>
+        <button type="button" class="cat-filter-pill" onclick="setPortalCategoryFilter('astro')">📜 Astro &amp;
+          Horoscope</button>
+      </div>
+      <div class="portal-search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="portalAppSearchInput"
+          placeholder="Search any application (e.g. PAN, PDF, Photo, Ration)..." oninput="renderAppsGrid()">
+      </div>
+    </div>
+
+    <!-- All Applications Grid -->
+    <div class="apps-grid" id="portalAppsGrid"></div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 3. ACTIVE APPLICATION WORKSPACE VIEW                                  -->
+  <!-- ===================================================================== -->
+  <div id="activeAppWorkspaceView" class="app-workspace" style="display: none;">
+    <!-- Top Info Strip inside the active app -->
+    <div class="app-subbar">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <button class="btn btn-outline btn-sm" onclick="showPortalHome()">
+          ⬅️ All Applications
+        </button>
+        <div>
+          <strong id="activeAppTitle" style="font-size:16px; color:#0f172a;">Application Name</strong>
+          <span id="activeAppSubtitle" style="font-size:12.5px; color:#64748b; margin-left:8px;"></span>
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span id="activeAppCostPill" class="click-cost-badge">1 Click (Download / Print) = 10 Credits</span>
+      </div>
+    </div>
+
+    <!-- Common-Look Quick App Switcher Bar (Jump to any current or future app in 1 click) -->
+    <div class="workspace-app-strip" id="workspaceQuickAppStrip"></div>
+
+    <!-- A. IFRAME CONTAINER (For A4 Photo Sheet Maker & Clear Xerox Document Cleaner) -->
+    <div id="iframeAppContainer" style="display:none; flex:1; width:100%; min-height:calc(100vh - 122px);">
+      <iframe id="portalAppFrame" style="width:100%; height:calc(100vh - 122px); border:none; display:block;"></iframe>
+    </div>
+
+    <!-- B. BUILT-IN APP 2: PASSPORT SIZE PHOTO MAKER -->
+    <div id="passportAppContainer" class="workspace-split" style="display:none;">
+      <div class="panel-card">
+        <h3>🪪 Passport Size Photo Maker</h3>
+        <p class="sub">Make 8 Passport, Visa, PAN or Stamp photos on a 6×4 Inch (300 DPI) Sheet</p>
+
+        <!-- Photo 1 -->
+        <div
+          style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:13.5px;">📸 Photo 1 (Main Customer Photo)</strong>
+            <button class="btn btn-outline btn-sm" onclick="resetPassportCrop(1)">↺ Reset</button>
+          </div>
+          <input type="file" id="passPhoto1Input" accept="image/*" class="form-input" style="margin-bottom:8px;"
+            onchange="loadPassportPhoto(1, this)">
+          <div style="font-size:12px; font-weight:700; margin-bottom:2px;">
+            🔍 Zoom In / Out: <span id="lblPassZoom1" style="color:#2563eb;">1.00x (Normal)</span>
+          </div>
+          <input type="range" id="passZoom1" min="-1" max="1" step="0.02" value="0" style="width:100%;"
+            oninput="updatePassportPreview()">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <div>
+              <div style="font-size:11.5px; font-weight:700;">↕️ Move Up / Down</div>
+              <input type="range" id="passY1" min="-1" max="1" step="0.02" value="0" style="width:100%;"
+                oninput="updatePassportPreview()">
+            </div>
+            <div>
+              <div style="font-size:11.5px; font-weight:700;">↔️ Move Left / Right</div>
+              <input type="range" id="passX1" min="-1" max="1" step="0.02" value="0" style="width:100%;"
+                oninput="updatePassportPreview()">
+            </div>
+          </div>
+        </div>
+
+        <!-- Photo 2 (Optional 4+4 Split) -->
+        <div
+          style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:13.5px;">📸 Photo 2 (Optional: 4 + 4 Two People)</strong>
+            <button class="btn btn-outline btn-sm" onclick="clearPassportPhoto2()">❌ Clear</button>
+          </div>
+          <input type="file" id="passPhoto2Input" accept="image/*" class="form-input" style="margin-bottom:8px;"
+            onchange="loadPassportPhoto(2, this)">
+          <div style="font-size:12px; font-weight:700; margin-bottom:2px;">
+            🔍 Zoom In / Out: <span id="lblPassZoom2" style="color:#059669;">1.00x</span>
+          </div>
+          <input type="range" id="passZoom2" min="-1" max="1" step="0.02" value="0" style="width:100%;"
+            oninput="updatePassportPreview()">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+            <div>
+              <div style="font-size:11.5px; font-weight:700;">↕️ Move Up / Down</div>
+              <input type="range" id="passY2" min="-1" max="1" step="0.02" value="0" style="width:100%;"
+                oninput="updatePassportPreview()">
+            </div>
+            <div>
+              <div style="font-size:11.5px; font-weight:700;">↔️ Move Left / Right</div>
+              <input type="range" id="passX2" min="-1" max="1" step="0.02" value="0" style="width:100%;"
+                oninput="updatePassportPreview()">
+            </div>
+          </div>
+          <div style="margin-top:8px;">
+            <label style="font-size:12px; font-weight:700;">4 + 4 Arrangement:</label>
+            <select id="passSplitMode" class="form-select" onchange="updatePassportPreview()">
+              <option value="Split by Rows (Top 4 / Bottom 4)">Top 4 Photo 1 / Bottom 4 Photo 2</option>
+              <option value="Split by Columns (Left 4 / Right 4)">Left 4 Photo 1 / Right 4 Photo 2</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Photo Size & Border -->
+        <div class="form-group">
+          <label>Select Photo Size</label>
+          <select id="passPreset" class="form-select" onchange="updatePassportPreview()">
+            <option value="Standard Passport (3.5 x 4.5 cm)">Standard Passport Size (3.5 × 4.5 cm)</option>
+            <option value="US / India Visa (2 x 2 inch / 5.1 x 5.1 cm)">Visa Size (2 × 2 inch / 5.1 × 5.1 cm)</option>
+            <option value="PAN Card / Square (3.5 x 3.5 cm)">PAN Card Square Size (3.5 × 3.5 cm)</option>
+            <option value="Stamp Size (2.5 x 3.0 cm)">Stamp Size (2.5 × 3.0 cm)</option>
+          </select>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1.3fr 0.7fr; gap:10px; margin-bottom:12px;">
+          <div>
+            <label style="font-size:12.5px; font-weight:700;">Scissor Cutting Border</label>
+            <select id="passBorder" class="form-select" onchange="updatePassportPreview()">
+              <option value="Subtle Gray (Recommended for cutting)">Light Gray Line</option>
+              <option value="Dark Gray">Dark Gray Line</option>
+              <option value="Black">Black Line</option>
+              <option value="None">No Border</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:12.5px; font-weight:700;">Gap (px)</label>
+            <input type="number" id="passSpacing" class="form-input" value="16" min="0" max="60" step="2"
+              oninput="updatePassportPreview()">
+          </div>
+        </div>
+
+        <!-- Default Printer Paper Size & Auto Print Settings -->
+        <div
+          style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:11px 12px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <strong style="font-size:12.5px; color:#1e3a8a;">🖨️ Printer Paper Size & Print Settings (Default
+              Selected)</strong>
+            <span
+              style="font-size:10.5px; font-weight:800; background:#dbeafe; color:#1d4ed8; padding:2px 7px; border-radius:99px;">100%
+              Scale • 600 DPI</span>
+          </div>
+          <div class="form-group" style="margin-bottom:8px;">
+            <label style="font-size:11.5px; color:#1e40af;">Printer Paper Size (Auto-Sets Print Dialog Size &
+              Orientation)</label>
+            <select id="passPaperSize" class="form-select" onchange="onPassportPrinterSettingChange()">
+              <option value="6x4_landscape" selected>4×6 Inch Photo Paper — Landscape (6×4" • 8 Photos)</option>
+              <option value="4x6_portrait">4×6 Inch Photo Paper — Portrait (4×6" • 8 Photos)</option>
+              <option value="a4_top8">A4 Paper — Top 8 Photos Only (Save Bottom A4 Paper)</option>
+              <option value="a4_top5">A4 Paper — Top 1 Row (5 Photos • Save Bottom A4 Paper)</option>
+              <option value="a4_full">A4 Paper — Full Sheet (30 Passport Photos)</option>
+            </select>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="font-size:11.5px; font-weight:700; color:#1e40af;">Number of Copies</label>
+              <select id="passMaxCopies" class="form-select" onchange="onPassportPrinterSettingChange()">
+                <option value="all" selected>Auto Fill Paper</option>
+                <option value="4">4 Photos Only</option>
+                <option value="5">5 Photos Only</option>
+                <option value="6">6 Photos Only</option>
+                <option value="8">8 Photos (1 Pack)</option>
+                <option value="10">10 Photos</option>
+                <option value="12">12 Photos</option>
+                <option value="15">15 Photos</option>
+                <option value="20">20 Photos</option>
+                <option value="30">30 Photos (Full A4)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:11.5px; font-weight:700; color:#1e40af;">Margins & Scaling</label>
+              <select id="passMarginMode" class="form-select" onchange="onPassportPrinterSettingChange()">
+                <option value="borderless" selected>0mm Borderless (1:1)</option>
+                <option value="safe_margin">Safe 4mm Margin (1:1)</option>
+              </select>
+            </div>
+          </div>
+          <div id="lblPassPrinterAutoSummary"
+            style="margin-top:7px; font-size:11px; font-weight:700; color:#047857; background:#ecfdf5; border:1px solid #a7f3d0; padding:5px 8px; border-radius:7px;">
+            ✓ Auto-Selected: 4×6" Landscape • Margin: None (0mm) • Scale: 100% Actual Size
+          </div>
+        </div>
+
+        <!-- Final Service Action Buttons (Deducts Per-Click Credits) -->
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn btn-primary btn-lg" onclick="printPassportSheetNow()"
+            style="background:linear-gradient(135deg,#1d4ed8,#1e40af);">
+            🖨️ Direct Print Sheet Now (Auto Size & Settings)
+          </button>
+          <button class="btn btn-success" onclick="downloadPassportJPG()">
+            💾 Download 600 DPI Photo Sheet (JPG)
+          </button>
+          <button class="btn btn-outline" onclick="downloadPassportPDF()">
+            📄 Download Ready-to-Print PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Live Preview -->
+      <div class="panel-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div>
+            <h3 id="lblPassPreviewHeading">Live 6×4 Inch Sheet Preview (600 DPI Ultra-HD)</h3>
+            <p class="sub" id="passStatsLabel" style="margin-bottom:0;">Upload Photo 1 on the left to preview your
+              8-photo sheet.</p>
+          </div>
+        </div>
+        <div class="preview-dark-stage">
+          <canvas id="passportPreviewCanvas" width="900" height="600"
+            style="max-height:72vh; width:auto; max-width:100%;"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- C. BUILT-IN APP 3: SMART RATION CARD (FAMILY CARD) PRINT -->
+    <div id="smartCardAppContainer" class="workspace-three-col" style="display:none;">
+      <!-- Left: Front Card Preview -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+          <div>
+            <h3>Front Side Preview</h3>
+            <p class="sub" style="margin-bottom:6px;">Tamil Nadu Smart Family Card — Front</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnUnlockFrontCard"
+            onclick="toggleEasyCardAdjustMode()">
+            🔓 Unlock to Drag & Move
+          </button>
+        </div>
+
+        <!-- Easy Floating Helper Bar for Front Card (Visible when Unlocked) -->
+        <div id="easyFrontAdjustBar" class="easy-adjust-bar">
+          <div class="easy-adjust-row">
+            <span style="font-size:12px; font-weight:800; color:#38bdf8;">
+              👆 Click & Drag on Card — Selected: <strong id="lblEasyFrontSelected" style="color:#fde047;">Family Head
+                Name</strong>
+            </span>
+            <select id="selEasyFrontItem" class="le-select"
+              style="width:auto; padding:3px 8px; font-size:11.5px; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:6px;"
+              onchange="selectEasyCardItem('front', this.value)">
+              <option value="head">1. Family Head Name</option>
+              <option value="father">2. Father / Husband Name</option>
+              <option value="dob">3. Date of Birth</option>
+              <option value="address">11. Full Address</option>
+              <option value="card">4. Card Number</option>
+              <option value="cardtype">5. Card Type (PHH/NPHH)</option>
+              <option value="photo">📸 Family Head Photo Box</option>
+            </select>
+          </div>
+          <div class="easy-adjust-row">
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Move:</span>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('front', -2, 0)"
+                title="Move Left">⬅️</button>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('front', 0, -2)"
+                title="Move Up">⬆️</button>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('front', 0, 2)"
+                title="Move Down">⬇️</button>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('front', 2, 0)"
+                title="Move Right">➡️</button>
+            </div>
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Size:</span>
+              <button type="button" class="easy-mini-btn" onclick="easySizeSelected('front', -2)">➖ Smaller</button>
+              <button type="button" class="easy-mini-btn" onclick="easySizeSelected('front', 2)">➕ Bigger</button>
+            </div>
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Width:</span>
+              <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('front', -15)">↔️ -</button>
+              <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('front', 15)">↔️ +</button>
+            </div>
+            <button type="button" class="easy-mini-btn amber"
+              onclick="easyResetSingleField(easyAdjustState.frontSelected)">↺ Reset</button>
+            <button type="button" class="easy-mini-btn green" onclick="saveAndLockEasyCardLayout()">💾 Lock &
+              Save</button>
+          </div>
+        </div>
+
+        <div class="preview-dark-stage" style="min-height:340px;">
+          <canvas id="smartCardFrontCanvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Center: Applicant Details Form -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
+          <h3>💳 Smart Ration Card Details</h3>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillDemoSmartCard()">✨ Load Sample</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearSmartCardFields()">🧹 Clear
+              Fields</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="easyResetAllCardLayout()"
+              title="Restore Original Factory Positions">↺ Reset Layout</button>
+          </div>
+        </div>
+
+        <!-- Simple 1-Click Unlock Banner (Idea 1 + Idea 2 Combined) -->
+        <div id="easyUnlockBanner" class="easy-unlock-banner">
+          <div style="font-size:12.5px; font-weight:700; color:#1e3a8a;" id="lblEasyBannerText">
+            💡 Want to move Photo, Name, Address or QR? Unlock & drag directly on the card!
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btnMainEasyUnlock"
+            onclick="toggleEasyCardAdjustMode()">
+            🔓 Unlock Card to Drag & Align
+          </button>
+        </div>
+
+        <div style="max-height:58vh; overflow-y:auto; padding-right:6px;">
+          <div class="form-group">
+            <div class="field-header-with-tools">
+              <label>📸 Upload Family Head Photo (JPG / PNG)</label>
+              <div class="quick-field-tools">
+                <button type="button" class="q-btn size-btn" onclick="quickChangeBoxSize('photo', -6)"
+                  title="Smaller Photo Box">Photo ➖</button>
+                <button type="button" class="q-btn size-btn" onclick="quickChangeBoxSize('photo', 6)"
+                  title="Bigger Photo Box">Photo ➕</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('photo', -2, 0)">⬅️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('photo', 0, -2)">⬆️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('photo', 0, 2)">⬇️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('photo', 2, 0)">➡️</button>
+              </div>
+            </div>
+            <input type="file" id="scPhotoInput" accept="image/*" class="form-input"
+              onchange="handleSmartCardPhoto(this)">
+          </div>
+
+          <div style="background:#eff6ff; border:1px dashed #60a5fa; border-radius:8px; padding:6px 10px; margin-bottom:10px; font-size:11.5px; color:#1e3a8a; font-weight:600;">
+            💡 <strong>Tip:</strong> Highlight any single letter or word with your mouse and click <strong>A-</strong> or <strong>A+</strong> to resize <em>only that selected letter</em>!
+          </div>
+
+          <div class="form-group">
+            <div class="field-header-with-tools">
+              <label>1. Family Head Name (குடும்பத் தலைவர் பெயர்)</label>
+              <div class="quick-field-tools">
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('head', -2)"
+                  title="Smaller Letters (or Highlight a Letter & Click to Shrink Only That Letter)">A-</button>
+                <span class="q-badge" id="badgeSize_head">65</span>
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('head', 2)"
+                  title="Bigger Letters (or Highlight a Letter & Click to Grow Only That Letter)">A+</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('head', 0, -2)" title="Move Up">⬆️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('head', 0, 2)" title="Move Down">⬇️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('head', -2, 0)" title="Move Left">⬅️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('head', 2, 0)" title="Move Right">➡️</button>
+              </div>
+            </div>
+            <input type="text" id="scHead" class="form-input" placeholder="e.g. இராமசாமி"
+              onselect="recordSmartCardSelection('head')" onkeyup="recordSmartCardSelection('head')" onmouseup="recordSmartCardSelection('head')"
+              oninput="refreshSmartCardPreviews()">
+          </div>
+
+          <div class="form-group">
+            <div class="field-header-with-tools">
+              <label>2. Father / Husband Name (தந்தை / கணவர் பெயர்)</label>
+              <div class="quick-field-tools">
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('father', -2)"
+                  title="Smaller Letters (or Highlight a Letter & Click to Shrink Only That Letter)">A-</button>
+                <span class="q-badge" id="badgeSize_father">65</span>
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('father', 2)"
+                  title="Bigger Letters (or Highlight a Letter & Click to Grow Only That Letter)">A+</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('father', 0, -2)" title="Move Up">⬆️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('father', 0, 2)" title="Move Down">⬇️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('father', -2, 0)" title="Move Left">⬅️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('father', 2, 0)" title="Move Right">➡️</button>
+              </div>
+            </div>
+            <input type="text" id="scFather" class="form-input" placeholder="e.g. கந்தசாமி"
+              onselect="recordSmartCardSelection('father')" onkeyup="recordSmartCardSelection('father')" onmouseup="recordSmartCardSelection('father')"
+              oninput="refreshSmartCardPreviews()">
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group">
+              <div class="field-header-with-tools">
+                <label>3. Date of Birth (பிறந்த தேதி)</label>
+                <div class="quick-field-tools">
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('dob', -2)"
+                    title="Smaller Letters (or Highlight & Shrink)">A-</button>
+                  <span class="q-badge" id="badgeSize_dob">65</span>
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('dob', 2)"
+                    title="Bigger Letters (or Highlight & Grow)">A+</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('dob', 0, -2)" title="Move Up">⬆️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('dob', 0, 2)" title="Move Down">⬇️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('dob', -2, 0)" title="Move Left">⬅️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('dob', 2, 0)" title="Move Right">➡️</button>
+                </div>
+              </div>
+              <input type="text" id="scDob" class="form-input" placeholder="DD/MM/YYYY"
+                onselect="recordSmartCardSelection('dob')" onkeyup="recordSmartCardSelection('dob')" onmouseup="recordSmartCardSelection('dob')"
+                oninput="refreshSmartCardPreviews()">
+            </div>
+            <div class="form-group">
+              <div class="field-header-with-tools">
+                <label>4. Card Number (அட்டை எண்)</label>
+                <div class="quick-field-tools">
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('card', -2)"
+                    title="Smaller Letters (or Highlight & Shrink)">A-</button>
+                  <span class="q-badge" id="badgeSize_card">65</span>
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('card', 2)"
+                    title="Bigger Letters (or Highlight & Grow)">A+</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('card', 0, -2)" title="Move Up">⬆️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('card', 0, 2)" title="Move Down">⬇️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('card', -2, 0)" title="Move Left">⬅️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('card', 2, 0)" title="Move Right">➡️</button>
+                </div>
+              </div>
+              <input type="text" id="scCard" class="form-input" placeholder="333001234567"
+                onselect="recordSmartCardSelection('card')" onkeyup="recordSmartCardSelection('card')" onmouseup="recordSmartCardSelection('card')"
+                oninput="refreshSmartCardPreviews()">
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group">
+              <div class="field-header-with-tools">
+                <label>5. Card Type</label>
+                <div class="quick-field-tools">
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('cardtype', -2)"
+                    title="Smaller Letters (or Highlight & Shrink)">A-</button>
+                  <span class="q-badge" id="badgeSize_cardtype">65</span>
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('cardtype', 2)"
+                    title="Bigger Letters (or Highlight & Grow)">A+</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('cardtype', 0, -2)" title="Move Up">⬆️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('cardtype', 0, 2)" title="Move Down">⬇️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('cardtype', -2, 0)" title="Move Left">⬅️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('cardtype', 2, 0)" title="Move Right">➡️</button>
+                </div>
+              </div>
+              <input type="text" id="scCardType" class="form-input" placeholder="PHH / NPHH"
+                onselect="recordSmartCardSelection('cardtype')" onkeyup="recordSmartCardSelection('cardtype')" onmouseup="recordSmartCardSelection('cardtype')"
+                oninput="refreshSmartCardPreviews()">
+            </div>
+            <div class="form-group">
+              <div class="field-header-with-tools">
+                <label>6. Shop Code</label>
+                <div class="quick-field-tools">
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('shop', -2)"
+                    title="Smaller Letters (or Highlight & Shrink)">A-</button>
+                  <span class="q-badge" id="badgeSize_shop">42</span>
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('shop', 2)"
+                    title="Bigger Letters (or Highlight & Grow)">A+</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('shop', 0, -2)" title="Move Up">⬆️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('shop', 0, 2)" title="Move Down">⬇️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('shop', -2, 0)" title="Move Left">⬅️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('shop', 2, 0)" title="Move Right">➡️</button>
+                </div>
+              </div>
+              <input type="text" id="scShop" class="form-input" placeholder="TN0123"
+                onselect="recordSmartCardSelection('shop')" onkeyup="recordSmartCardSelection('shop')" onmouseup="recordSmartCardSelection('shop')"
+                oninput="refreshSmartCardPreviews()">
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group">
+              <div class="field-header-with-tools">
+                <label>7. Total Members</label>
+                <div class="quick-field-tools">
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('member_count', -2)"
+                    title="Smaller Letters (or Highlight & Shrink)">A-</button>
+                  <span class="q-badge" id="badgeSize_member_count">50</span>
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('member_count', 2)"
+                    title="Bigger Letters (or Highlight & Grow)">A+</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('member_count', 0, -2)" title="Move Up">⬆️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('member_count', 0, 2)" title="Move Down">⬇️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('member_count', -2, 0)" title="Move Left">⬅️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('member_count', 2, 0)" title="Move Right">➡️</button>
+                </div>
+              </div>
+              <input type="text" id="scMemberCount" class="form-input" placeholder="4"
+                onselect="recordSmartCardSelection('member_count')" onkeyup="recordSmartCardSelection('member_count')" onmouseup="recordSmartCardSelection('member_count')"
+                oninput="refreshSmartCardPreviews()">
+            </div>
+            <div class="form-group">
+              <div class="field-header-with-tools">
+                <label>8. Year (ஆண்டு)</label>
+                <div class="quick-field-tools">
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('year', -2)"
+                    title="Smaller Letters (or Highlight & Shrink)">A-</button>
+                  <span class="q-badge" id="badgeSize_year">42</span>
+                  <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('year', 2)"
+                    title="Bigger Letters (or Highlight & Grow)">A+</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('year', 0, -2)" title="Move Up">⬆️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('year', 0, 2)" title="Move Down">⬇️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('year', -2, 0)" title="Move Left">⬅️</button>
+                  <button type="button" class="q-btn" onclick="quickNudgeField('year', 2, 0)" title="Move Right">➡️</button>
+                </div>
+              </div>
+              <input type="text" id="scYear" class="form-input" placeholder="2026"
+                onselect="recordSmartCardSelection('year')" onkeyup="recordSmartCardSelection('year')" onmouseup="recordSmartCardSelection('year')"
+                oninput="refreshSmartCardPreviews()">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="field-header-with-tools">
+              <label>9. Unique / Barcode No</label>
+              <div class="quick-field-tools">
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('unique', -2)"
+                  title="Smaller Letters (or Highlight & Shrink)">A-</button>
+                <span class="q-badge" id="badgeSize_unique">42</span>
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('unique', 2)"
+                  title="Bigger Letters (or Highlight & Grow)">A+</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('unique', 0, -2)" title="Move Up">⬆️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('unique', 0, 2)" title="Move Down">⬇️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('unique', -2, 0)" title="Move Left">⬅️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('unique', 2, 0)" title="Move Right">➡️</button>
+              </div>
+            </div>
+            <input type="text" id="scUnique" class="form-input" placeholder="UFC Code"
+              onselect="recordSmartCardSelection('unique')" onkeyup="recordSmartCardSelection('unique')" onmouseup="recordSmartCardSelection('unique')"
+              oninput="refreshSmartCardPreviews()">
+          </div>
+
+          <div class="form-group">
+            <div class="field-header-with-tools">
+              <label>10. QR Code Text (Back Side QR)</label>
+              <div class="quick-field-tools">
+                <button type="button" class="q-btn size-btn" onclick="quickChangeBoxSize('qr', -8)"
+                  title="Smaller QR Code">QR ➖</button>
+                <button type="button" class="q-btn size-btn" onclick="quickChangeBoxSize('qr', 8)"
+                  title="Bigger QR Code">QR ➕</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('qr', -2, 0)">⬅️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('qr', 0, -2)">⬆️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('qr', 0, 2)">⬇️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('qr', 2, 0)">➡️</button>
+              </div>
+            </div>
+            <input type="text" id="scQr" class="form-input" placeholder="Enter Card No or QR Text"
+              oninput="refreshSmartCardPreviews()">
+          </div>
+
+          <!-- 11. ADDRESS WITH QUICK [A- Smaller] [A+ Bigger] & [Line Gap] BUTTONS -->
+          <div class="form-group"
+            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px;">
+            <div class="field-header-with-tools">
+              <label>11. Full Address (முகவரி)</label>
+              <div class="quick-field-tools">
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('address', -1)"
+                  title="Shrink Address Text (or Selected Letter/Word)">A- Smaller</button>
+                <span class="q-badge" id="badgeSize_address">24</span>
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('address', 1)"
+                  title="Grow Address Text (or Selected Letter/Word)">A+ Bigger</button>
+                <button type="button" class="q-btn" onclick="quickChangeLineGap('address', -1)"
+                  title="Reduce Space Between Lines">↕️ Gap -</button>
+                <button type="button" class="q-btn" onclick="quickChangeLineGap('address', 1)"
+                  title="Increase Space Between Lines">↕️ Gap +</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('address', 0, -2)"
+                  title="Move Address Up">⬆️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('address', 0, 2)"
+                  title="Move Address Down">⬇️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('address', -2, 0)"
+                  title="Move Address Left">⬅️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('address', 2, 0)"
+                  title="Move Address Right">➡️</button>
+              </div>
+            </div>
+            <textarea id="scAddress" rows="3" class="form-textarea"
+              placeholder="Door No, Street, Village/Town, District, Pin Code"
+              onselect="recordSmartCardSelection('address')" onkeyup="recordSmartCardSelection('address')" onmouseup="recordSmartCardSelection('address')"
+              oninput="refreshSmartCardPreviews()"></textarea>
+          </div>
+
+          <!-- 12. FAMILY MEMBERS WITH QUICK [A- Smaller] [A+ Bigger] & [Line Gap] BUTTONS -->
+          <div class="form-group"
+            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px; margin-bottom:4px;">
+            <div class="field-header-with-tools">
+              <label>12. Family Members (குடும்ப உறுப்பினர்கள்)</label>
+              <div class="quick-field-tools">
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('members', -1)"
+                  title="Shrink Members Text (or Selected Letter/Word)">A- Smaller</button>
+                <span class="q-badge" id="badgeSize_members">24</span>
+                <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('members', 1)"
+                  title="Grow Members Text (or Selected Letter/Word)">A+ Bigger</button>
+                <button type="button" class="q-btn" onclick="quickChangeLineGap('members', -1)" title="Closer Lines">↕️
+                  Gap -</button>
+                <button type="button" class="q-btn" onclick="quickChangeLineGap('members', 1)" title="Wider Lines">↕️
+                  Gap +</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('members', 0, -2)"
+                  title="Move Up">⬆️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('members', 0, 2)"
+                  title="Move Down">⬇️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('members', -2, 0)"
+                  title="Move Left">⬅️</button>
+                <button type="button" class="q-btn" onclick="quickNudgeField('members', 2, 0)"
+                  title="Move Right">➡️</button>
+              </div>
+            </div>
+            <textarea id="scMembers" rows="4" class="form-textarea" placeholder="1. பெயர் 1&#10;2. பெயர் 2"
+              onselect="recordSmartCardSelection('members')" onkeyup="recordSmartCardSelection('members')" onmouseup="recordSmartCardSelection('members')"
+              oninput="refreshSmartCardPreviews()"></textarea>
+          </div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
+          <!-- Direct ID Card Print Studio Integration + Direct Print Options for Smart Family Card -->
+          <div style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:11px; padding:9px 10px;">
+            <div style="font-size:11.5px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
+              🖨️ Print Smart Card via ID Card Print Studio (4×6 Paper / Direct PVC / A4):
+            </div>
+            <button type="button" class="btn btn-primary btn-lg"
+              style="width:100%; justify-content:center; margin-bottom:6px; background:linear-gradient(135deg,#1e3a8a,#2563eb);"
+              onclick="sendSmartCardToIdPrintStudio()">
+              🪪 Send to ID Card Print Studio (4×6 / Direct PVC / A4)
+            </button>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <button type="button" class="btn btn-primary btn-sm" style="justify-content:center;"
+                onclick="printSmartCardSideDirectly('front')">
+                🖨️ Step 1: Print FRONT (4×6 Top)
+              </button>
+              <button type="button" class="btn btn-amber btn-sm" style="justify-content:center;"
+                onclick="printSmartCardSideDirectly('back')">
+                🔄 Step 2: Flip &amp; Print BACK
+              </button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-success btn-lg" onclick="downloadSmartCardImages()"
+            style="justify-content:center;">
+            💾 Download Front &amp; Back Card Images (JPG)
+          </button>
+          <button type="button" class="btn btn-outline" onclick="downloadSmartCardPDF()"
+            style="justify-content:center;">
+            📄 Download Print-Ready PDF (Front + Back)
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Back Card Preview -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+          <div>
+            <h3>Back Side Preview</h3>
+            <p class="sub" style="margin-bottom:6px;">Tamil Nadu Smart Family Card — Back</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btnUnlockBackCard"
+            onclick="toggleEasyCardAdjustMode()">
+            🔓 Unlock to Drag & Move
+          </button>
+        </div>
+
+        <!-- Easy Floating Helper Bar for Back Card (Visible when Unlocked) -->
+        <div id="easyBackAdjustBar" class="easy-adjust-bar">
+          <div class="easy-adjust-row">
+            <span style="font-size:12px; font-weight:800; color:#38bdf8;">
+              👆 Click & Drag on Card — Selected: <strong id="lblEasyBackSelected" style="color:#fde047;">Family
+                Members</strong>
+            </span>
+            <select id="selEasyBackItem" class="le-select"
+              style="width:auto; padding:3px 8px; font-size:11.5px; background:#0f172a; color:#fff; border:1px solid #475569; border-radius:6px;"
+              onchange="selectEasyCardItem('back', this.value)">
+              <option value="members">12. Family Members List</option>
+              <option value="member_count">7. Total Members Count</option>
+              <option value="shop">6. Shop Code</option>
+              <option value="year">8. Year</option>
+              <option value="unique">9. Unique / Barcode No</option>
+              <option value="qr">10. QR Code Box</option>
+            </select>
+          </div>
+          <div class="easy-adjust-row">
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Move:</span>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('back', -2, 0)"
+                title="Move Left">⬅️</button>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('back', 0, -2)"
+                title="Move Up">⬆️</button>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('back', 0, 2)"
+                title="Move Down">⬇️</button>
+              <button type="button" class="easy-mini-btn" onclick="easyNudgeSelected('back', 2, 0)"
+                title="Move Right">➡️</button>
+            </div>
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Size:</span>
+              <button type="button" class="easy-mini-btn" onclick="easySizeSelected('back', -2)">➖ Smaller</button>
+              <button type="button" class="easy-mini-btn" onclick="easySizeSelected('back', 2)">➕ Bigger</button>
+            </div>
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Width:</span>
+              <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('back', -15)">↔️ -</button>
+              <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('back', 15)">↔️ +</button>
+            </div>
+            <button type="button" class="easy-mini-btn amber"
+              onclick="easyResetSingleField(easyAdjustState.backSelected)">↺ Reset</button>
+            <button type="button" class="easy-mini-btn green" onclick="saveAndLockEasyCardLayout()">💾 Lock &
+              Save</button>
+          </div>
+        </div>
+
+        <div class="preview-dark-stage" style="min-height:340px;">
+          <canvas id="smartCardBackCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- D. BUILT-IN APP 4: TAMIL JATHAGAM (HOROSCOPE) MAKER -->
+    <div id="jathagamAppContainer" class="workspace-split" style="display:none;">
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
+          <div>
+            <h3>📜 Tamil Jathagam (Horoscope) Maker</h3>
+            <p class="sub" style="margin-bottom:6px;">Royal Temple Border • Auto-Fit Tamil Text • Choose 2-Page Full or
+              1-Page Single Sheet</p>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillSampleJathagamPerson()"
+              title="Load sample details of another person to test">
+              ✨ Load Sample Person
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearJathagamFields()"
+              title="Clear all form fields">
+              🧹 Clear All
+            </button>
+          </div>
+        </div>
+
+        <!-- 1-Click Format Switcher (Option 3: 2-Page Royal vs 1-Page Complete) -->
+        <div
+          style="background:#fffbeb; border:1.5px solid #f59e0b; border-radius:12px; padding:10px; margin-bottom:12px;">
+          <label style="font-size:12px; font-weight:800; color:#92400e; display:block; margin-bottom:6px;">
+            🎨 Choose Jathagam Print Format:
+          </label>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnJatFormat2Page"
+              onclick="setJathagamFormatMode('2page')" style="justify-content:center;">
+              📑 2-Page Royal Format
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnJatFormat1Page"
+              onclick="setJathagamFormatMode('1page')" style="justify-content:center;">
+              📄 1-Page Single Sheet
+            </button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>1. Person Name (பெயர்)</label>
+          <input type="text" id="jatName" class="form-input" value=""
+            placeholder="e.g. கார்த்திகேயன் மு. / KARTHIKEYAN M" oninput="refreshJathagamPreview()">
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label>2. Gender (பாலினம்)</label>
+            <select id="jatGender" class="form-select" onchange="refreshJathagamPreview()">
+              <option value="ஆண் (MALE)">ஆண் (MALE)</option>
+              <option value="பெண் (FEMALE)">பெண் (FEMALE)</option>
+            </select>
+          </div>
+          <div class="form-group place-autocomplete-wrap" id="jatPlaceAutocompleteWrap">
+            <label>3. Birth Place (பிறந்த ஊர்)</label>
+            <div class="place-input-row">
+              <input type="text" id="jatPlace" class="form-input" value=""
+                placeholder="Type city (e.g. Ch, Sa, Ma, செ...)" autocomplete="off"
+                onclick="openJathagamPlaceDropdown()" onfocus="openJathagamPlaceDropdown()"
+                oninput="onJathagamPlaceInput(this.value)" onkeydown="onJathagamPlaceKeydown(event)">
+              <button type="button" class="place-dropdown-toggle" onmousedown="event.preventDefault()"
+                onclick="toggleJathagamPlaceDropdown(event)" title="Show Cities List">▾</button>
+            </div>
+            <div id="jatPlaceDropdown" class="place-dropdown-menu">
+              <div class="place-dropdown-header">
+                <span>📍 Select Birth Place</span>
+                <div class="place-lang-pills" title="Choose how the selected city name is filled">
+                  <button type="button" class="place-lang-pill" id="btnPlaceLangTa"
+                    onclick="setJathagamPlaceLang('ta', event)">தமிழ்</button>
+                  <button type="button" class="place-lang-pill active" id="btnPlaceLangEn"
+                    onclick="setJathagamPlaceLang('en', event)">English</button>
+                  <button type="button" class="place-lang-pill" id="btnPlaceLangBoth"
+                    onclick="setJathagamPlaceLang('both', event)">Both</button>
+                </div>
+              </div>
+              <div class="place-region-tabs">
+                <button type="button" class="place-region-tab active" id="btnPlaceReg_all"
+                  onclick="setJathagamPlaceRegionFilter('all', event)">All (180+)</button>
+                <button type="button" class="place-region-tab" id="btnPlaceReg_tn"
+                  onclick="setJathagamPlaceRegionFilter('tn', event)">Tamil Nadu</button>
+                <button type="button" class="place-region-tab" id="btnPlaceReg_india"
+                  onclick="setJathagamPlaceRegionFilter('india', event)">Other States</button>
+                <button type="button" class="place-region-tab" id="btnPlaceReg_world"
+                  onclick="setJathagamPlaceRegionFilter('world', event)">Abroad / World</button>
+              </div>
+              <div id="jatPlaceDropdownList" class="place-dropdown-list"></div>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label>4. Birth Date (DD/MM/YYYY)</label>
+            <input type="text" id="jatDob" class="form-input" value="" placeholder="DD/MM/YYYY (e.g. 14/05/1996)"
+              oninput="refreshJathagamPreview()">
+          </div>
+          <div class="form-group">
+            <label>5. Birth Time (Hour : Min : AM/PM)</label>
+            <input type="hidden" id="jatTob" value="">
+            <div style="display:grid; grid-template-columns:1fr 1fr 78px; gap:6px;">
+              <select id="jatHour" class="form-select" style="padding:8px 6px; font-weight:700;" onchange="onJathagamTimeDropdownChange()">
+                <option value="" selected>Hour</option>
+                <option value="01">01</option>
+                <option value="02">02</option>
+                <option value="03">03</option>
+                <option value="04">04</option>
+                <option value="05">05</option>
+                <option value="06">06</option>
+                <option value="07">07</option>
+                <option value="08">08</option>
+                <option value="09">09</option>
+                <option value="10">10</option>
+                <option value="11">11</option>
+                <option value="12">12</option>
+              </select>
+              <select id="jatMinute" class="form-select" style="padding:8px 6px; font-weight:700;" onchange="onJathagamTimeDropdownChange()">
+                <option value="" selected>Min</option>
+                <option value="00">00</option>
+                <option value="01">01</option>
+                <option value="02">02</option>
+                <option value="03">03</option>
+                <option value="04">04</option>
+                <option value="05">05</option>
+                <option value="06">06</option>
+                <option value="07">07</option>
+                <option value="08">08</option>
+                <option value="09">09</option>
+                <option value="10">10</option>
+                <option value="11">11</option>
+                <option value="12">12</option>
+                <option value="13">13</option>
+                <option value="14">14</option>
+                <option value="15">15</option>
+                <option value="16">16</option>
+                <option value="17">17</option>
+                <option value="18">18</option>
+                <option value="19">19</option>
+                <option value="20">20</option>
+                <option value="21">21</option>
+                <option value="22">22</option>
+                <option value="23">23</option>
+                <option value="24">24</option>
+                <option value="25">25</option>
+                <option value="26">26</option>
+                <option value="27">27</option>
+                <option value="28">28</option>
+                <option value="29">29</option>
+                <option value="30">30</option>
+                <option value="31">31</option>
+                <option value="32">32</option>
+                <option value="33">33</option>
+                <option value="34">34</option>
+                <option value="35">35</option>
+                <option value="36">36</option>
+                <option value="37">37</option>
+                <option value="38">38</option>
+                <option value="39">39</option>
+                <option value="40">40</option>
+                <option value="41">41</option>
+                <option value="42">42</option>
+                <option value="43">43</option>
+                <option value="44">44</option>
+                <option value="45">45</option>
+                <option value="46">46</option>
+                <option value="47">47</option>
+                <option value="48">48</option>
+                <option value="49">49</option>
+                <option value="50">50</option>
+                <option value="51">51</option>
+                <option value="52">52</option>
+                <option value="53">53</option>
+                <option value="54">54</option>
+                <option value="55">55</option>
+                <option value="56">56</option>
+                <option value="57">57</option>
+                <option value="58">58</option>
+                <option value="59">59</option>
+              </select>
+              <select id="jatAmPm" class="form-select" style="padding:8px 6px; font-weight:800; color:#78350f; background:#fffbeb; border-color:#f59e0b;" onchange="onJathagamTimeDropdownChange()">
+                <option value="AM" selected>AM</option>
+                <option value="PM">PM</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label>6. Father Name (தந்தை பெயர்)</label>
+            <input type="text" id="jatFather" class="form-input" value="" placeholder="e.g. முருகேசன் / MURUGESAN"
+              oninput="refreshJathagamPreview()">
+          </div>
+          <div class="form-group">
+            <label>7. Mother Name (தாய் பெயர்)</label>
+            <input type="text" id="jatMother" class="form-input" value="" placeholder="e.g. வள்ளிியம்மை / VALLIAMMAI"
+              oninput="refreshJathagamPreview()">
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label>8. Mobile Number (மொபைல்)</label>
+            <input type="text" id="jatMobile" class="form-input" value="" placeholder="e.g. 9876543210"
+              oninput="refreshJathagamPreview()">
+          </div>
+          <div class="form-group">
+            <label>9. Photo (Optional)</label>
+            <input type="file" id="jatPhotoInput" accept="image/*" class="form-input"
+              onchange="handleJathagamPhoto(this)">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>10. Address / Place Details (முகவரி)</label>
+          <input type="text" id="jatAddress" class="form-input" value="" placeholder="e.g. மதுரை, தமிழ்நாடு"
+            oninput="refreshJathagamPreview()">
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
+          <button class="btn btn-primary" onclick="refreshJathagamPreview()">
+            🧮 Calculate & Preview Chart (Free Preview)
+          </button>
+          <button class="btn btn-success btn-lg" id="btnDownloadJatPdf" onclick="downloadJathagamPDF()">
+            📄 Download 2-Page Royal Tamil Jathagam PDF
+          </button>
+          <button class="btn btn-outline" id="btnPrintJatPages" onclick="printJathagamPages()">
+            🖨️ Print Tamil Jathagam
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Jathagam Preview -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
+          <h3 id="lblJatPreviewTitle">Live 2-Page Royal Tamil Jathagam Preview</h3>
+          <span class="click-cost-badge" style="background:#fef3c7; border-color:#f59e0b; color:#92400e;"
+            id="lblJatFormatBadge">
+            📑 2-Page Full Format
+          </span>
+        </div>
+        <p class="sub" id="jatSummaryStatus">Calculated offline using Lahiri Ayanamsa</p>
+        <div class="preview-dark-stage" style="gap:20px; max-height:78vh; justify-content:flex-start;">
+          <div id="lblJatPage1Caption" style="color:#fde047; font-size:12.5px; font-weight:800;">PAGE 1: BIRTH DETAILS,
+            RASI & NAVAMSAM CHARTS</div>
+          <canvas id="jathagamPage1Canvas" style="max-width:650px;"></canvas>
+          <div id="lblJatPage2Caption" style="color:#fde047; font-size:12.5px; font-weight:800; margin-top:10px;">PAGE
+            2: FULL-WIDTH PLANET POSITIONS & VIMSHOTTARI MAHADASA</div>
+          <canvas id="jathagamPage2Canvas" style="max-width:650px;"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- E. BUILT-IN APP 6: PDF SIZE REDUCER (EXACT KB / MB COMPRESSOR) -->
+    <div id="pdfCompressorAppContainer" class="workspace-split" style="display:none;">
+      <!-- Left: Controls -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+          <h3>📉 PDF Size Reducer (KB / MB Compressor)</h3>
+          <button class="btn btn-outline btn-sm" onclick="clearPdfCompressor()">🧹 Clear</button>
+        </div>
+        <p class="sub">Reduce any PDF or scanned document to exact Government Portal KB / MB limits without losing text
+          clarity.</p>
+
+        <!-- STEP 1: Upload PDF or Images -->
+        <div
+          style="background:#f8fafc; border:1.5px dashed #94a3b8; border-radius:12px; padding:12px; margin-bottom:14px;">
+          <label style="font-size:13px; font-weight:800; color:#0f172a; display:block; margin-bottom:6px;">
+            1. 📂 Select PDF File (or Multiple Images to Make Compressed PDF)
+          </label>
+          <input type="file" id="pdfCompFileInput" accept=".pdf,application/pdf,image/*" multiple class="form-input"
+            onchange="handlePdfCompressorUpload(this)">
+          <div id="pdfCompFileBadge"
+            style="display:none; margin-top:8px; background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:8px 10px; font-size:12px; color:#1e3a8a;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong id="lblPdfCompFileName" style="word-break:break-all;">Document.pdf</strong>
+              <span id="lblPdfCompPageCount"
+                style="background:#1d4ed8; color:#fff; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:800; white-space:nowrap;">1
+                Page</span>
+            </div>
+            <div style="margin-top:4px; font-weight:700; color:#334155;">
+              Original File Size: <strong id="lblPdfCompOrigSize" style="color:#dc2626;">0 KB</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 2: 1-Click Required Size Presets + Custom Target Size -->
+        <div
+          style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:12px; padding:12px; margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:13px; color:#92400e;">2. 🎯 Select Required Target Size</strong>
+            <span
+              style="font-size:10.5px; font-weight:800; background:#fef3c7; color:#b45309; padding:2px 7px; border-radius:99px; border:1px solid #f59e0b;">Auto
+              High-Clarity Fit</span>
+          </div>
+
+          <!-- 1-Click Preset Buttons (2 Rows of 4) -->
+          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px;">
+            <button type="button" class="btn btn-outline btn-sm pdf-target-btn" id="btnPdfTarget_50"
+              onclick="setPdfTargetPreset(50, 'KB')">
+              &lt; 50 KB
+            </button>
+            <button type="button" class="btn btn-primary btn-sm pdf-target-btn" id="btnPdfTarget_100"
+              onclick="setPdfTargetPreset(100, 'KB')">
+              &lt; 100 KB
+            </button>
+            <button type="button" class="btn btn-outline btn-sm pdf-target-btn" id="btnPdfTarget_150"
+              onclick="setPdfTargetPreset(150, 'KB')">
+              &lt; 150 KB
+            </button>
+            <button type="button" class="btn btn-outline btn-sm pdf-target-btn" id="btnPdfTarget_200"
+              onclick="setPdfTargetPreset(200, 'KB')">
+              &lt; 200 KB
+            </button>
+            <button type="button" class="btn btn-outline btn-sm pdf-target-btn" id="btnPdfTarget_300"
+              onclick="setPdfTargetPreset(300, 'KB')">
+              &lt; 300 KB
+            </button>
+            <button type="button" class="btn btn-outline btn-sm pdf-target-btn" id="btnPdfTarget_500"
+              onclick="setPdfTargetPreset(500, 'KB')">
+              &lt; 500 KB
+            </button>
+            <button type="button" class="btn btn-outline btn-sm pdf-target-btn" id="btnPdfTarget_1024"
+              onclick="setPdfTargetPreset(1, 'MB')">
+              &lt; 1 MB
+            </button>
+            <button type="button" class="btn btn-outline btn-sm pdf-target-btn" id="btnPdfTarget_2048"
+              onclick="setPdfTargetPreset(2, 'MB')">
+              &lt; 2 MB
+            </button>
+          </div>
+
+          <!-- Custom Exact Target Size Input -->
+          <div style="display:grid; grid-template-columns:1.2fr 0.8fr auto; gap:8px; align-items:end;">
+            <div>
+              <label style="font-size:11.5px; font-weight:800; color:#78350f; display:block; margin-bottom:3px;">Or Type
+                Any Exact Size</label>
+              <input type="number" id="pdfCompTargetValue" class="form-input" value="100" min="15" max="25000" step="5"
+                oninput="onCustomPdfTargetInput()">
+            </div>
+            <div>
+              <label
+                style="font-size:11.5px; font-weight:800; color:#78350f; display:block; margin-bottom:3px;">Unit</label>
+              <select id="pdfCompTargetUnit" class="form-select" onchange="onCustomPdfTargetInput()">
+                <option value="KB" selected>KB (Kilobytes)</option>
+                <option value="MB">MB (Megabytes)</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="runSmartPdfCompression()" style="height:40px;">
+              ⚡ Compress
+            </button>
+          </div>
+          <div style="margin-top:6px; font-size:11px; color:#92400e; font-weight:600;">
+            💡 Common Portal Limits: <strong>e-Sevai / TNeGA = 100 KB</strong> • <strong>Aadhaar / Ration / PAN = 200
+              KB</strong> • <strong>Patta = 500 KB – 1 MB</strong>
+          </div>
+        </div>
+
+        <!-- STEP 3: Text & Color Clarity Mode -->
+        <div
+          style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:11px 12px; margin-bottom:14px;">
+          <label style="font-size:12.5px; font-weight:800; color:#0f172a; display:block; margin-bottom:6px;">
+            3. 🔍 Quality &amp; Text Clarity Protection Mode
+          </label>
+          <select id="pdfCompClarityMode" class="form-select" onchange="runSmartPdfCompression()">
+            <option value="color_smart" selected>✨ Smart Color + Crisp Text Protection (Recommended)</option>
+            <option value="text_boost">✒️ Extra Bold Text &amp; Pure White Paper (Best for Faded Certificates)</option>
+            <option value="grayscale_high">⚫ High-Clarity Grayscale / B&amp;W (Best for Many Pages in Small KB)</option>
+            <option value="photo_natural">🖼️ Original Photo Tones (No Paper Whitening)</option>
+          </select>
+        </div>
+
+        <!-- Final Action Buttons -->
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn btn-success btn-lg" id="btnDownloadCompressedPdf" onclick="downloadCompressedPdfNow()">
+            📥 Download Compressed High-Clarity PDF
+          </button>
+          <button class="btn btn-outline" onclick="runSmartPdfCompression()">
+            🔄 Re-Calculate &amp; Refresh Preview
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Live Size Comparison & High-Clarity Page Preview -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div>
+            <h3>Live Compressed Quality &amp; File Size Preview</h3>
+            <p class="sub" id="lblPdfCompStatusText" style="margin-bottom:0;">Upload any PDF or image on the left to
+              compress to your exact required KB/MB size.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="changePdfCompPreviewPage(-1)"
+              id="btnPdfCompPrevPage" style="display:none;">◀ Prev</button>
+            <span id="lblPdfCompPageIndicator"
+              style="font-size:12px; font-weight:800; color:#1e293b; display:none;">Page 1 / 1</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="changePdfCompPreviewPage(1)"
+              id="btnPdfCompNextPage" style="display:none;">Next ▶</button>
+          </div>
+        </div>
+
+        <!-- Size Comparison Dashboard Bar -->
+        <div id="pdfCompStatsBar"
+          style="display:grid; grid-template-columns:1fr auto 1fr auto; gap:10px; align-items:center; background:linear-gradient(135deg,#0f172a,#1e293b); color:#fff; border-radius:12px; padding:12px 16px; margin-bottom:12px;">
+          <div>
+            <div style="font-size:11px; color:#94a3b8; font-weight:700; text-transform:uppercase;">Original Size</div>
+            <div id="lblStatOrigSize" style="font-size:18px; font-weight:900; color:#fca5a5;">—</div>
+          </div>
+          <div style="font-size:20px; color:#38bdf8;">➡️</div>
+          <div>
+            <div style="font-size:11px; color:#94a3b8; font-weight:700; text-transform:uppercase;">New Compressed Size
+            </div>
+            <div id="lblStatNewSize" style="font-size:20px; font-weight:900; color:#4ade80;">—</div>
+          </div>
+          <div style="text-align:right;">
+            <span id="lblStatTargetBadge"
+              style="display:inline-block; background:#059669; color:#fff; font-size:11.5px; font-weight:800; padding:5px 10px; border-radius:99px;">
+              Target: &lt; 100 KB
+            </span>
+            <div id="lblStatQualityNote" style="font-size:10.5px; color:#fde047; font-weight:700; margin-top:4px;">
+              Ready
+            </div>
+          </div>
+        </div>
+
+        <!-- Compare / Zoom Toolbar -->
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-primary btn-sm" id="btnPdfViewCompressed"
+              onclick="setPdfCompPreviewMode('compressed')">
+              ✨ Compressed Output Preview
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnPdfViewOriginal"
+              onclick="setPdfCompPreviewMode('original')">
+              🖼️ Compare Original
+            </button>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span style="font-size:11.5px; font-weight:700; color:#475569;">🔍 Inspect Clarity:</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="setPdfCompZoom(1.0)">Fit</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="setPdfCompZoom(1.5)">150%</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="setPdfCompZoom(2.0)">200%</button>
+          </div>
+        </div>
+
+        <!-- Preview Stage -->
+        <div class="preview-dark-stage"
+          style="max-height:68vh; overflow:auto; justify-content:flex-start; padding:18px;">
+          <canvas id="pdfCompressorPreviewCanvas" width="750" height="1060"
+            style="background:#fff; border-radius:6px; box-shadow:0 10px 25px rgba(0,0,0,0.45);"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- F. BUILT-IN APP 7: PDF TO JPG/JPEG & JPG/JPEG TO PDF CONVERTER -->
+    <div id="pdfJpgConverterAppContainer" class="workspace-split" style="display:none;">
+      <!-- Left: Converter Controls -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <h3>🔄 PDF ↔ JPG / JPEG Converter</h3>
+          <button class="btn btn-outline btn-sm" onclick="clearPdfJpgConverter()">🧹 Clear All</button>
+        </div>
+        <p class="sub">Convert PDF pages into High-Res `.jpg` / `.jpeg` images, or combine multiple `.jpg` / `.jpeg`
+          images into a single PDF.</p>
+
+        <!-- Big 2-Mode Switcher Tabs -->
+        <div
+          style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#f1f5f9; padding:6px; border-radius:12px; margin-bottom:14px;">
+          <button type="button" id="btnConvTabPdfToJpg" class="btn btn-primary"
+            onclick="switchPdfJpgConverterTab('pdf2jpg')" style="justify-content:center; font-size:13px;">
+            📄➡️🖼️ PDF to JPG / JPEG
+          </button>
+          <button type="button" id="btnConvTabJpgToPdf" class="btn btn-outline"
+            onclick="switchPdfJpgConverterTab('jpg2pdf')"
+            style="justify-content:center; font-size:13px; background:#fff;">
+            🖼️➡️📄 JPG / JPEG to PDF
+          </button>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- MODE 1 PANEL: PDF TO JPG / JPEG                                 -->
+        <!-- =============================================================== -->
+        <div id="convPanelPdfToJpg">
+          <div
+            style="background:#f8fafc; border:1.5px dashed #94a3b8; border-radius:12px; padding:12px; margin-bottom:14px;">
+            <label style="font-size:13px; font-weight:800; color:#0f172a; display:block; margin-bottom:6px;">
+              1. 📂 Select PDF File to Convert into JPG / JPEG
+            </label>
+            <input type="file" id="convPdfToJpgInput" accept=".pdf,application/pdf" class="form-input"
+              onchange="handlePdfToJpgUpload(this)">
+            <div id="convPdfToJpgBadge"
+              style="display:none; margin-top:8px; background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:8px 10px; font-size:12px; color:#1e3a8a;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <strong id="lblConvPdfName" style="word-break:break-all;">Document.pdf</strong>
+                <span id="lblConvPdfPages"
+                  style="background:#1d4ed8; color:#fff; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:800;">1
+                  Page</span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:12px; padding:12px; margin-bottom:14px;">
+            <strong style="font-size:13px; color:#92400e; display:block; margin-bottom:8px;">
+              2. ⚙️ JPG / JPEG Output Format &amp; Quality Settings
+            </strong>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+              <div>
+                <label style="font-size:11.5px; font-weight:800; color:#78350f; display:block; margin-bottom:3px;">File
+                  Extension</label>
+                <select id="convJpgFormatExt" class="form-select" onchange="reRenderPdfToJpgPages()">
+                  <option value="jpg" selected>.JPG (Standard Photo)</option>
+                  <option value="jpeg">.JPEG (Full Extension)</option>
+                  <option value="png">.PNG (Lossless Image)</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:11.5px; font-weight:800; color:#78350f; display:block; margin-bottom:3px;">Image
+                  Resolution (DPI)</label>
+                <select id="convJpgDpi" class="form-select" onchange="reRenderPdfToJpgPages()">
+                  <option value="300" selected>300 DPI High-Res (Recommended)</option>
+                  <option value="450">450 DPI Ultra-HD Sharp</option>
+                  <option value="200">200 DPI Standard Fast</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label style="font-size:11.5px; font-weight:800; color:#78350f; display:block; margin-bottom:3px;">
+                Optional Target KB Size Per JPG Image (For Online Portal Upload)
+              </label>
+              <select id="convJpgMaxKb" class="form-select" onchange="reRenderPdfToJpgPages()">
+                <option value="0" selected>✨ Maximum Quality (No KB Limit — 100% Crisp)</option>
+                <option value="50">🎯 Under 50 KB per JPG (Exam / Photo Upload)</option>
+                <option value="100">🎯 Under 100 KB per JPG (e-Sevai / TNeGA)</option>
+                <option value="200">🎯 Under 200 KB per JPG (Aadhaar / PAN / Ration)</option>
+                <option value="500">🎯 Under 500 KB per JPG</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <button class="btn btn-success btn-lg" onclick="downloadAllPdfToJpgImages()">
+              📦 Download All Pages as JPG / JPEG
+            </button>
+            <button class="btn btn-primary" onclick="downloadCurrentPdfToJpgPage()">
+              💾 Download Selected Page Only (.JPG / .JPEG)
+            </button>
+          </div>
+        </div>
+
+        <!-- =============================================================== -->
+        <!-- MODE 2 PANEL: JPG / JPEG TO PDF                                 -->
+        <!-- =============================================================== -->
+        <div id="convPanelJpgToPdf" style="display:none;">
+          <div
+            style="background:#f8fafc; border:1.5px dashed #94a3b8; border-radius:12px; padding:12px; margin-bottom:12px;">
+            <label style="font-size:13px; font-weight:800; color:#0f172a; display:block; margin-bottom:6px;">
+              1. 🖼️ Select 1 or Multiple JPG / JPEG / PNG Images
+            </label>
+            <input type="file" id="convJpgToPdfInput" accept=".jpg,.jpeg,.png,.webp,image/*" multiple class="form-input"
+              onchange="handleJpgToPdfUpload(this)">
+            <div style="font-size:11px; color:#475569; margin-top:5px; font-weight:600;">
+              💡 Tip: You can select multiple images at once, or click again to add more pages!
+            </div>
+          </div>
+
+          <!-- Uploaded Images List (Reorder / Rotate / Delete) -->
+          <div id="convJpgListContainer"
+            style="display:none; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:12px; padding:10px; margin-bottom:12px; max-height:210px; overflow-y:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:12px; color:#1e293b;" id="lblConvJpgCount">0 Images Added</strong>
+              <span style="font-size:11px; color:#64748b;">Use ⬆️ ⬇️ to reorder pages</span>
+            </div>
+            <div id="convJpgItemsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+          </div>
+
+          <!-- PDF Page Layout & Size Settings -->
+          <div
+            style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:12px; margin-bottom:14px;">
+            <strong style="font-size:13px; color:#1e3a8a; display:block; margin-bottom:8px;">
+              2. 📄 PDF Page Layout &amp; Size Settings
+            </strong>
+
+            <div class="form-group" style="margin-bottom:8px;">
+              <label style="font-size:11.5px; color:#1e40af;">Page Layout Mode</label>
+              <select id="convPdfPageLayout" class="form-select" onchange="rebuildJpgToPdfDocument()">
+                <option value="a4_portrait" selected>A4 Portrait — 1 Image Per Page (Standard Document)</option>
+                <option value="a4_2up">A4 Portrait — 2 Images on 1 Page (Front + Back ID / Smart Card)</option>
+                <option value="a4_landscape">A4 Landscape — 1 Image Per Page</option>
+                <option value="exact_fit">Original Image Size (Edge-to-Edge Exact Fit — No White Margin)</option>
+              </select>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <div>
+                <label style="font-size:11.5px; font-weight:800; color:#1e40af; display:block; margin-bottom:3px;">Page
+                  Margin</label>
+                <select id="convPdfMarginMm" class="form-select" onchange="rebuildJpgToPdfDocument()">
+                  <option value="6" selected>Small Margin (6 mm)</option>
+                  <option value="0">No Margin (0 mm Full Bleed)</option>
+                  <option value="12">Standard Margin (12 mm)</option>
+                </select>
+              </div>
+              <div>
+                <label style="font-size:11.5px; font-weight:800; color:#1e40af; display:block; margin-bottom:3px;">PDF
+                  Target File Size</label>
+                <select id="convPdfTargetKb" class="form-select" onchange="rebuildJpgToPdfDocument()">
+                  <option value="0" selected>✨ Max Quality (300 DPI)</option>
+                  <option value="100">🎯 Under 100 KB (e-Sevai)</option>
+                  <option value="200">🎯 Under 200 KB (Aadhaar/PAN)</option>
+                  <option value="500">🎯 Under 500 KB</option>
+                  <option value="1024">🎯 Under 1 MB</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <button class="btn btn-success btn-lg" onclick="downloadConvertedJpgToPdf()">
+              📥 Download Combined PDF File
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live Preview & Page Gallery -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <div>
+            <h3 id="lblConvPreviewHeading">Live PDF ➡️ JPG / JPEG Preview</h3>
+            <p class="sub" id="lblConvStatusSub" style="margin-bottom:0;">Upload a PDF file on the left to convert every
+              page into crisp JPG / JPEG images.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="changeConvPreviewPage(-1)"
+              id="btnConvPrevPage" style="display:none;">◀ Prev</button>
+            <span id="lblConvPageIndicator" style="font-size:12px; font-weight:800; color:#1e293b; display:none;">Page 1
+              / 1</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="changeConvPreviewPage(1)" id="btnConvNextPage"
+              style="display:none;">Next ▶</button>
+          </div>
+        </div>
+
+        <!-- Thumbnail Strip (When Multiple Pages Exist) -->
+        <div id="convThumbStrip"
+          style="display:none; gap:8px; overflow-x:auto; padding:8px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:10px; margin-bottom:10px;">
+        </div>
+
+        <!-- Main Preview Stage -->
+        <div class="preview-dark-stage"
+          style="max-height:68vh; overflow:auto; justify-content:flex-start; padding:18px;">
+          <canvas id="pdfJpgConverterCanvas" width="750" height="1060"
+            style="background:#fff; border-radius:6px; box-shadow:0 10px 25px rgba(0,0,0,0.45);"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- G. BUILT-IN APP 8: UTI & NSDL PAN PHOTO AND SIGNATURE RESIZER (UNIFIED COMMON-LOOK PORTAL THEME) -->
+    <div id="panResizerAppContainer"
+      style="display:none; max-width:1360px; width:100%; margin:18px auto; padding:0 18px 36px;">
+      <!-- Top Portal Mode Switcher Banner -->
+      <div class="panel-card" style="margin-bottom:18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <h3>✍️ UTI &amp; NSDL PAN Photo &amp; Signature Resizer (All-in-One)</h3>
+            <p class="sub" style="margin-bottom:0;">Automatically embeds exact <strong>300 DPI / 600 DPI / 200
+                DPI</strong> into the downloaded `.jpg` header and keeps file size under portal limits.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="btnPanModeUti" class="btn btn-primary" onclick="setPanPortalPreset('uti')">
+              🪪 UTI PAN (UTIITSL) — 213×213 (300 DPI) &amp; 400×200 (600 DPI)
+            </button>
+            <button type="button" id="btnPanModeNsdl" class="btn btn-outline" onclick="setPanPortalPreset('nsdl')">
+              🏛️ NSDL / Protean PAN — 197×276 (200 DPI) &amp; 354×157 (200 DPI)
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearPanResizerAll()">
+              🧹 Clear All
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Side-by-Side Photo Resize & Signature Resize Cards (Unified Common Portal Card Style) -->
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(400px, 1fr)); gap:20px;">
+
+        <!-- LEFT CARD: PHOTO RESIZE -->
+        <div class="panel-card" style="display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div
+              style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 14px; margin-bottom:14px;">
+              <strong style="font-size:15.5px; color:#0f172a;">📸 1. Photo Resize</strong>
+              <span class="app-cat-tag">Exact DPI + KB Fit</span>
+            </div>
+
+            <div class="form-group">
+              <label>Upload Photo</label>
+              <input type="file" id="panPhotoInput" accept="image/*" class="form-input"
+                onchange="handlePanResizerUpload('photo', this)">
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group">
+                <label>Required Width in Pixels</label>
+                <input type="number" id="panPhotoWidth" class="form-input" value="213" min="50" max="2000"
+                  oninput="updatePanResizerOutput('photo')">
+              </div>
+              <div class="form-group">
+                <label>Required Height in Pixels</label>
+                <input type="number" id="panPhotoHeight" class="form-input" value="213" min="50" max="2000"
+                  oninput="updatePanResizerOutput('photo')">
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group">
+                <label>Required DPI Value</label>
+                <input type="number" id="panPhotoDpi" class="form-input" value="300" min="72" max="1200"
+                  oninput="updatePanResizerOutput('photo')">
+              </div>
+              <div class="form-group">
+                <label>Max KB Limit</label>
+                <input type="number" id="panPhotoMaxKb" class="form-input" value="30" min="5" max="500"
+                  oninput="updatePanResizerOutput('photo')">
+              </div>
+            </div>
+
+            <!-- Live Photo Preview Box -->
+            <div
+              style="background:#0f172a; color:#fff; border-radius:12px; padding:14px; margin:6px 0 14px; display:flex; align-items:center; justify-content:space-between; gap:16px;">
+              <div
+                style="display:flex; align-items:center; justify-content:center; min-width:118px; min-height:118px; background:#1e293b; border:1px dashed #475569; border-radius:8px; padding:6px;">
+                <canvas id="panPhotoPreviewCanvas" width="213" height="213"
+                  style="max-width:110px; max-height:125px; border-radius:4px; background:#fff;"></canvas>
+              </div>
+              <div style="flex:1; font-size:13px;">
+                <div
+                  style="font-weight:800; color:#38bdf8; margin-bottom:4px; text-transform:uppercase; font-size:11.5px;">
+                  Result Properties</div>
+                <div style="display:flex; gap:14px; flex-wrap:wrap; font-weight:700; color:#e2e8f0;">
+                  <span>Width (px): <strong id="lblPanPhotoResW" style="color:#fff;">213</strong></span>
+                  <span>Height (px): <strong id="lblPanPhotoResH" style="color:#fff;">213</strong></span>
+                </div>
+                <div style="font-weight:700; margin-top:4px; color:#e2e8f0;">
+                  Resolution (dpi): <strong id="lblPanPhotoResDpi" style="color:#fde047;">300</strong>
+                </div>
+                <div style="font-weight:800; margin-top:4px; color:#4ade80;">
+                  File Size: <strong id="lblPanPhotoResKb">—</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-lg" style="width:100%; justify-content:center;"
+            onclick="downloadPanResizedItem('photo')">
+            📥 Get Photo (Download JPG)
+          </button>
+        </div>
+
+        <!-- RIGHT CARD: SIGNATURE RESIZE -->
+        <div class="panel-card" style="display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div
+              style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px 14px; margin-bottom:14px;">
+              <strong style="font-size:15.5px; color:#0f172a;">✒️ 2. Signature Resize</strong>
+              <span class="app-cat-tag">Auto White Background</span>
+            </div>
+
+            <div class="form-group">
+              <label>Upload Photo (Signature)</label>
+              <input type="file" id="panSignInput" accept="image/*" class="form-input"
+                onchange="handlePanResizerUpload('sign', this)">
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group">
+                <label>Required Width in Pixels</label>
+                <input type="number" id="panSignWidth" class="form-input" value="400" min="50" max="2000"
+                  oninput="updatePanResizerOutput('sign')">
+              </div>
+              <div class="form-group">
+                <label>Required Height in Pixels</label>
+                <input type="number" id="panSignHeight" class="form-input" value="200" min="50" max="2000"
+                  oninput="updatePanResizerOutput('sign')">
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div class="form-group">
+                <label>Required DPI Value</label>
+                <input type="number" id="panSignDpi" class="form-input" value="600" min="72" max="1200"
+                  oninput="updatePanResizerOutput('sign')">
+              </div>
+              <div class="form-group">
+                <label>Max KB Limit</label>
+                <input type="number" id="panSignMaxKb" class="form-input" value="60" min="5" max="500"
+                  oninput="updatePanResizerOutput('sign')">
+              </div>
+            </div>
+
+            <!-- Live Signature Preview Box + Auto Clean Checkbox -->
+            <div style="background:#0f172a; color:#fff; border-radius:12px; padding:14px; margin:6px 0 14px;">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
+                <div
+                  style="display:flex; align-items:center; justify-content:center; min-width:155px; min-height:85px; background:#1e293b; border:1px dashed #475569; border-radius:8px; padding:6px;">
+                  <canvas id="panSignPreviewCanvas" width="400" height="200"
+                    style="max-width:150px; max-height:80px; border-radius:4px; background:#fff;"></canvas>
+                </div>
+                <div style="flex:1; font-size:13px;">
+                  <div
+                    style="font-weight:800; color:#38bdf8; margin-bottom:4px; text-transform:uppercase; font-size:11.5px;">
+                    Result Properties</div>
+                  <div style="display:flex; gap:14px; flex-wrap:wrap; font-weight:700; color:#e2e8f0;">
+                    <span>Width (px): <strong id="lblPanSignResW" style="color:#fff;">400</strong></span>
+                    <span>Height (px): <strong id="lblPanSignResH" style="color:#fff;">200</strong></span>
+                  </div>
+                  <div style="font-weight:700; margin-top:4px; color:#e2e8f0;">
+                    Resolution (dpi): <strong id="lblPanSignResDpi" style="color:#fde047;">600</strong>
+                  </div>
+                  <div style="font-weight:800; margin-top:4px; color:#4ade80;">
+                    File Size: <strong id="lblPanSignResKb">—</strong>
+                  </div>
+                </div>
+              </div>
+              <div
+                style="margin-top:8px; padding-top:8px; border-top:1px solid #334155; display:flex; align-items:center;">
+                <label
+                  style="font-size:12px; font-weight:700; color:#cbd5e1; display:flex; align-items:center; gap:6px; cursor:pointer;">
+                  <input type="checkbox" id="chkPanSignAutoClean" checked onchange="updatePanResizerOutput('sign')"
+                    style="width:15px; height:15px;">
+                  <span>✒️ Auto-Whiten Paper &amp; Make Signature Ink Crisp</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-lg" style="width:100%; justify-content:center;"
+            onclick="downloadPanResizedItem('sign')">
+            📥 Get Signature (Download JPG)
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Bottom 1-Click Download Both Bar -->
+      <div class="panel-card"
+        style="margin-top:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+          <strong style="font-size:14.5px; color:#0f172a;">⚡ Ready to Upload to PAN Portal?</strong>
+          <div style="font-size:12.5px; color:#64748b;">Download both resized Photo and Signature together in a single
+            click.</div>
+        </div>
+        <button type="button" class="btn btn-success btn-lg" onclick="downloadBothPanPhotoAndSign()">
+          📥 1-Click Download Both (Photo + Signature)
+        </button>
+      </div>
+    </div>
+
+    <!-- H. BUILT-IN APP 9: UNIVERSAL ID CARD & DIRECT PVC PRINT STUDIO (6×4 SHEET + DIRECT PVC + A4) -->
+    <div id="idCardPrinterAppContainer" class="workspace-split" style="display:none;">
+      <!-- Left: Controls -->
+      <div class="panel-card">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:4px;">
+          <h3>🪪 ID Card Print Studio (6×4 Sheet &amp; Direct PVC)</h3>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="loadSampleIdCardDemo()">✨ Load Sample</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearIdCardPrinterAll()">🧹 Clear</button>
+          </div>
+        </div>
+        <p class="sub">Print Aadhaar, PAN, Voter ID, E-Shram, Ayushman, DL or any ID Card on <strong>6×4 Photo
+            Sheet</strong>, <strong>Direct PVC Card</strong>, or <strong>A4 Dragon Sheet</strong> at exact `85.6 × 54.0
+          mm` CR80 size.</p>
+
+        <!-- Input Source Switcher: Universal PDF or Sheet Image (Auto-Crop) vs Pre-Cropped Front/Back Photos -->
+        <div
+          style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:10px; margin-bottom:12px;">
+          <button type="button" id="btnIdSrcPdf" class="btn btn-primary btn-sm" style="justify-content:center;"
+            onclick="switchIdCardSourceTab('pdf')">
+            📄 Full PDF or Image (Auto-Cut)
+          </button>
+          <button type="button" id="btnIdSrcImg" class="btn btn-outline btn-sm"
+            style="justify-content:center; background:#fff;" onclick="switchIdCardSourceTab('images')">
+            📸 Separate Front &amp; Back
+          </button>
+        </div>
+
+        <!-- TAB A: UPLOAD E-CARD PDF OR FULL SCREENSHOT/IMAGE (WITH SMART AUTO-DETECT + VISUAL DRAG BOX CROP) -->
+        <div id="idSrcPanelPdf"
+          style="background:#f8fafc; border:1.5px dashed #94a3b8; border-radius:12px; padding:11px; margin-bottom:12px;">
+          <label style="font-size:12.5px; font-weight:800; color:#0f172a; display:block; margin-bottom:5px;">
+            1. 📂 Upload e-Aadhaar / e-PAN / Voter (PDF or Image/Screenshot)
+          </label>
+          <input type="file" id="idPdfFileInput" accept=".pdf,application/pdf,image/*" class="form-input"
+            style="margin-bottom:8px;" onchange="handleIdCardPdfUpload(this)">
+
+          <div style="display:grid; grid-template-columns:1fr auto; gap:6px; margin-bottom:8px;">
+            <input type="password" id="idPdfPasswordInput" class="form-input"
+              placeholder="PDF Password if locked (e.g. RAVI1990)">
+            <button type="button" class="btn btn-primary btn-sm" onclick="unlockAndReloadIdCardPdf()">🔓 Unlock
+              PDF</button>
+          </div>
+
+          <div style="font-size:11.5px; font-weight:800; color:#1e3a8a; margin-bottom:5px;">
+            ✂️ Smart Auto-Detect &amp; Visual Drag-Box Crop (Works for Image &amp; PDF):
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+            <button type="button" class="btn btn-success btn-sm" onclick="applyIdPdfAutoCropPreset('smart_auto')"
+              title="Automatically detects outer card borders and scissor cut line on any uploaded image or PDF"
+              style="justify-content:center;">
+              🪄 Smart Auto-Detect Cut
+            </button>
+            <button type="button" class="btn btn-amber btn-sm" onclick="openIdPdfManualCropperModal()"
+              title="Adjust Green (Front) & Blue (Back) crop boxes directly on your image/PDF with your mouse"
+              style="justify-content:center;">
+              ✂️ Drag Box Cropper
+            </button>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px;">
+            <button type="button" class="btn btn-outline btn-sm"
+              style="font-size:11px; padding:5px 4px; justify-content:center; background:#fff;"
+              onclick="applyIdPdfAutoCropPreset('aadhaar')">
+              🪪 e-Aadhaar
+            </button>
+            <button type="button" class="btn btn-outline btn-sm"
+              style="font-size:11px; padding:5px 4px; justify-content:center; background:#fff;"
+              onclick="applyIdPdfAutoCropPreset('pan')">
+              💳 e-PAN
+            </button>
+            <button type="button" class="btn btn-outline btn-sm"
+              style="font-size:11px; padding:5px 4px; justify-content:center; background:#fff;"
+              onclick="applyIdPdfAutoCropPreset('voter')">
+              🗳️ Voter / E-Shram
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB B: UPLOAD FRONT & BACK IMAGES DIRECTLY (WITH CROP / ROTATE / FIT) -->
+        <div id="idSrcPanelImages"
+          style="display:none; background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:12px; padding:11px; margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+              <label style="margin-bottom:0;">📸 Front Side Image (JPG / PNG)</label>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="q-btn size-btn" onclick="openSingleSideImageCropper('front')">✂️
+                  Crop</button>
+                <button type="button" class="q-btn" onclick="rotateIdCardSide('front')">🔄 90°</button>
+              </div>
+            </div>
+            <input type="file" id="idFrontImgInput" accept="image/*" class="form-input"
+              onchange="handleIdCardImageSideUpload('front', this)">
+          </div>
+          <div class="form-group" style="margin-bottom:6px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+              <label style="margin-bottom:0;">📸 Back Side Image (JPG / PNG)</label>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="q-btn size-btn" onclick="openSingleSideImageCropper('back')">✂️
+                  Crop</button>
+                <button type="button" class="q-btn" onclick="rotateIdCardSide('back')">🔄 90°</button>
+              </div>
+            </div>
+            <input type="file" id="idBackImgInput" accept="image/*" class="form-input"
+              onchange="handleIdCardImageSideUpload('back', this)">
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" style="justify-content:center; background:#fff;"
+              onclick="swapIdCardFrontAndBack()">
+              ↔️ Swap Front &amp; Back
+            </button>
+            <button type="button" class="btn btn-amber btn-sm" style="justify-content:center;"
+              onclick="openIdPdfManualCropperModal()">
+              ✂️ Open Visual Cropper
+            </button>
+          </div>
+        </div>
+
+        <!-- STEP 2: ONLY 3 CLEAN FRONT & BACK PRINT MODES (4x6 PAPER / DIRECT PVC / A4 PAPER) -->
+        <div
+          style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:11px 12px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:12.5px; color:#1e3a8a;">2. 🖨️ Choose Print Size (All Modes Print Side 1 Front +
+              Side 2 Back)</strong>
+            <span
+              style="font-size:10.5px; font-weight:800; background:#dbeafe; color:#1d4ed8; padding:2px 7px; border-radius:99px;">Exact
+              85.6×54 mm</span>
+          </div>
+
+          <!-- 3 Clean 1-Click Mode Buttons (Hidden select kept for compatibility) -->
+          <input type="hidden" id="idPrintModeSelect" value="4x6_double_sided">
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:10px;">
+            <button type="button" id="btnIdMode4x6" class="btn btn-primary btn-sm"
+              style="justify-content:center; padding:8px 6px; font-size:12px;"
+              onclick="selectCleanIdPrintMode('4x6_double_sided')">
+              🖼️ 1. 4×6 Paper
+            </button>
+            <button type="button" id="btnIdModePvc" class="btn btn-outline btn-sm"
+              style="justify-content:center; padding:8px 6px; font-size:12px; background:#fff;"
+              onclick="selectCleanIdPrintMode('pvc_direct_cr80')">
+              💳 2. Direct PVC
+            </button>
+            <button type="button" id="btnIdModeA4" class="btn btn-outline btn-sm"
+              style="justify-content:center; padding:8px 6px; font-size:12px; background:#fff;"
+              onclick="selectCleanIdPrintMode('a4_double_sided')">
+              📄 3. A4 Paper
+            </button>
+          </div>
+
+          <!-- OPTION A: 4x6 Paper Card Count (1 Card or 2 Cards at a Time) -->
+          <div id="idSubOpts4x6Clean"
+            style="background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <label style="font-size:11.5px; font-weight:800; color:#1e40af; margin:0;">How Many Cards on 4×6
+                Paper:</label>
+              <select id="idDoubleSidedSlots" class="form-select"
+                style="width:auto; min-width:175px; padding:5px 10px; font-size:12.5px; font-weight:800;"
+                onchange="refreshIdCardStudioPreview()">
+                <option value="1_centered" selected>1 Card (Top of 4×6 Sheet)</option>
+                <option value="2_stacked">2 Cards at a Time (Top + Bottom)</option>
+              </select>
+            </div>
+            <div
+              style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:6px; border-top:1px dashed #e2e8f0;">
+              <span style="font-size:11px; font-weight:700; color:#334155;" id="lblId4x6QueueInfo">Want 2 different
+                people's cards?</span>
+              <div style="display:flex; gap:5px;">
+                <button type="button" class="q-btn size-btn" onclick="addCurrentIdCardToBatchQueue()">➕ Save Card &amp;
+                  Add Next</button>
+                <button type="button" class="q-btn" onclick="clearIdCardA4Batch()">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- OPTION B: Direct PVC Card Info -->
+          <div id="idSubOptsPvcClean"
+            style="display:none; background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:8px;">
+            <div style="font-size:11.5px; font-weight:800; color:#1e40af;">
+              💳 Direct CR80 PVC Card (`85.6 × 54.0 mm` Full Bleed)
+            </div>
+            <div style="font-size:11px; color:#475569; margin-top:2px;">
+              Side 1 prints the Front Card ➡️ Side 2 prints the Back Card.
+            </div>
+          </div>
+
+          <!-- OPTION C: A4 Paper Card Count (1 to 10 Cards at a Time — Front on Side 1, Back on Side 2) -->
+          <div id="idSubOptsA4Clean"
+            style="display:none; background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <label style="font-size:11.5px; font-weight:800; color:#1e40af; margin:0;">Cards to Print on A4 (Max
+                10):</label>
+              <select id="idA4CardCountSelect" class="form-select"
+                style="width:auto; min-width:175px; padding:5px 10px; font-size:12.5px; font-weight:800;"
+                onchange="refreshIdCardStudioPreview()">
+                <option value="1">1 Card on A4</option>
+                <option value="2">2 Cards on A4</option>
+                <option value="3">3 Cards on A4</option>
+                <option value="4">4 Cards on A4</option>
+                <option value="5">5 Cards on A4</option>
+                <option value="6">6 Cards on A4</option>
+                <option value="8">8 Cards on A4</option>
+                <option value="10" selected>10 Cards (Full A4 Sheet)</option>
+              </select>
+            </div>
+            <div
+              style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:6px; border-top:1px dashed #e2e8f0;">
+              <span style="font-size:11px; font-weight:800; color:#1e3a8a;" id="lblIdBatchCount">Queue: 1 Card
+                Loaded</span>
+              <div style="display:flex; gap:5px;">
+                <button type="button" class="q-btn size-btn" onclick="addCurrentIdCardToBatchQueue()">➕ Save Card &amp;
+                  Add Next</button>
+                <button type="button" class="q-btn" onclick="clearIdCardA4Batch()">Clear</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 3: FULL CARD & SELECTIVE PHOTO-ONLY BRIGHTNESS / CONTRAST -->
+        <div
+          style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px 12px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <strong style="font-size:12px; color:#0f172a;">3. ✨ Brightness &amp; Contrast (Card + Photo Spot)</strong>
+            <div style="display:flex; gap:5px;">
+              <button type="button" class="btn btn-amber btn-sm" style="padding:3px 8px; font-size:11px;"
+                onclick="openIdPhotoZoneAdjustModal()">🎯 Mark Photo &amp; Brighten</button>
+              <button type="button" class="q-btn" onclick="resetIdCardEnhancements()">↺ Reset</button>
+            </div>
+          </div>
+          <input type="hidden" id="idCardBorderMode" value="corner_marks_only">
+          <input type="checkbox" id="chkIdMirrorPrint" style="display:none;">
+
+          <!-- Whole Card Sliders -->
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700;">
+                <span>☀️ Full Card Brightness</span>
+                <span id="lblIdBrightVal" style="color:#2563eb;">0%</span>
+              </div>
+              <input type="range" id="idCardBrightSlider" min="-40" max="60" value="0" style="width:100%;"
+                oninput="refreshIdCardStudioPreview()">
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700;">
+                <span>✒️ Full Card Contrast</span>
+                <span id="lblIdContrastVal" style="color:#059669;">10%</span>
+              </div>
+              <input type="range" id="idCardContrastSlider" min="-30" max="80" value="10" style="width:100%;"
+                oninput="refreshIdCardStudioPreview()">
+            </div>
+          </div>
+
+          <!-- Selective Face / Photo Area Alone Brightness & Contrast -->
+          <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:9px; padding:8px 10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+              <label
+                style="font-size:11.5px; font-weight:800; color:#92400e; display:flex; align-items:center; gap:5px; cursor:pointer; margin:0;">
+                <input type="checkbox" id="chkIdPhotoZoneEnable" checked onchange="refreshIdCardStudioPreview()"
+                  style="width:14px; height:14px;">
+                <span>🧑 Photo / Face Area Alone (Brighten Dark Face Photo)</span>
+              </label>
+              <button type="button" class="q-btn size-btn"
+                style="background:#fef3c7; border-color:#f59e0b; color:#b45309; font-weight:800;"
+                onclick="openIdPhotoZoneAdjustModal()">
+                🎯 Mark Photo Place
+              </button>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div>
+                <div
+                  style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
+                  <span>🌟 Photo Brightness</span>
+                  <span id="lblIdPhotoBrightVal" style="color:#d97706;">+25%</span>
+                </div>
+                <input type="range" id="idPhotoZoneBrightSlider" min="-40" max="100" value="25" style="width:100%;"
+                  oninput="onIdPhotoZoneSliderInput()">
+              </div>
+              <div>
+                <div
+                  style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
+                  <span>✨ Photo Contrast</span>
+                  <span id="lblIdPhotoContrastVal" style="color:#b45309;">+15%</span>
+                </div>
+                <input type="range" id="idPhotoZoneContrastSlider" min="-40" max="100" value="15" style="width:100%;"
+                  oninput="onIdPhotoZoneSliderInput()">
+              </div>
+            </div>
+          </div>
+
+          <!-- DIE-CUTTER ANTI-WHITE-EDGE COLOR BLEED & BACK ALIGNMENT (PREVENTS WHITE LINE WHEN CUTTING!) -->
+          <div style="background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:9px; padding:8px 10px; margin-top:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+              <label style="font-size:11.5px; font-weight:800; color:#065f46; margin:0;">
+                🛡️ Die-Cutter Anti-White-Edge Protection:
+              </label>
+              <select id="idDieCutterBleedMode" class="form-select" style="width:auto; padding:3px 8px; font-size:11.5px; font-weight:800; color:#047857; border-color:#34d399;" onchange="refreshIdCardStudioPreview()">
+                <option value="bleed_smooth_pad" selected>⭐ +1.5mm Smooth Background Bleed (Keeps 100% Inner Letters Safe)</option>
+                <option value="none">📏 Exact 85.6×54mm Edge (No Outer Bleed)</option>
+              </select>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center;">
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:700; color:#065f46;">
+                <span>↔️ Back Shift L/R (mm):</span>
+                <input type="number" id="idBackShiftX" value="0" min="-8" max="8" step="0.25" class="form-input" style="width:64px; padding:2px 6px; font-size:11.5px; font-weight:800; text-align:center;" oninput="onIdDoubleSidedShiftInput()" title="Nudge Side 2 (Back) Left (-) or Right (+) in mm if your printer shifts on flip">
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:700; color:#065f46;">
+                <span>↕️ Back Shift U/D (mm):</span>
+                <input type="number" id="idBackShiftY" value="0" min="-8" max="8" step="0.25" class="form-input" style="width:64px; padding:2px 6px; font-size:11.5px; font-weight:800; text-align:center;" oninput="onIdDoubleSidedShiftInput()" title="Nudge Side 2 (Back) Up (-) or Down (+) in mm if your printer shifts on flip">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Final Print & Download Actions -->
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <!-- Step 1 (Front Side of Paper) & Step 2 (Flip Paper & Print Back Side) Buttons for Double-Sided 4x6 & Direct PVC -->
+          <div id="idTwoStepPrintBtns" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="btn btn-primary" onclick="printIdCardSingleSide('front')"
+              style="justify-content:center; background:#1d4ed8;">
+              🖨️ Step 1: Print FRONT Side
+            </button>
+            <button type="button" class="btn btn-amber" onclick="printIdCardSingleSide('back')"
+              style="justify-content:center;">
+              🔄 Step 2: Flip &amp; Print BACK
+            </button>
+          </div>
+
+          <button type="button" class="btn btn-primary btn-lg" onclick="printIdCardStudioDirectly()"
+            style="background:linear-gradient(135deg,#1e3a8a,#1d4ed8); justify-content:center;"
+            id="btnIdMainDirectPrint">
+            🖨️ Direct Print Both Sides Together (Auto-Duplex)
+          </button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="btn btn-success" onclick="downloadIdCardStudioPDF()"
+              style="justify-content:center;">
+              📄 Download 600 DPI PDF
+            </button>
+            <button type="button" class="btn btn-outline" onclick="downloadIdCardStudioJPG()"
+              style="justify-content:center;">
+              💾 Download 600 DPI JPG
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live 600 DPI Side-by-Side Dual Sheet / Direct PVC Card Preview (Option 1: Zero Scrolling) -->
+      <div class="panel-card" style="display:flex; flex-direction:column;">
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <div>
+            <h3 id="lblIdPreviewHeading">Live 4×6 Double-Sided Sheet Preview (Side 1 &amp; Side 2 Side-by-Side)</h3>
+            <p class="sub" id="lblIdPreviewSub" style="margin-bottom:0;">Each card prints at exact <strong>85.6 mm ×
+                54.0 mm</strong> (Standard CR80 ATM/PVC Card Size).</p>
+          </div>
+          <span class="click-cost-badge" style="background:#dbeafe; color:#1e40af; border-color:#93c5fd;"
+            id="lblIdModeBadge">
+            🔄 4×6" Double-Sided (Die-Cutter Ready)
+          </span>
+        </div>
+
+        <!-- Option 1: Side-by-Side Dual Sheet Dark Stage (No Vertical Stacking, Zero Scrolling!) -->
+        <div class="preview-dark-stage"
+          style="flex:1; min-height:70vh; max-height:78vh; padding:16px 20px; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+          <div id="idDualSheetStageGrid"
+            style="display:grid; grid-template-columns:1fr 1fr; gap:24px; width:100%; max-width:980px; align-items:center; justify-items:center;">
+
+            <!-- LEFT SHEET: SIDE 1 (FRONT OF 4x6 PAPER) -->
+            <div id="idSheetCol1"
+              style="display:flex; flex-direction:column; align-items:center; gap:10px; width:100%;">
+              <div id="lblIdSheetPage1Cap"
+                style="background:rgba(37,99,235,0.25); border:1px solid #60a5fa; color:#fde047; font-size:12px; font-weight:800; padding:5px 14px; border-radius:999px; text-align:center;">
+                SIDE 1 OF 4×6 PAPER: FRONT ID CARD (85.6 × 54.0 mm)
+              </div>
+              <canvas id="idCardMainSheetCanvas" width="1200" height="1800"
+                style="max-height:54vh; width:auto; max-width:100%; object-fit:contain; background:#fff; border-radius:8px; box-shadow:0 12px 28px rgba(0,0,0,0.5);"></canvas>
+              <button type="button" id="btnStagePrintSide1" class="btn btn-primary btn-sm"
+                onclick="printIdCardSingleSide('front')" style="min-width:210px; justify-content:center;">
+                🖨️ Step 1: Print FRONT Sheet
+              </button>
+            </div>
+
+            <!-- RIGHT SHEET: SIDE 2 (FLIP PAPER — BACK OF 4x6 PAPER) -->
+            <div id="idSheetCol2"
+              style="display:flex; flex-direction:column; align-items:center; gap:10px; width:100%;">
+              <div id="lblIdSheetPage2Cap"
+                style="background:rgba(245,158,11,0.22); border:1px solid #fbbf24; color:#fde047; font-size:12px; font-weight:800; padding:5px 14px; border-radius:999px; text-align:center;">
+                SIDE 2 OF 4×6 PAPER (FLIP PAPER): BACK ID CARD
+              </div>
+              <canvas id="idCardPage2Canvas" width="1200" height="1800"
+                style="max-height:54vh; width:auto; max-width:100%; object-fit:contain; background:#fff; border-radius:8px; box-shadow:0 12px 28px rgba(0,0,0,0.5);"></canvas>
+              <button type="button" id="btnStagePrintSide2" class="btn btn-amber btn-sm"
+                onclick="printIdCardSingleSide('back')" style="min-width:210px; justify-content:center;">
+                🔄 Step 2: Flip &amp; Print BACK Sheet
+              </button>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- IDEA 3: SMART AUTO-DETECT + DUAL DRAGGABLE & RESIZABLE BOX CROPPER MODAL -->
+    <div id="idPdfCropModal" class="modal-overlay">
+      <div class="modal-box wide" style="max-width:1060px;">
+        <div class="modal-header">
+          <div>
+            <h3>✂️ Smart Visual ID Card Cropper (Move / Resize Green FRONT &amp; Blue BACK Boxes)</h3>
+            <p style="font-size:12px; color:#64748b;">Drag inside the <strong>🟢 GREEN Box (FRONT)</strong> or
+              <strong>🔵 BLUE Box (BACK)</strong> to move it, or drag any corner/edge handle to resize. Click <strong>✅
+                Apply Crop to ID Cards</strong> when ready!</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-success btn-sm" onclick="applyDualBoxCropAndClose()">✅ Apply Crop to ID
+              Cards</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('idPdfCropModal')">✖ Close</button>
+          </div>
+        </div>
+
+        <!-- Top Smart Preset & Tool Bar inside Cropper -->
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; background:#f1f5f9; padding:8px 12px; border-radius:10px;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span style="font-size:11.5px; font-weight:800; color:#0f172a;">1-Click Snap:</span>
+            <button type="button" class="btn btn-success btn-sm" onclick="snapCropBoxesToPreset('smart_auto')">🪄 Smart
+              Auto-Detect</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="snapCropBoxesToPreset('aadhaar')">🪪 e-Aadhaar</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="snapCropBoxesToPreset('pan')">💳 e-PAN</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="snapCropBoxesToPreset('voter')">🗳️ Voter / Top</button>
+          </div>
+
+          <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+            <span style="font-size:11.5px; font-weight:800; color:#1e3a8a;">🔍 View Zoom:</span>
+            <button type="button" id="btnCropZoomCards" class="btn btn-primary btn-sm"
+              onclick="setCropModalViewZoom('focus_cards')"
+              title="Automatically zooms right into the ID Card area so it fills the screen!">🔍 Zoom Into
+              Cards</button>
+            <button type="button" id="btnCropZoomFull" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setCropModalViewZoom('full_page')" title="Show full document sheet">📄 Full Sheet</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 8px;"
+              onclick="stepCropModalZoom(1.25)" title="Zoom In">➕</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 8px;"
+              onclick="stepCropModalZoom(0.8)" title="Zoom Out">➖</button>
+          </div>
+
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="btnCropTargetFront" class="btn btn-primary btn-sm"
+              onclick="setIdManualCropTarget('front')" style="background:#059669; border-color:#059669;">🟢 Draw
+              Front</button>
+            <button type="button" id="btnCropTargetBack" class="btn btn-outline btn-sm"
+              onclick="setIdManualCropTarget('back')">🔵 Draw Back</button>
+            <button type="button" class="btn btn-amber btn-sm" onclick="openIdPhotoZoneAdjustModal()"
+              title="Mark the portrait photo area alone and increase its brightness/contrast">🎯 Mark Photo &amp;
+              Brighten</button>
+          </div>
+        </div>
+
+        <!-- Two-Column Workspace: Left = Auto-Zoomed Document with Draggable Boxes & 3.5x Precision Loupe, Right = Live Extracted Front & Back Previews -->
+        <div style="display:grid; grid-template-columns:1fr 270px; gap:14px; align-items:start;">
+          <div id="idCropScrollContainer"
+            style="max-height:66vh; overflow:auto; background:#0f172a; padding:12px; border-radius:12px; display:flex; justify-content:center; align-items:center; position:relative;">
+            <canvas id="idPdfManualCropCanvas"
+              style="cursor:move; max-width:100%; max-height:62vh; width:auto; height:auto; background:#fff; box-shadow:0 8px 25px rgba(0,0,0,0.45);"></canvas>
+          </div>
+
+          <!-- Live Extracted Cards Side Panel inside Modal -->
+          <div
+            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:10px;">
+            <div
+              style="font-size:12px; font-weight:800; color:#0f172a; text-align:center; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
+              👀 Live Crop Preview (85.6×54 mm)
+            </div>
+            <div>
+              <div style="font-size:11px; font-weight:800; color:#059669; margin-bottom:4px;">🟢 FRONT CARD PREVIEW:
+              </div>
+              <canvas id="idModalLiveFrontPreview" width="428" height="270"
+                style="width:100%; height:auto; background:#fff; border:2px solid #10b981; border-radius:6px;"></canvas>
+            </div>
+            <div>
+              <div style="font-size:11px; font-weight:800; color:#2563eb; margin-bottom:4px;">🔵 BACK CARD PREVIEW:
+              </div>
+              <canvas id="idModalLiveBackPreview" width="428" height="270"
+                style="width:100%; height:auto; background:#fff; border:2px solid #3b82f6; border-radius:6px;"></canvas>
+            </div>
+            <span id="lblCropInstruction"
+              style="font-size:11px; font-weight:700; color:#475569; text-align:center; line-height:1.35;">
+              💡 Drag any corner or edge of the Green / Blue boxes to adjust the exact cut!
+            </span>
+            <button type="button" class="btn btn-success" style="width:100%; justify-content:center;"
+              onclick="applyDualBoxCropAndClose()">
+              ✅ Apply &amp; Return to Print Sheet
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SELECTIVE PHOTO PLACE MARKER & BRIGHTNESS / CONTRAST BOOSTER MODAL -->
+    <div id="idPhotoZoneModal" class="modal-overlay">
+      <div class="modal-box wide" style="max-width:860px;">
+        <div class="modal-header">
+          <div>
+            <h3>🎯 Mark Photo Place Alone &amp; Increase Brightness / Contrast</h3>
+            <p style="font-size:12px; color:#64748b;">Drag or resize the <strong>🟡 GOLD Box</strong> over the person's
+              face/photo on the Front ID Card (or drag a new box with your mouse). Adjust the sliders below to brighten
+              only the selected photo area without washing out the card text!</p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-success btn-sm" onclick="closeModal('idPhotoZoneModal')">✅ Done &amp;
+              Apply</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('idPhotoZoneModal')">✖
+              Close</button>
+          </div>
+        </div>
+
+        <div
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; background:#fffbeb; border:1px solid #fcd34d; padding:8px 12px; border-radius:10px;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span style="font-size:11.5px; font-weight:800; color:#92400e;">1-Click Photo Position:</span>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setIdPhotoZonePreset('aadhaar_left')">🪪 Aadhaar Left Photo</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setIdPhotoZonePreset('pan_left')">💳 PAN Left Photo</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setIdPhotoZonePreset('right_photo')">➡️ Right Side Photo</button>
+            <button type="button" id="btnDrawNewPhotoZone" class="btn btn-amber btn-sm"
+              onclick="startDrawingNewIdPhotoZone()">✏️ Draw New Photo Box</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+            onclick="resetIdPhotoZoneSliders()">↺ Reset Photo Sliders</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 260px; gap:14px; align-items:start;">
+          <div
+            style="background:#0f172a; padding:14px; border-radius:12px; display:flex; justify-content:center; align-items:center;">
+            <canvas id="idPhotoZoneEditorCanvas" width="856" height="540"
+              style="max-width:100%; max-height:52vh; width:auto; height:auto; background:#fff; border-radius:8px; box-shadow:0 8px 25px rgba(0,0,0,0.45); cursor:move;"></canvas>
+          </div>
+
+          <div
+            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:12px;">
+            <div
+              style="font-size:12.5px; font-weight:800; color:#0f172a; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
+              🌟 Selected Photo Place Sliders
+            </div>
+
+            <div>
+              <div
+                style="display:flex; justify-content:space-between; font-size:12px; font-weight:800; color:#b45309; margin-bottom:4px;">
+                <span>☀️ Photo Brightness</span>
+                <span id="lblModalPhotoBrightVal">+25%</span>
+              </div>
+              <input type="range" id="idModalPhotoBrightSlider" min="-40" max="100" value="25" style="width:100%;"
+                oninput="onIdModalPhotoZoneSliderInput()">
+            </div>
+
+            <div>
+              <div
+                style="display:flex; justify-content:space-between; font-size:12px; font-weight:800; color:#047857; margin-bottom:4px;">
+                <span>✒️ Photo Contrast</span>
+                <span id="lblModalPhotoContrastVal">+15%</span>
+              </div>
+              <input type="range" id="idModalPhotoContrastSlider" min="-40" max="100" value="15" style="width:100%;"
+                oninput="onIdModalPhotoZoneSliderInput()">
+            </div>
+
+            <div
+              style="background:#fffbeb; border:1px dashed #f59e0b; border-radius:8px; padding:8px; font-size:11px; color:#78350f; line-height:1.4;">
+              💡 <strong>Tip:</strong> Only the area inside the <strong>🟡 GOLD Box</strong> gets this extra brightness
+              &amp; contrast boost. The rest of the ID card (text, QR code, and white background) stays 100% sharp!
+            </div>
+
+            <button type="button" class="btn btn-success" style="width:100%; justify-content:center;"
+              onclick="closeModal('idPhotoZoneModal')">
+              ✅ Apply to ID Card Print Sheet
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ADD WALLET CREDITS (MINIMUM 100 — DIRECT TO BANK UPI)        -->
+  <!-- ===================================================================== -->
+  <div id="addWalletModal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>➕ Add Wallet Credits</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('addWalletModal')">✖ Close</button>
+      </div>
+
+      <div
+        style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:12px; padding:12px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:13.5px; font-weight:700; color:#065f46;">Your Current Wallet Number:</span>
+        <strong id="modalCurrentWalletNum" style="font-size:22px; color:#047857; font-weight:900;">0</strong>
+      </div>
+
+      <div class="form-group">
+        <label>Enter Credits to Add (Minimum <span id="lblModalMinWallet">100</span>) *</label>
+        <input type="number" id="walletLoadAmountInput" class="form-input" value="100" min="100" step="50"
+          oninput="updateWalletRechargeQR()">
+        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="setWalletLoadQuick(100)">+100</button>
+          <button class="btn btn-outline btn-sm" onclick="setWalletLoadQuick(200)">+200</button>
+          <button class="btn btn-outline btn-sm" onclick="setWalletLoadQuick(500)">+500</button>
+          <button class="btn btn-outline btn-sm" onclick="setWalletLoadQuick(1000)">+1000</button>
+        </div>
+      </div>
+
+      <!-- METHOD 3: AUTOMATIC RAZORPAY BANK VERIFICATION BUTTON -->
+      <div
+        style="background:linear-gradient(135deg,#eff6ff,#dbeafe); border:2px solid #3b82f6; border-radius:12px; padding:12px; margin-bottom:12px; text-align:center;">
+        <div style="font-size:12px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
+          ⚡ Automatic Instant Verification (GPay / PhonePe / Paytm / UPI)
+        </div>
+        <button type="button" class="btn btn-primary btn-lg" style="width:100%; justify-content:center;"
+          onclick="payWalletWithRazorpayAuto()">
+          ⚡ Pay Online &amp; Auto-Credit Wallet Instantly
+        </button>
+      </div>
+
+      <div class="upi-payment-box">
+        <h4>Or Scan Direct Bank UPI QR (<span id="lblWalletUpiId">ragai@upi</span>)</h4>
+        <p>Scan using Google Pay, PhonePe, or Paytm</p>
+        <div class="qr-canvas-holder">
+          <canvas id="walletUpiQrCanvas" width="180" height="180"></canvas>
+          <img id="walletCustomQrImg" src="" alt="Bank QR"
+            style="display:none; width:180px; height:180px; object-fit:contain;">
+        </div>
+        <div style="text-align:left; margin-top:6px;">
+          <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">
+            Enter 12-Digit UPI UTR / Reference Number *
+          </label>
+          <input type="text" id="walletLoadUtrInput" class="form-input"
+            placeholder="Enter 12-digit UTR Number after paying">
+        </div>
+      </div>
+
+      <button class="btn btn-success btn-lg" style="width:100%;" onclick="submitWalletLoadRequest()">
+        ✅ Verify UPI UTR &amp; Add Credits to My Wallet
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1B: MONTHLY (100) & YEARLY (1000) PORTAL SUBSCRIPTION PLAN      -->
+  <!-- ===================================================================== -->
+  <div id="planSubscriptionModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:560px;">
+      <div class="modal-header">
+        <div>
+          <h3>🗓️ Whole-Portal Subscription Plan (Monthly / Yearly)</h3>
+          <p style="font-size:12px; color:#64748b; margin-top:2px;">
+            Unlock all current &amp; future applications across the entire portal.
+          </p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('planSubscriptionModal')">✖ Close</button>
+      </div>
+
+      <!-- Current Plan Status Banner -->
+      <div
+        style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:12px; padding:10px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:13px; font-weight:700; color:#334155;">Current Portal Validity:</span>
+        <strong id="modalCurrentPlanStatus" style="font-size:14.5px; color:#047857; font-weight:900;">Active (30 Days
+          Left)</strong>
+      </div>
+
+      <!-- Choose Monthly vs Yearly Plan Cards -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+        <!-- Monthly Plan Card -->
+        <div id="cardPlanMonthly" class="role-option selected" onclick="selectPortalSubscriptionPlan('monthly')"
+          style="padding:14px; position:relative;">
+          <div style="font-size:12px; font-weight:800; color:#2563eb; text-transform:uppercase;">🗓️ Monthly Plan</div>
+          <div class="fee" id="lblModalMonthlyFee" style="font-size:24px; margin:4px 0;">100</div>
+          <div style="font-size:12px; font-weight:700; color:#334155;">30 Days Full Portal Access</div>
+          <div id="lblModalMonthlyBonus" style="font-size:11px; color:#059669; font-weight:800; margin-top:4px;">All
+            Apps Unlocked</div>
+        </div>
+
+        <!-- Yearly Plan Card -->
+        <div id="cardPlanYearly" class="role-option" onclick="selectPortalSubscriptionPlan('yearly')"
+          style="padding:14px; position:relative;">
+          <span
+            style="position:absolute; top:-9px; right:10px; background:#f59e0b; color:#fff; font-size:10px; font-weight:900; padding:2px 8px; border-radius:99px;">
+            🏆 BEST VALUE
+          </span>
+          <div style="font-size:12px; font-weight:800; color:#7c3aed; text-transform:uppercase;">🏆 Yearly Plan</div>
+          <div class="fee" id="lblModalYearlyFee" style="font-size:24px; margin:4px 0;">1000</div>
+          <div style="font-size:12px; font-weight:700; color:#334155;">365 Days (1 Full Year)</div>
+          <div id="lblModalYearlyBonus" style="font-size:11px; color:#059669; font-weight:800; margin-top:4px;">Save 2
+            Months Free!</div>
+        </div>
+      </div>
+
+      <!-- METHOD 3: AUTOMATIC RAZORPAY BANK VERIFICATION BUTTON -->
+      <div
+        style="background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:2px solid #10b981; border-radius:12px; padding:12px; margin-bottom:12px; text-align:center;">
+        <div style="font-size:12px; font-weight:800; color:#065f46; margin-bottom:6px;">
+          ⚡ Method 3: Automatic Instant Bank Verification (GPay / PhonePe / Paytm / UPI)
+        </div>
+        <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
+          onclick="payPlanWithRazorpayAuto()">
+          ⚡ Pay <span id="lblPlanAutoPayBtnAmt">100</span> &amp; Activate Plan Automatically
+        </button>
+      </div>
+
+      <!-- Direct UPI QR Fallback -->
+      <div class="upi-payment-box">
+        <h4>Or Scan Direct Bank UPI QR — Amount: <span id="lblPlanQrAmt">100</span> (<span
+            id="lblPlanUpiId">ragai@upi</span>)</h4>
+        <p>Scan using Google Pay, PhonePe, or Paytm</p>
+        <div class="qr-canvas-holder">
+          <canvas id="planUpiQrCanvas" width="165" height="165"></canvas>
+          <img id="planCustomQrImg" src="" alt="Bank QR"
+            style="display:none; width:165px; height:165px; object-fit:contain;">
+        </div>
+        <div style="text-align:left; margin-top:6px;">
+          <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">
+            Enter 12-Digit UPI UTR / Reference Number *
+          </label>
+          <input type="text" id="planPaymentUtrInput" class="form-input"
+            placeholder="Enter 12-digit UTR Number after paying">
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-lg" style="width:100%;" onclick="submitPlanUtrActivation()">
+        ✅ Verify UPI UTR &amp; Activate My Plan
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: WALLET HISTORY (PASSBOOK)                                    -->
+  <!-- ===================================================================== -->
+  <div id="passbookModal" class="modal-overlay">
+    <div class="modal-box wide" style="max-width:760px;">
+      <div class="modal-header">
+        <h3>📜 Your Wallet Credits History</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('passbookModal')">✖ Close</button>
+      </div>
+      <div style="max-height:65vh; overflow-y:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date & Time</th>
+              <th>Service / Details</th>
+              <th>Credits Change</th>
+              <th>Closing Wallet</th>
+            </tr>
+          </thead>
+          <tbody id="passbookTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: MASTER ADMIN CONTROL PANEL (FOR OWNER ONLY)                  -->
+  <!-- ===================================================================== -->
+  <div id="adminModal" class="modal-overlay">
+    <div class="modal-box wide">
+      <div class="modal-header">
+        <div>
+          <h3>👑 Master Admin Control Panel</h3>
+          <p style="font-size:12.5px; color:#64748b;">
+            Create Free Users • Add Dummy Credits • Make Any User 100% Free • Set Prices & Per-Click Rates • Bank UPI
+            Settings
+          </p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('adminModal')">✖ Close</button>
+      </div>
+
+      <!-- Admin Navigation Pills -->
+      <div
+        style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
+        <button class="btn btn-primary btn-sm" id="admTabUsersBtn" onclick="switchAdminSection('users')">
+          👥 Users, Free Toggle & Dummy Credits
+        </button>
+        <button class="btn btn-outline btn-sm" id="admTabPricingBtn" onclick="switchAdminSection('pricing')">
+          💰 App Per-Click Rates & Joining Fees
+        </button>
+        <button class="btn btn-outline btn-sm" id="admTabBankBtn" onclick="switchAdminSection('bank')">
+          🏦 Direct Bank UPI & QR Settings
+        </button>
+        <button class="btn btn-outline btn-sm" id="admTabAddAppBtn" onclick="switchAdminSection('addapp')">
+          ➕ Add Future Application
+        </button>
+      </div>
+
+      <!-- SECTION 1: USERS + CREATE FREE USER + 100% FREE UNLIMITED TOGGLE + DUMMY CREDITS -->
+      <div id="admSectionUsers">
+        <!-- Create User Without Payment Box -->
+        <div
+          style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:14px; padding:16px; margin-bottom:18px;">
+          <h4 style="font-size:15px; font-weight:800; margin-bottom:10px; color:#0f172a;">
+            ➕ Create New User Directly (Zero Payment Required)
+          </h4>
+          <div
+            style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end;">
+            <div>
+              <label style="font-size:12px; font-weight:700;">Full Name / Shop Name</label>
+              <input type="text" id="admNewName" class="form-input" placeholder="User or Shop Name">
+            </div>
+            <div>
+              <label style="font-size:12px; font-weight:700;">Mobile Number (Login ID)</label>
+              <input type="text" id="admNewMobile" class="form-input" placeholder="10-digit Mobile">
+            </div>
+            <div>
+              <label style="font-size:12px; font-weight:700;">Password</label>
+              <input type="text" id="admNewPass" class="form-input" placeholder="Password" value="1234">
+            </div>
+            <div>
+              <label style="font-size:12px; font-weight:700;">Role</label>
+              <select id="admNewRole" class="form-select">
+                <option value="retailer">🏪 Retailer</option>
+                <option value="distributor">🏢 Distributor</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px; font-weight:700;">Starting Dummy Credits</label>
+              <input type="number" id="admNewCredits" class="form-input" value="100" min="0">
+            </div>
+          </div>
+          <div
+            style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-top:12px;">
+            <label
+              style="display:flex; align-items:center; gap:8px; font-size:13.5px; font-weight:800; color:#166534; cursor:pointer;">
+              <input type="checkbox" id="admNewFreeUnlimited" style="width:18px; height:18px;">
+              🌟 Make All Applications 100% FREE Forever for This Person (No Payment & No Wallet Deduction)
+            </label>
+            <button class="btn btn-success" onclick="adminCreateUserFree()">
+              ✅ Create User Now (Free)
+            </button>
+          </div>
+        </div>
+
+        <!-- Existing Users List -->
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Name / Shop</th>
+                <th>Mobile (Login ID)</th>
+                <th>Pass</th>
+                <th>Role</th>
+                <th>Monthly / Yearly Plan</th>
+                <th>Wallet Number</th>
+                <th>100% Free Mode</th>
+                <th>Plan &amp; Wallet Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SECTION 2: MONTHLY/YEARLY PLANS, JOINING FEES & PER-CLICK RATES FOR EACH APPLICATION -->
+      <div id="admSectionPricing" style="display:none;">
+        <!-- Monthly & Yearly Subscription Settings Box -->
+        <div
+          style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:14px; padding:16px; margin-bottom:18px;">
+          <div
+            style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+              <h4 style="font-size:15px; font-weight:800; color:#1e3a8a;">🗓️ Monthly &amp; Yearly Whole-Portal
+                Subscription Settings</h4>
+              <p style="font-size:12px; color:#475569;">Set the Monthly (30-Day) and Yearly (365-Day) plan amounts for
+                the whole portal.</p>
+            </div>
+            <label
+              style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#1e40af; background:#dbeafe; padding:6px 12px; border-radius:99px; cursor:pointer;">
+              <input type="checkbox" id="admRequireActivePlan" checked style="width:16px; height:16px;">
+              <span>Require Active Monthly / Yearly Plan to Use Apps</span>
+            </label>
+          </div>
+
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
+            <div class="panel-card" style="padding:12px;">
+              <label style="font-size:12px; font-weight:800; color:#1d4ed8;">🗓️ Monthly Plan Fee (30 Days)</label>
+              <input type="number" id="admMonthlyPlanFee" class="form-input" style="margin-top:5px;" value="100"
+                min="0">
+            </div>
+            <div class="panel-card" style="padding:12px;">
+              <label style="font-size:12px; font-weight:800; color:#047857;">🎁 Bonus Wallet Credits on Monthly
+                Plan</label>
+              <input type="number" id="admMonthlyBonusCredits" class="form-input" style="margin-top:5px;" value="0"
+                min="0" title="Set 0 for pure subscription, or 100 to also add 100 Wallet Credits">
+            </div>
+            <div class="panel-card" style="padding:12px;">
+              <label style="font-size:12px; font-weight:800; color:#6d28d9;">🏆 Yearly Plan Fee (365 Days)</label>
+              <input type="number" id="admYearlyPlanFee" class="form-input" style="margin-top:5px;" value="1000"
+                min="0">
+            </div>
+            <div class="panel-card" style="padding:12px;">
+              <label style="font-size:12px; font-weight:800; color:#047857;">🎁 Bonus Wallet Credits on Yearly
+                Plan</label>
+              <input type="number" id="admYearlyBonusCredits" class="form-input" style="margin-top:5px;" value="0"
+                min="0" title="Set 0 for pure subscription, or 1000 to also add 1000 Wallet Credits">
+            </div>
+          </div>
+        </div>
+
+        <div
+          style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:18px;">
+          <div class="panel-card" style="padding:14px;">
+            <label style="font-size:12.5px; font-weight:800; color:#1e40af;">🏪 Retailer One-Time Joining Fee</label>
+            <input type="number" id="admRetailerJoinFee" class="form-input" style="margin-top:6px;" min="0">
+          </div>
+          <div class="panel-card" style="padding:14px;">
+            <label style="font-size:12.5px; font-weight:800; color:#5b21b6;">🏢 Distributor One-Time Joining Fee</label>
+            <input type="number" id="admDistributorJoinFee" class="form-input" style="margin-top:6px;" min="0">
+          </div>
+          <div class="panel-card" style="padding:14px;">
+            <label style="font-size:12.5px; font-weight:800; color:#047857;">💳 Minimum Wallet Load Number</label>
+            <input type="number" id="admMinWalletLoad" class="form-input" style="margin-top:6px;" min="1">
+          </div>
+        </div>
+
+        <h4 style="font-size:15px; font-weight:800; margin-bottom:10px;">
+          Per-Click Wallet Deduction Number for Each Application (Distributor vs. Retailer)
+        </h4>
+        <div style="overflow-x:auto; margin-bottom:14px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Application Name (Simple Name)</th>
+                <th>🏢 Distributor Per-Click Credits</th>
+                <th>🏪 Retailer Per-Click Credits</th>
+              </tr>
+            </thead>
+            <tbody id="adminAppRatesTableBody"></tbody>
+          </table>
+        </div>
+
+        <button class="btn btn-success btn-lg" onclick="adminSaveAllPricing()">
+          💾 Save Monthly/Yearly Plans, Joining Fees &amp; Per-Click Rates
+        </button>
+      </div>
+
+      <!-- SECTION 3: BANK UPI ID, QR & METHOD 3 RAZORPAY AUTO-VERIFICATION SETTINGS -->
+      <div id="admSectionBank" style="display:none;">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:18px;">
+          <!-- Card A: Method 3 Automatic Gateway Verification (Razorpay) -->
+          <div class="panel-card" style="border:2px solid #3b82f6;">
+            <h4>⚡ Method 3: Automatic Payment Gateway Verification (Razorpay)</h4>
+            <p class="sub">Enter your Razorpay Merchant API keys so GPay / PhonePe / Paytm payments are verified with
+              the bank 100% automatically.</p>
+
+            <div class="form-group">
+              <label>Razorpay Key ID (e.g. `rzp_live_...` or `rzp_test_...`)</label>
+              <input type="text" id="admRazorpayKeyId" class="form-input" placeholder="rzp_live_xxxxxxxxxxxxxx">
+            </div>
+            <div class="form-group">
+              <label>Razorpay Key Secret (For Automatic Server HMAC-SHA256 Verification)</label>
+              <input type="password" id="admRazorpayKeySecret" class="form-input"
+                placeholder="Enter Razorpay Key Secret">
+            </div>
+            <div
+              style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:10px; font-size:12px; color:#1e3a8a; margin-bottom:12px;">
+              💡 <strong>How it works:</strong> When your Razorpay Key ID is saved here, clicking <strong>⚡ Pay Online
+                &amp; Auto-Verify</strong> opens the official Razorpay UPI / GPay / PhonePe checkout, verifies the bank
+              payment automatically via HMAC-SHA256, and activates the user's Monthly/Yearly Plan or Wallet in 1 second!
+            </div>
+            <button class="btn btn-primary" onclick="adminSaveBankSettings()">
+              💾 Save Razorpay &amp; Bank Settings
+            </button>
+          </div>
+
+          <!-- Card B: Direct Bank UPI QR & Admin Password -->
+          <div class="panel-card">
+            <h4>🏦 Direct Bank Account UPI &amp; QR Settings</h4>
+            <p class="sub">Used for the Direct UPI QR Code display across Registration, Plans, and Wallet Recharge.</p>
+
+            <div class="form-group">
+              <label>Your Bank UPI ID (GPay / PhonePe / Paytm / Bank UPI) *</label>
+              <input type="text" id="admUpiId" class="form-input" placeholder="e.g. 9940469674@okbizaxis">
+            </div>
+            <div class="form-group">
+              <label>Payee / Account Holder Name *</label>
+              <input type="text" id="admPayeeName" class="form-input" placeholder="e.g. RAGAI ONLINE SERVICES">
+            </div>
+            <div class="form-group">
+              <label>Optional: Upload Your Own Bank QR Code Image (Overrides Auto-QR if uploaded)</label>
+              <input type="file" id="admCustomQrInput" accept="image/*" class="form-input"
+                onchange="adminUploadCustomQr(this)">
+              <button class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="adminClearCustomQr()">
+                🔄 Use Automatic Dynamic UPI QR Instead
+              </button>
+            </div>
+            <div class="form-group">
+              <label>Master Admin Password (for `admin` login)</label>
+              <input type="text" id="admMasterPass" class="form-input" placeholder="admin123">
+            </div>
+
+            <button class="btn btn-success btn-lg" onclick="adminSaveBankSettings()">
+              💾 Save Bank UPI &amp; Gateway Settings
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION 4: ADD FUTURE APPLICATION -->
+      <div id="admSectionAddApp" style="display:none;">
+        <div class="panel-card" style="max-width:600px;">
+          <h4>➕ Add a New Application to Your Portal</h4>
+          <p class="sub">Whenever you build a new application in the future, add its folder or link here.</p>
+
+          <div class="form-group">
+            <label>Simple Application Name *</label>
+            <input type="text" id="newAppTitle" class="form-input" placeholder="e.g. Aadhaar Card PVC Print Maker">
+          </div>
+          <div class="form-group">
+            <label>Short Easy Description *</label>
+            <input type="text" id="newAppDesc" class="form-input"
+              placeholder="e.g. Upload Aadhaar PDF and print Front & Back PVC Card">
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group">
+              <label>Service Category</label>
+              <select id="newAppCategory" class="form-select">
+                <option value="photo">📸 Photo &amp; Studio</option>
+                <option value="idcard" selected>🪪 ID &amp; Card Services</option>
+                <option value="pdf">📄 PDF &amp; Document Tools</option>
+                <option value="astro">📜 Astro &amp; Horoscope</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Icon Emoji</label>
+              <input type="text" id="newAppIcon" class="form-input" value="🛠️">
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Folder Path or URL (inside portal folder, e.g. `./my-new-app/index.html`) *</label>
+            <input type="text" id="newAppUrl" class="form-input" placeholder="./my-new-app/index.html">
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group">
+              <label>🏢 Distributor Per-Click Credits</label>
+              <input type="number" id="newAppDistCost" class="form-input" value="5" min="0">
+            </div>
+            <div class="form-group">
+              <label>🏪 Retailer Per-Click Credits</label>
+              <input type="number" id="newAppRetCost" class="form-input" value="10" min="0">
+            </div>
+          </div>
+
+          <button class="btn btn-success btn-lg" onclick="adminAddFutureApp()">
+            ➕ Add Application to Website
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DIRECT NATIVE PRINT SHEET CONTAINER (Hidden on screen, active during @media print) -->
+  <div id="portalPrintSheetContainer" aria-hidden="true"></div>
+
+  <!-- TOAST MESSAGE -->
+  <div id="portalToast" class="toast-msg"></div>
+
+  <!-- MAIN PORTAL CONTROLLER -->
+  <script src="./portal-main.js?v=42"></script>
+</body>
+
+</html>
