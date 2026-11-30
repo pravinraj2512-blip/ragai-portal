@@ -350,12 +350,6 @@ function refreshRegistrationPricingAndQR() {
   renderBankQrOrCustomImage('regUpiQrCanvas', 'regCustomQrImg', amount);
 }
 
-function quickFillLogin(user, pass) {
-  document.getElementById('loginMobile').value = user;
-  document.getElementById('loginPassword').value = pass;
-  handlePortalLogin();
-}
-
 function handlePortalLogin() {
   const idInput = document.getElementById('loginMobile').value.trim();
   const passInput = document.getElementById('loginPassword').value.trim();
