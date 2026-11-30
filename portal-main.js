@@ -1,0 +1,7313 @@
+/**
+ * RAGAI All-in-One Online Service Center — Main Controller
+ */
+
+const STORAGE_KEY_SETTINGS = 'ragai_portal_settings_v1';
+const STORAGE_KEY_USERS = 'ragai_portal_users_v1';
+const STORAGE_KEY_SESSION = 'ragai_portal_session_v1';
+
+const DEFAULT_SETTINGS = {
+  upiId: '9940469674@upi',
+  payeeName: 'RAGAI ONLINE SERVICES',
+  customQrDataUrl: '',
+  masterAdminPass: 'admin123',
+  retailerJoinFee: 500,
+  distributorJoinFee: 1000,
+  minWalletLoad: 100,
+  requireActivePlan: true,
+  monthlyPlanFee: 100,
+  yearlyPlanFee: 1000,
+  monthlyBonusCredits: 0,
+  yearlyBonusCredits: 0,
+  razorpayKeyId: '',
+  razorpayKeySecret: '',
+  usedUtrs: [],
+  apps: [
+    {
+      id: 'a4-collage',
+      title: 'A4 Photo Sheet Maker',
+      desc: 'Put 1, 2, 4, 6, 8 or up to 30 photos on one A4 paper with scissor cutting lines & print.',
+      icon: '🖼️',
+      bg: '#dbeafe',
+      type: 'iframe',
+      url: './a4-photo-collage-studio/index.html',
+      distributorCost: 5,
+      retailerCost: 10
+    },
+    {
+      id: 'passport-photo',
+      title: 'Passport Size Photo Maker',
+      desc: 'Make 8 Passport, Visa, PAN or Stamp size photos on a 6×4 sheet (1 photo or 2 photos 4+4 split).',
+      icon: '🪪',
+      bg: '#dcfce7',
+      type: 'builtin-passport',
+      url: '',
+      distributorCost: 5,
+      retailerCost: 10
+    },
+    {
+      id: 'smart-card',
+      title: 'Smart Ration Card (Family Card) Print',
+      desc: 'Type Family Card details & upload photo to download ready-to-print Front & Back Smart Card.',
+      icon: '💳',
+      bg: '#fef3c7',
+      type: 'builtin-smartcard',
+      url: '',
+      distributorCost: 10,
+      retailerCost: 20
+    },
+    {
+      id: 'tamil-jathagam',
+      title: 'Tamil Jathagam (Horoscope) Maker',
+      desc: 'Enter Birth Date, Time & Place to download a 2-Page A4 Tamil Jathagam Chart & Dasha PDF.',
+      icon: '📜',
+      bg: '#fce7f3',
+      type: 'builtin-jathagam',
+      url: '',
+      distributorCost: 15,
+      retailerCost: 25
+    },
+    {
+      id: 'doc-scanner',
+      title: 'Clear Xerox & Document Cleaner',
+      desc: 'Clean dark or faded Aadhaar, Smart Card & Bank Passbook photos for crystal-clear Xerox or Color print.',
+      icon: '📄',
+      bg: '#ede9fe',
+      type: 'iframe',
+      url: './DocumentScannerPro/index.html',
+      distributorCost: 5,
+      retailerCost: 10
+    },
+    {
+      id: 'pdf-compressor',
+      title: 'PDF Size Reducer (KB / MB Compressor)',
+      desc: 'Compress any PDF or scanned document to exact Government Portal KB / MB limits (<50KB, <100KB, <200KB, <1MB) without losing clarity.',
+      icon: '📉',
+      bg: '#ccfbf1',
+      type: 'builtin-pdf-compressor',
+      url: '',
+      distributorCost: 5,
+      retailerCost: 10
+    },
+    {
+      id: 'pdf-jpg-converter',
+      title: 'PDF ↔ JPG / JPEG Converter',
+      desc: 'Convert PDF pages into High-Res JPG / JPEG images, or combine multiple JPG / JPEG photos into a single PDF.',
+      icon: '🔄',
+      bg: '#fae8ff',
+      type: 'builtin-pdf-jpg-converter',
+      url: '',
+      distributorCost: 5,
+      retailerCost: 10
+    },
+    {
+      id: 'pan-photo-sign-resizer',
+      title: 'UTI & NSDL PAN Photo & Signature Resizer',
+      desc: 'Resize PAN Photo & Signature in 1 click for UTI (213×213 300 DPI & 400×200 600 DPI) and NSDL (197×276 & 354×157 200 DPI).',
+      icon: '✍️',
+      bg: '#bae6fd',
+      type: 'builtin-pan-resizer',
+      url: '',
+      distributorCost: 5,
+      retailerCost: 10
+    },
+    {
+      id: 'id-card-print-studio',
+      title: 'ID Card Print Studio (6×4 Sheet & Direct PVC)',
+      desc: 'Print Aadhaar, PAN, Voter, E-Shram or any ID Card on 6×4 Photo Sheet, Direct CR80 PVC Card, Epson PVC Tray, or A4 Dragon Sheet.',
+      icon: '🪪',
+      category: 'idcard',
+      bg: '#fde68a',
+      type: 'builtin-idcard-studio',
+      url: '',
+      distributorCost: 5,
+      retailerCost: 10
+    }
+  ]
+};
+
+const DEFAULT_USERS = [
+  {
+    id: 'u_dist_demo',
+    name: 'Sri Balaji Agency (Demo Distributor)',
+    mobile: '9876543210',
+    password: '1234',
+    role: 'distributor',
+    wallet: 200,
+    freeUnlimited: false,
+    active: true,
+    joinFeePaid: 1000,
+    history: [
+      { time: '12/11/2026, 10:00 AM', note: 'One-Time Distributor Joining Activated (Wallet starts at 0)', change: '0', balance: 0 },
+      { time: '12/11/2026, 10:05 AM', note: 'Wallet Credits Loaded', change: '+200', balance: 200 }
+    ]
+  },
+  {
+    id: 'u_ret_demo',
+    name: 'Murugan Studio & E-Sevai (Demo Retailer)',
+    mobile: '9123456780',
+    password: '1234',
+    role: 'retailer',
+    wallet: 100,
+    freeUnlimited: false,
+    active: true,
+    joinFeePaid: 500,
+    history: [
+      { time: '12/11/2026, 11:00 AM', note: 'One-Time Retailer Joining Activated (Wallet starts at 0)', change: '0', balance: 0 },
+      { time: '12/11/2026, 11:10 AM', note: 'Wallet Credits Loaded', change: '+100', balance: 100 }
+    ]
+  }
+];
+
+let portalSettings = loadPortalSettings();
+let portalUsers = loadPortalUsers();
+let currentUser = null;
+let selectedRegRole = 'retailer';
+let activeAppObj = null;
+
+// Built-in App State Objects
+let passImg1 = null;
+let passImg2 = null;
+let scFrontBgImg = new Image();
+let scBackBgImg = new Image();
+let scPhotoImg = null;
+let jatHeaderImg = new Image();
+let jatPhotoImg = null;
+let lastJathagamResult = null;
+
+function loadPortalSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      let mergedApps = Array.isArray(parsed.apps) && parsed.apps.length >= 5
+        ? [...parsed.apps]
+        : [...DEFAULT_SETTINGS.apps];
+      // Ensure any newly added or updated built-in apps have their latest canonical id & type
+      DEFAULT_SETTINGS.apps.forEach(defApp => {
+        const existingIdx = mergedApps.findIndex(a => a.id === defApp.id || (defApp.type && defApp.type !== 'iframe' && a.type === defApp.type));
+        if (existingIdx === -1) {
+          mergedApps.push(JSON.parse(JSON.stringify(defApp)));
+        } else {
+          // Ensure canonical id and type are always up-to-date
+          mergedApps[existingIdx].id = defApp.id;
+          mergedApps[existingIdx].type = defApp.type;
+        }
+      });
+      return Object.assign({}, DEFAULT_SETTINGS, parsed, {
+        apps: mergedApps
+      });
+    }
+  } catch (e) {}
+  return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+}
+
+function savePortalSettings() {
+  localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(portalSettings));
+  pushPortalStateToServer({ settings: portalSettings });
+}
+
+function loadPortalUsers() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_USERS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch (e) {}
+  const initial = JSON.parse(JSON.stringify(DEFAULT_USERS));
+  localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(initial));
+  return initial;
+}
+
+function savePortalUsers() {
+  localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+  pushPortalStateToServer({ users: portalUsers });
+}
+
+/**
+ * CENTRAL MULTI-DEVICE CLOUD DATABASE SYNC (/api/portal/state)
+ * Syncs Registered Users, Wallet Balances, Passbook History, Used UTRs, and Admin Pricing
+ * across all devices (PCs, Laptops, Mobile Phones) connected to the server!
+ */
+function pushPortalStateToServer(partialPayload) {
+  if (!window.location.protocol.startsWith('http')) return;
+  fetch('./api/portal/state', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(partialPayload)
+  }).catch(() => {});
+}
+
+async function syncPortalStateFromServer() {
+  if (!window.location.protocol.startsWith('http')) return;
+  try {
+    const resp = await fetch('./api/portal/state?t=' + Date.now(), { cache: 'no-store' });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (!data || !data.ok) return;
+
+    let needPushInitial = false;
+
+    if (data.settings && typeof data.settings === 'object') {
+      localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(data.settings));
+      portalSettings = loadPortalSettings();
+    } else {
+      needPushInitial = true;
+    }
+
+    if (Array.isArray(data.users) && data.users.length > 0) {
+      portalUsers = data.users;
+      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+      if (currentUser && currentUser.id !== 'master_admin') {
+        const refreshed = portalUsers.find(u => u.id === currentUser.id);
+        if (refreshed) {
+          currentUser = refreshed;
+          syncHeaderAndWalletUI();
+        }
+      }
+    } else {
+      needPushInitial = true;
+    }
+
+    if (needPushInitial) {
+      pushPortalStateToServer({ settings: portalSettings, users: portalUsers });
+    }
+
+    renderLandingAppsShowcase();
+    refreshRegistrationPricingAndQR();
+    if (currentUser) {
+      syncHeaderAndWalletUI();
+      renderAppsGrid();
+      renderWorkspaceQuickAppStrip();
+    }
+  } catch (e) {}
+}
+
+function showToast(msg, borderColor = '#10b981') {
+  const el = document.getElementById('portalToast');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.borderLeftColor = borderColor;
+  el.style.display = 'block';
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => {
+    el.style.display = 'none';
+  }, 3800);
+}
+
+// =========================================================================
+// AUTHENTICATION & REGISTRATION
+// =========================================================================
+function switchAuthTab(tab) {
+  const isLogin = tab === 'login';
+  document.getElementById('tabBtnLogin').classList.toggle('active', isLogin);
+  document.getElementById('tabBtnRegister').classList.toggle('active', !isLogin);
+  document.getElementById('loginFormBox').style.display = isLogin ? 'block' : 'none';
+  document.getElementById('registerFormBox').style.display = isLogin ? 'none' : 'block';
+  if (!isLogin) {
+    refreshRegistrationPricingAndQR();
+  }
+}
+
+function selectRegistrationRole(role) {
+  selectedRegRole = role;
+  document.getElementById('regRoleRetailerCard').classList.toggle('selected', role === 'retailer');
+  document.getElementById('regRoleDistributorCard').classList.toggle('selected', role === 'distributor');
+  refreshRegistrationPricingAndQR();
+}
+
+function buildUpiUrl(amount) {
+  const upi = encodeURIComponent(portalSettings.upiId || '9940469674@upi');
+  const pn = encodeURIComponent(portalSettings.payeeName || 'RAGAI ONLINE SERVICES');
+  const am = Number(amount || 0).toFixed(2);
+  return `upi://pay?pa=${upi}&pn=${pn}&am=${am}&cu=INR`;
+}
+
+function renderBankQrOrCustomImage(canvasId, imgId, amount) {
+  const canvas = document.getElementById(canvasId);
+  const img = document.getElementById(imgId);
+  if (portalSettings.customQrDataUrl) {
+    canvas.style.display = 'none';
+    img.src = portalSettings.customQrDataUrl;
+    img.style.display = 'block';
+  } else {
+    img.style.display = 'none';
+    canvas.style.display = 'block';
+    const upiUri = buildUpiUrl(amount);
+    if (window.OfflineQR) {
+      window.OfflineQR.renderToCanvas(upiUri, canvas, 175, 2);
+    }
+  }
+}
+
+function refreshRegistrationPricingAndQR() {
+  document.getElementById('lblRegRetailerFee').textContent = portalSettings.retailerJoinFee;
+  document.getElementById('lblRegDistributorFee').textContent = portalSettings.distributorJoinFee;
+  const amount = selectedRegRole === 'distributor' ? portalSettings.distributorJoinFee : portalSettings.retailerJoinFee;
+  document.getElementById('lblRegPayAmount').textContent = amount;
+  document.getElementById('lblRegUpiId').textContent = portalSettings.upiId;
+  renderBankQrOrCustomImage('regUpiQrCanvas', 'regCustomQrImg', amount);
+}
+
+function quickFillLogin(user, pass) {
+  document.getElementById('loginMobile').value = user;
+  document.getElementById('loginPassword').value = pass;
+  handlePortalLogin();
+}
+
+function handlePortalLogin() {
+  const idInput = document.getElementById('loginMobile').value.trim();
+  const passInput = document.getElementById('loginPassword').value.trim();
+
+  if (!idInput || !passInput) {
+    showToast('⚠️ Please enter your Mobile Number and Password.', '#f59e0b');
+    return;
+  }
+
+  // Check Master Admin
+  if (
+    (idInput.toLowerCase() === 'admin' || idInput === '9940469674') &&
+    passInput === (portalSettings.masterAdminPass || 'admin123')
+  ) {
+    currentUser = {
+      id: 'master_admin',
+      name: 'Master Admin (Owner)',
+      mobile: 'admin',
+      role: 'admin',
+      wallet: 999999,
+      freeUnlimited: true,
+      history: []
+    };
+    localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: 'master_admin' }));
+    enterLoggedInPortal();
+    showToast('👑 Welcome Master Admin! All apps & controls unlocked.');
+    return;
+  }
+
+  const found = portalUsers.find(
+    u => (u.mobile === idInput || u.name.toLowerCase() === idInput.toLowerCase()) && u.password === passInput
+  );
+
+  if (!found) {
+    showToast('❌ Invalid Mobile Number or Password. If you are a first-time user, click "New User (Register)".', '#e11d48');
+    return;
+  }
+
+  if (found.active === false) {
+    showToast('⛔ Your account is currently paused by Master Admin.', '#e11d48');
+    return;
+  }
+
+  currentUser = found;
+  localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: found.id }));
+  enterLoggedInPortal();
+  showToast(`✅ Welcome ${found.name}!`);
+}
+
+function handleNewUserRegistration() {
+  const name = document.getElementById('regName').value.trim();
+  const mobile = document.getElementById('regMobile').value.trim();
+  const password = document.getElementById('regPassword').value.trim();
+  const utr = document.getElementById('regUtrNumber').value.trim();
+
+  if (!name || !mobile || !password) {
+    showToast('⚠️ Please enter your Name, Mobile Number, and Password.', '#f59e0b');
+    return;
+  }
+  if (mobile.length < 10) {
+    showToast('⚠️ Please enter a valid 10-digit Mobile Number.', '#f59e0b');
+    return;
+  }
+  if (portalUsers.some(u => u.mobile === mobile)) {
+    showToast('⚠️ This Mobile Number is already registered! Please login instead.', '#f59e0b');
+    switchAuthTab('login');
+    document.getElementById('loginMobile').value = mobile;
+    return;
+  }
+  if (!utr || utr.length < 6) {
+    showToast('⚠️ Please complete the One-Time Joining Payment via UPI QR and enter your UPI Reference / UTR Number.', '#f59e0b');
+    return;
+  }
+
+  const fee = selectedRegRole === 'distributor' ? portalSettings.distributorJoinFee : portalSettings.retailerJoinFee;
+  const nowStr = new Date().toLocaleString('en-IN');
+
+  // Rule: First payment is a ONE-TIME payment that unlocks all apps; Wallet starts at 0!
+  const newUser = {
+    id: 'u_' + Date.now(),
+    name,
+    mobile,
+    password,
+    role: selectedRegRole,
+    wallet: 0, // Starts at 0 as required!
+    freeUnlimited: false,
+    active: true,
+    joinFeePaid: fee,
+    joinUtr: utr,
+    history: [
+      {
+        time: nowStr,
+        note: `One-Time ${selectedRegRole.toUpperCase()} Registration Paid (UTR: ${utr}) — Wallet starts at 0`,
+        change: '0',
+        balance: 0
+      }
+    ]
+  };
+
+  portalUsers.push(newUser);
+  savePortalUsers();
+
+  currentUser = newUser;
+  localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
+  enterLoggedInPortal();
+  showToast('🎉 Account Created! All applications are unlocked. Load Wallet Credits (Min 100) to start.');
+}
+
+function logoutPortalUser() {
+  currentUser = null;
+  activeAppObj = null;
+  localStorage.removeItem(STORAGE_KEY_SESSION);
+  document.getElementById('portalAppFrame').src = 'about:blank';
+  document.getElementById('loggedInHeaderBar').style.display = 'none';
+  document.getElementById('portalHomeView').style.display = 'none';
+  document.getElementById('activeAppWorkspaceView').style.display = 'none';
+  document.getElementById('authScreenView').style.display = 'grid';
+  showToast('👋 Logged out safely.');
+}
+
+// =========================================================================
+// LOGGED-IN DASHBOARD & HEADER BAR
+// =========================================================================
+function isUserFreeUnlimited(user) {
+  if (!user) return false;
+  return user.role === 'admin' || user.freeUnlimited === true;
+}
+
+function getUserPlanStatus(user) {
+  if (!user) return { active: false, daysLeft: 0, label: 'Not Logged In' };
+  if (isUserFreeUnlimited(user)) {
+    return { active: true, daysLeft: 9999, label: '🌟 FREE FOREVER' };
+  }
+  if (portalSettings.requireActivePlan === false) {
+    return { active: true, daysLeft: 999, label: 'Active (No Monthly Fee)' };
+  }
+
+  // Ensure existing demo users have an initial 30-day validity if planExpiryMs was not set yet
+  if (user.planExpiryMs === undefined || user.planExpiryMs === null) {
+    user.planExpiryMs = Date.now() + 30 * 86400000;
+    user.planType = 'monthly';
+  }
+
+  const diffMs = Number(user.planExpiryMs || 0) - Date.now();
+  const daysLeft = Math.ceil(diffMs / 86400000);
+  if (daysLeft > 0) {
+    const pTag = user.planType === 'yearly' ? 'Yearly' : 'Monthly';
+    return {
+      active: true,
+      daysLeft,
+      label: `${pTag} (${daysLeft}d Left)`
+    };
+  }
+  return {
+    active: false,
+    daysLeft: 0,
+    label: `⚠️ Expired — Renew ${portalSettings.monthlyPlanFee || 100}`
+  };
+}
+
+function isUserPlanActive(user) {
+  return getUserPlanStatus(user).active;
+}
+
+function getAppClickCostForUser(app, user) {
+  if (!user || isUserFreeUnlimited(user)) return 0;
+  return user.role === 'distributor' ? Number(app.distributorCost || 0) : Number(app.retailerCost || 0);
+}
+
+function syncHeaderAndWalletUI() {
+  if (!currentUser) return;
+  document.getElementById('loggedInHeaderBar').style.display = 'flex';
+  document.getElementById('headerUserName').textContent = currentUser.name;
+
+  const badge = document.getElementById('headerRoleBadge');
+  badge.className = 'role-badge';
+  if (currentUser.role === 'admin') {
+    badge.classList.add('role-admin');
+    badge.textContent = '👑 MASTER ADMIN';
+  } else if (currentUser.freeUnlimited) {
+    badge.classList.add('role-free');
+    badge.textContent = `🌟 FREE ${currentUser.role.toUpperCase()}`;
+  } else if (currentUser.role === 'distributor') {
+    badge.classList.add('role-distributor');
+    badge.textContent = '🏢 DISTRIBUTOR';
+  } else {
+    badge.classList.add('role-retailer');
+    badge.textContent = '🏪 RETAILER';
+  }
+
+  // MONTHLY / YEARLY PLAN STATUS PILL
+  const planPill = document.getElementById('headerPlanStatusPill');
+  const planTxt = document.getElementById('headerPlanStatusText');
+  if (planPill && planTxt) {
+    const pStat = getUserPlanStatus(currentUser);
+    planTxt.textContent = pStat.label;
+    if (pStat.active) {
+      planPill.style.background = '#1e3a8a';
+      planPill.style.borderColor = '#60a5fa';
+      planTxt.style.color = '#fde047';
+    } else {
+      planPill.style.background = '#881337';
+      planPill.style.borderColor = '#fb7185';
+      planTxt.style.color = '#fecdd3';
+    }
+  }
+
+  // PLAIN NUMBER ONLY IN WALLET (NO ₹ OR Rs. SYMBOL)
+  const walletPill = document.getElementById('headerWalletPill');
+  const walletNumEl = document.getElementById('headerWalletNumber');
+  if (isUserFreeUnlimited(currentUser)) {
+    walletPill.classList.add('free-unlimited');
+    walletNumEl.textContent = 'FREE UNLIMITED';
+  } else {
+    walletPill.classList.remove('free-unlimited');
+    walletNumEl.textContent = String(Math.floor(Number(currentUser.wallet || 0)));
+  }
+
+  document.getElementById('lblMinWalletBtn').textContent = portalSettings.minWalletLoad;
+  document.getElementById('lblBannerMinLoad').textContent = portalSettings.minWalletLoad;
+  document.getElementById('btnMasterAdminPanel').style.display = currentUser.role === 'admin' ? 'inline-flex' : 'none';
+
+  if (activeAppObj) {
+    const cost = getAppClickCostForUser(activeAppObj, currentUser);
+    const pill = document.getElementById('activeAppCostPill');
+    if (cost === 0) {
+      pill.className = 'click-cost-badge free';
+      pill.textContent = '🌟 FREE UNLIMITED (0 Credits Per Click)';
+    } else {
+      pill.className = 'click-cost-badge';
+      pill.textContent = `1 Service Click (Print / Download) = ${cost} Credits`;
+    }
+  }
+}
+
+let activePortalCategoryFilter = 'all';
+
+function getAppCategoryInfo(app) {
+  const cat = app.category || (
+    (app.id === 'a4-collage' || app.id === 'passport-photo') ? 'photo' :
+    (app.id === 'smart-card' || app.id === 'pan-photo-sign-resizer') ? 'idcard' :
+    (app.id === 'doc-scanner' || app.id === 'pdf-compressor' || app.id === 'pdf-jpg-converter') ? 'pdf' :
+    (app.id === 'tamil-jathagam') ? 'astro' : 'idcard'
+  );
+  const labels = {
+    photo: '📸 Photo & Studio',
+    idcard: '🪪 ID & PAN Card',
+    pdf: '📄 PDF & Document',
+    astro: '📜 Horoscope'
+  };
+  return { key: cat, label: labels[cat] || '🛠️ Online Service' };
+}
+
+function renderLandingAppsShowcase() {
+  const badgeEl = document.getElementById('lblLandingAppCountBadge');
+  const listEl = document.getElementById('landingAppsShowcase');
+  const apps = (portalSettings && Array.isArray(portalSettings.apps)) ? portalSettings.apps : DEFAULT_SETTINGS.apps;
+
+  if (badgeEl) {
+    badgeEl.textContent = `✨ ALL ${apps.length} APPLICATIONS IN 1 WEBSITE`;
+  }
+  if (!listEl) return;
+
+  listEl.innerHTML = apps.map((app, idx) => `
+    <div class="hero-app-item">
+      <div class="icon">${app.icon || '🛠️'}</div>
+      <div>
+        <h4>${idx + 1}. ${escapeHtml(app.title)}</h4>
+        <span>${escapeHtml(app.desc)}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function setPortalCategoryFilter(cat) {
+  activePortalCategoryFilter = cat || 'all';
+  const pillsWrap = document.getElementById('portalCategoryPills');
+  if (pillsWrap) {
+    const btns = pillsWrap.querySelectorAll('.cat-filter-pill');
+    btns.forEach(b => {
+      const onclickStr = b.getAttribute('onclick') || '';
+      b.classList.toggle('active', onclickStr.includes(`'${activePortalCategoryFilter}'`));
+    });
+  }
+  renderAppsGrid();
+}
+
+function renderWorkspaceQuickAppStrip() {
+  const stripEl = document.getElementById('workspaceQuickAppStrip');
+  if (!stripEl) return;
+  const apps = (portalSettings && Array.isArray(portalSettings.apps)) ? portalSettings.apps : DEFAULT_SETTINGS.apps;
+  stripEl.innerHTML = apps.map((app, idx) => {
+    const isAct = activeAppObj && activeAppObj.id === app.id ? 'active' : '';
+    return `
+      <button type="button" class="ws-app-pill ${isAct}" onclick="openPortalApplication('${app.id}')">
+        <span>${app.icon || '🛠️'}</span>
+        <span>${idx + 1}. ${escapeHtml(app.title)}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function enterLoggedInPortal() {
+  document.getElementById('authScreenView').style.display = 'none';
+  syncHeaderAndWalletUI();
+  showPortalHome();
+}
+
+function showPortalHome() {
+  activeAppObj = null;
+  document.getElementById('portalAppFrame').src = 'about:blank';
+  document.getElementById('activeAppWorkspaceView').style.display = 'none';
+  document.getElementById('btnBackToHome').style.display = 'none';
+  document.getElementById('portalHomeView').style.display = 'block';
+  renderAppsGrid();
+}
+
+function renderAppsGrid() {
+  renderLandingAppsShowcase();
+  const grid = document.getElementById('portalAppsGrid');
+  if (!grid || !currentUser) return;
+
+  const searchInput = document.getElementById('portalAppSearchInput');
+  const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+
+  // Update All Services count on the first category pill
+  const pillsWrap = document.getElementById('portalCategoryPills');
+  if (pillsWrap) {
+    const firstBtn = pillsWrap.querySelector('.cat-filter-pill');
+    if (firstBtn) {
+      firstBtn.textContent = `✨ All Services (${portalSettings.apps.length})`;
+    }
+  }
+
+  const filtered = portalSettings.apps
+    .map((app, index) => ({ app, index }))
+    .filter(({ app }) => {
+      const catInfo = getAppCategoryInfo(app);
+      if (activePortalCategoryFilter !== 'all' && catInfo.key !== activePortalCategoryFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${app.title} ${app.desc} ${catInfo.label}`.toLowerCase();
+        return hay.includes(q);
+      }
+      return true;
+    });
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="panel-card" style="grid-column:1 / -1; text-align:center; padding:32px;">
+        <h3 style="margin-bottom:6px;">No matching application found</h3>
+        <p class="sub" style="margin-bottom:12px;">Try clearing your search or switching to "All Services".</p>
+        <button class="btn btn-primary btn-sm" onclick="document.getElementById('portalAppSearchInput').value=''; setPortalCategoryFilter('all');">
+          Show All Applications
+        </button>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(({ app, index }) => {
+    const cost = getAppClickCostForUser(app, currentUser);
+    const catInfo = getAppCategoryInfo(app);
+    const costBadgeHtml = cost === 0
+      ? `<span class="click-cost-badge free">🌟 FREE (0 Credits)</span>`
+      : `<span class="click-cost-badge">Per Click: <strong>${cost}</strong> Credits</span>`;
+
+    return `
+      <div class="app-card">
+        <div>
+          <div class="app-card-meta-row">
+            <span class="app-num-tag">SERVICE #${index + 1}</span>
+            <span class="app-cat-tag">${catInfo.label}</span>
+          </div>
+          <div class="app-card-top">
+            <div class="app-icon-badge" style="background:${app.bg || '#e0f2fe'};">${app.icon || '🛠️'}</div>
+            <div>
+              <h3>${escapeHtml(app.title)}</h3>
+              <p class="desc">${escapeHtml(app.desc)}</p>
+            </div>
+          </div>
+        </div>
+        <div class="app-card-footer">
+          ${costBadgeHtml}
+          <button class="btn btn-primary" onclick="openPortalApplication('${app.id}')">
+            Open Service ➡️
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+// =========================================================================
+// PER-CLICK WALLET DEDUCTION ENGINE
+// =========================================================================
+function deductWalletForCurrentApp(actionName = 'Service Completed') {
+  if (!currentUser) {
+    showToast('⚠️ Please login first to download or print.', '#e11d48');
+    return false;
+  }
+  if (!activeAppObj) {
+    activeAppObj = portalSettings.apps[0] || { title: 'Service', distributorCost: 0, retailerCost: 0 };
+  }
+
+  // Master Admin or Free Unlimited User -> 0 Deduction!
+  if (isUserFreeUnlimited(currentUser)) {
+    showToast(`🌟 Free Unlimited Access — ${actionName}!`);
+    return true;
+  }
+
+  // Check Monthly / Yearly Plan Validity first
+  if (!isUserPlanActive(currentUser)) {
+    showToast(`⚠️ Your Monthly / Yearly Portal Plan has expired! Please renew (${portalSettings.monthlyPlanFee || 100} Monthly or ${portalSettings.yearlyPlanFee || 1000} Yearly) to continue.`, '#e11d48');
+    openPlanSubscriptionModal();
+    return false;
+  }
+
+  const cost = getAppClickCostForUser(activeAppObj, currentUser);
+  const currentBal = Math.floor(Number(currentUser.wallet || 0));
+
+  if (currentBal < cost) {
+    showToast(`⚠️ Low Wallet Credits! You need ${cost} credits (Your Wallet: ${currentBal}). Please add credits (Min ${portalSettings.minWalletLoad}).`, '#e11d48');
+    openAddWalletModal();
+    return false;
+  }
+
+  // Deduct credits
+  currentUser.wallet = currentBal - cost;
+  if (!Array.isArray(currentUser.history)) currentUser.history = [];
+  currentUser.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: `${activeAppObj.title} — ${actionName}`,
+    change: `-${cost}`,
+    balance: currentUser.wallet
+  });
+
+  // Persist to users array
+  const idx = portalUsers.findIndex(u => u.id === currentUser.id);
+  if (idx !== -1) {
+    portalUsers[idx] = currentUser;
+    savePortalUsers();
+  }
+
+  syncHeaderAndWalletUI();
+  showToast(`✅ ${cost} Credits Deducted for ${activeAppObj.title}. Remaining Wallet: ${currentUser.wallet}`);
+  return true;
+}
+
+// =========================================================================
+// OPENING EACH OF THE 5 APPLICATIONS
+// =========================================================================
+function openPortalApplication(appId) {
+  let app = portalSettings.apps.find(a => a.id === appId || a.type === appId);
+  if (!app && appId === 'id-card-print-studio') {
+    app = DEFAULT_SETTINGS.apps.find(a => a.id === 'id-card-print-studio');
+    if (app) portalSettings.apps.push(JSON.parse(JSON.stringify(app)));
+  }
+  if (!app) return;
+
+  // Enforce active Monthly / Yearly Plan before opening an application
+  if (currentUser && !isUserPlanActive(currentUser)) {
+    showToast(`⚠️ Your Monthly / Yearly Portal Plan has expired! Please activate your Monthly (${portalSettings.monthlyPlanFee || 100}) or Yearly (${portalSettings.yearlyPlanFee || 1000}) Plan.`, '#e11d48');
+    openPlanSubscriptionModal();
+    return;
+  }
+
+  activeAppObj = app;
+
+  document.getElementById('portalHomeView').style.display = 'none';
+  document.getElementById('activeAppWorkspaceView').style.display = 'flex';
+  document.getElementById('btnBackToHome').style.display = 'inline-flex';
+  document.getElementById('activeAppTitle').textContent = `${app.icon} ${app.title}`;
+  document.getElementById('activeAppSubtitle').textContent = app.desc;
+  syncHeaderAndWalletUI();
+  renderWorkspaceQuickAppStrip();
+
+  // Hide all sub-containers first
+  document.getElementById('iframeAppContainer').style.display = 'none';
+  document.getElementById('passportAppContainer').style.display = 'none';
+  document.getElementById('smartCardAppContainer').style.display = 'none';
+  document.getElementById('jathagamAppContainer').style.display = 'none';
+  const pdfCompEl = document.getElementById('pdfCompressorAppContainer');
+  if (pdfCompEl) pdfCompEl.style.display = 'none';
+  const pdfJpgEl = document.getElementById('pdfJpgConverterAppContainer');
+  if (pdfJpgEl) pdfJpgEl.style.display = 'none';
+  const panResizerEl = document.getElementById('panResizerAppContainer');
+  if (panResizerEl) panResizerEl.style.display = 'none';
+  const idCardStudioEl = document.getElementById('idCardPrinterAppContainer');
+  if (idCardStudioEl) idCardStudioEl.style.display = 'none';
+
+  const frame = document.getElementById('portalAppFrame');
+  frame.src = 'about:blank';
+
+  if (app.type === 'iframe') {
+    document.getElementById('iframeAppContainer').style.display = 'block';
+    frame.src = app.url;
+    frame.onload = () => attachIframePerClickHook(frame);
+  } else if (app.type === 'builtin-passport') {
+    document.getElementById('passportAppContainer').style.display = 'grid';
+    initPassportMakerApp();
+  } else if (app.type === 'builtin-smartcard') {
+    document.getElementById('smartCardAppContainer').style.display = 'grid';
+    initSmartCardApp();
+  } else if (app.type === 'builtin-jathagam') {
+    document.getElementById('jathagamAppContainer').style.display = 'grid';
+    initJathagamApp();
+  } else if (app.type === 'builtin-pdf-compressor') {
+    if (pdfCompEl) pdfCompEl.style.display = 'grid';
+    initPdfCompressorApp();
+  } else if (app.type === 'builtin-pdf-jpg-converter') {
+    if (pdfJpgEl) pdfJpgEl.style.display = 'grid';
+    initPdfJpgConverterApp();
+  } else if (app.type === 'builtin-pan-resizer') {
+    if (panResizerEl) panResizerEl.style.display = 'block';
+    initPanResizerApp();
+  } else if (app.type === 'builtin-idcard-studio') {
+    if (idCardStudioEl) idCardStudioEl.style.display = 'grid';
+    initIdCardStudioApp();
+  }
+}
+
+// Hook into A4 Photo Sheet Maker & Clear Xerox Document Cleaner buttons inside iframe
+function attachIframePerClickHook(frame) {
+  try {
+    const doc = frame.contentDocument || frame.contentWindow.document;
+    if (!doc) return;
+
+    // Intercept clicks in capture phase on final print/export/download buttons
+    doc.addEventListener('click', function (e) {
+      const btn = e.target.closest('button, a');
+      if (!btn) return;
+      const id = (btn.id || '').toLowerCase();
+      const onclickAttr = (btn.getAttribute('onclick') || '').toLowerCase();
+      const text = (btn.textContent || '').trim().toLowerCase();
+
+      const isServiceDoneButton =
+        id === 'btn-print-direct' ||
+        id === 'btn-export-pdf' ||
+        id === 'btn-export-jpg' ||
+        id === 'btn-export-png' ||
+        onclickAttr.includes('downloadsinglescan') ||
+        onclickAttr.includes('downloadallscans') ||
+        onclickAttr.includes('exportmultipagepdf') ||
+        onclickAttr.includes('printcurrentscan') ||
+        text.includes('print to a4') ||
+        text.includes('save pdf') ||
+        text.includes('save image') ||
+        text.includes('download all');
+
+      if (isServiceDoneButton) {
+        const ok = deductWalletForCurrentApp(btn.textContent.trim() || 'Print / Download');
+        if (!ok) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+      }
+    }, true);
+  } catch (err) {
+    console.warn('Iframe hook notice:', err);
+  }
+}
+
+// =========================================================================
+// SHARED 1:1 PHYSICAL SIZE DIRECT PRINT ENGINE (Auto-Selects Paper Size,
+// Orientation, 0mm Margins & 100% Scale in Browser Print Dialog)
+// =========================================================================
+function triggerPortalDirectPrint(pageDataUrls, pageCssSize, widthMm, heightMm) {
+  let styleEl = document.getElementById('portalDynamicPrintStyle');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'portalDynamicPrintStyle';
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = `
+    @media print {
+      @page {
+        size: ${pageCssSize} !important;
+        margin: 0mm !important;
+      }
+    }
+  `;
+
+  const container = document.getElementById('portalPrintSheetContainer');
+  if (container) {
+    container.innerHTML = '';
+    pageDataUrls.forEach(src => {
+      const pageDiv = document.createElement('div');
+      pageDiv.className = 'portal-print-page';
+      pageDiv.style.width = `${widthMm}mm`;
+      pageDiv.style.height = `${heightMm}mm`;
+
+      const img = document.createElement('img');
+      img.style.width = `${widthMm}mm`;
+      img.style.height = `${heightMm}mm`;
+      img.style.display = 'block';
+      img.style.margin = '0';
+      img.style.padding = '0';
+      img.src = src;
+      pageDiv.appendChild(img);
+      container.appendChild(pageDiv);
+    });
+  }
+
+  // Also print via a dedicated hidden iframe so browsers/WebViews that ignore top-level window.print() still open the native Print Dialog reliably!
+  try {
+    let pFrame = document.getElementById('portalDedicatedPrintIframe');
+    if (!pFrame) {
+      pFrame = document.createElement('iframe');
+      pFrame.id = 'portalDedicatedPrintIframe';
+      pFrame.style.position = 'fixed';
+      pFrame.style.right = '0';
+      pFrame.style.bottom = '0';
+      pFrame.style.width = '1px';
+      pFrame.style.height = '1px';
+      pFrame.style.border = '0';
+      pFrame.style.opacity = '0.01';
+      document.body.appendChild(pFrame);
+    }
+    const fDoc = pFrame.contentWindow.document;
+    const pagesHtml = pageDataUrls.map(src => `
+      <div class="p-page">
+        <img src="${src}" />
+      </div>
+    `).join('');
+    fDoc.open();
+    fDoc.write(`<!DOCTYPE html>
+<html>
+<head>
+<style>
+  @page { size: ${pageCssSize} !important; margin: 0mm !important; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .p-page { width: ${widthMm}mm; height: ${heightMm}mm; page-break-after: always; break-after: page; overflow: hidden; margin: 0; padding: 0; }
+  .p-page:last-child { page-break-after: auto; break-after: auto; }
+  .p-page img { width: ${widthMm}mm; height: ${heightMm}mm; display: block; margin: 0; padding: 0; }
+</style>
+</head>
+<body>${pagesHtml}</body>
+</html>`);
+    fDoc.close();
+
+    setTimeout(() => {
+      try {
+        pFrame.contentWindow.focus();
+        pFrame.contentWindow.print();
+      } catch (err) {
+        window.print();
+      }
+    }, 120);
+  } catch (e) {
+    window.print();
+  }
+}
+
+// =========================================================================
+// BUILT-IN APP 2: PASSPORT SIZE PHOTO MAKER
+// =========================================================================
+const STORAGE_KEY_PASSPORT_PRINT_PREFS = 'ragai_passport_print_prefs_v1';
+let lastPassportSheetStats = null;
+
+function loadPassportPrinterPrefs() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PASSPORT_PRINT_PREFS);
+    if (raw) {
+      const p = JSON.parse(raw);
+      const paperEl = document.getElementById('passPaperSize');
+      const copiesEl = document.getElementById('passMaxCopies');
+      const marginEl = document.getElementById('passMarginMode');
+      if (paperEl && p.paperSize) paperEl.value = p.paperSize;
+      if (copiesEl && p.maxCopies) copiesEl.value = p.maxCopies;
+      if (marginEl && p.marginMode) marginEl.value = p.marginMode;
+    }
+  } catch (e) {}
+}
+
+function onPassportPrinterSettingChange() {
+  try {
+    const paperEl = document.getElementById('passPaperSize');
+    const copiesEl = document.getElementById('passMaxCopies');
+    const marginEl = document.getElementById('passMarginMode');
+    localStorage.setItem(STORAGE_KEY_PASSPORT_PRINT_PREFS, JSON.stringify({
+      paperSize: paperEl ? paperEl.value : '6x4_landscape',
+      maxCopies: copiesEl ? copiesEl.value : 'all',
+      marginMode: marginEl ? marginEl.value : 'borderless'
+    }));
+  } catch (e) {}
+  updatePassportPreview();
+}
+
+function initPassportMakerApp() {
+  loadPassportPrinterPrefs();
+  if (!passImg1) {
+    // Generate a pleasant sample portrait placeholder so the user immediately sees the 8-photo 6x4 sheet
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 420;
+    sampleCanvas.height = 540;
+    const sctx = sampleCanvas.getContext('2d');
+    const grad = sctx.createLinearGradient(0, 0, 0, 540);
+    grad.addColorStop(0, '#dbeafe');
+    grad.addColorStop(1, '#bfdbfe');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 420, 540);
+    // Silhouette head & shoulders
+    sctx.fillStyle = '#1e3a8a';
+    sctx.beginPath();
+    sctx.arc(210, 195, 78, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.beginPath();
+    sctx.arc(210, 460, 145, Math.PI, 0, false);
+    sctx.fill();
+    sctx.fillStyle = '#ffffff';
+    sctx.font = '700 22px sans-serif';
+    sctx.textAlign = 'center';
+    sctx.fillText('SAMPLE PHOTO', 210, 495);
+
+    const img = new Image();
+    img.onload = () => {
+      passImg1 = img;
+      updatePassportPreview();
+    };
+    img.src = sampleCanvas.toDataURL('image/png');
+  } else {
+    updatePassportPreview();
+  }
+}
+
+function loadPassportPhoto(slot, inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      if (slot === 1) passImg1 = img;
+      else passImg2 = img;
+      updatePassportPreview();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetPassportCrop(slot) {
+  if (slot === 1) {
+    document.getElementById('passZoom1').value = 0;
+    document.getElementById('passX1').value = 0;
+    document.getElementById('passY1').value = 0;
+  } else {
+    document.getElementById('passZoom2').value = 0;
+    document.getElementById('passX2').value = 0;
+    document.getElementById('passY2').value = 0;
+  }
+  updatePassportPreview();
+}
+
+function clearPassportPhoto2() {
+  passImg2 = null;
+  document.getElementById('passPhoto2Input').value = '';
+  resetPassportCrop(2);
+}
+
+function updatePassportPreview() {
+  const z1 = parseFloat(document.getElementById('passZoom1').value) || 0;
+  const z2 = parseFloat(document.getElementById('passZoom2').value) || 0;
+  document.getElementById('lblPassZoom1').textContent = `${window.PortalAppsEngine.sliderToZoom(z1).toFixed(2)}x`;
+  document.getElementById('lblPassZoom2').textContent = `${window.PortalAppsEngine.sliderToZoom(z2).toFixed(2)}x`;
+
+  const paperSize = (document.getElementById('passPaperSize') && document.getElementById('passPaperSize').value) || '6x4_landscape';
+  const maxCopies = (document.getElementById('passMaxCopies') && document.getElementById('passMaxCopies').value) || 'all';
+  const marginMode = (document.getElementById('passMarginMode') && document.getElementById('passMarginMode').value) || 'borderless';
+
+  const canvas = document.getElementById('passportPreviewCanvas');
+  const stats = window.PortalAppsEngine.renderPassportSheet(canvas, {
+    img1: passImg1,
+    img2: passImg2,
+    zoom1: z1,
+    x1: document.getElementById('passX1').value,
+    y1: document.getElementById('passY1').value,
+    zoom2: z2,
+    x2: document.getElementById('passX2').value,
+    y2: document.getElementById('passY2').value,
+    splitMode: document.getElementById('passSplitMode').value,
+    preset: document.getElementById('passPreset').value,
+    border: document.getElementById('passBorder').value,
+    spacing: document.getElementById('passSpacing').value,
+    paperSize,
+    maxCopies,
+    marginMode
+  });
+  lastPassportSheetStats = stats;
+
+  const headingEl = document.getElementById('lblPassPreviewHeading');
+  if (headingEl) {
+    headingEl.textContent = `Live ${stats.paperLabel} Preview (${stats.dpi} DPI Ultra-HD)`;
+  }
+
+  const autoSummaryEl = document.getElementById('lblPassPrinterAutoSummary');
+  if (autoSummaryEl) {
+    const marginText = marginMode === 'safe_margin' ? 'Safe 4mm Margin' : 'None (0mm Borderless)';
+    autoSummaryEl.textContent = `✓ Auto-Selected: ${stats.paperLabel} • Margin: ${marginText} • Scale: 100% Actual Size (${stats.wCm}×${stats.hCm} cm)`;
+  }
+
+  const infoEl = document.getElementById('passStatsLabel');
+  if (stats.totalPhotos > 0) {
+    const splitNote = passImg2
+      ? `2-Photo Split (${stats.count1} of Photo 1 + ${stats.count2} of Photo 2)`
+      : `${stats.totalPhotos} Copies on ${stats.paperLabel}`;
+    infoEl.textContent = `✓ Ready: ${splitNote} | Photo Size: ${stats.wCm}×${stats.hCm} cm (${stats.cols}×${stats.rows} Grid @ ${stats.dpi} DPI Ultra-HD)`;
+  }
+}
+
+function downloadPassportJPG() {
+  if (!deductWalletForCurrentApp('Download Ultra-HD Passport Sheet JPG')) return;
+  updatePassportPreview();
+  const canvas = document.getElementById('passportPreviewCanvas');
+  const stats = lastPassportSheetStats || { paperSize: '6x4', dpi: 600 };
+  const blob = dataUrlToBlobSync(canvas.toDataURL('image/jpeg', 0.96));
+  triggerReliableDownload(blob, `Passport_Photo_Sheet_${stats.paperSize}_${stats.dpi}DPI_${Date.now()}.jpg`);
+  showToast('✅ Downloaded 600 DPI Passport Photo Sheet JPG!');
+}
+
+function downloadPassportPDF() {
+  if (!deductWalletForCurrentApp('Download Passport Sheet PDF')) return;
+  updatePassportPreview();
+  const canvas = document.getElementById('passportPreviewCanvas');
+  const stats = lastPassportSheetStats || {
+    paperSize: '6x4_landscape',
+    pageWidthMm: 152.4,
+    pageHeightMm: 101.6,
+    orientation: 'landscape',
+    dpi: 600
+  };
+  const jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+  const isA4 = String(stats.paperSize).startsWith('a4_');
+  const pdf = isA4
+    ? new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true })
+    : new jsPDFCtor({
+        orientation: stats.orientation,
+        unit: 'mm',
+        format: [stats.pageWidthMm, stats.pageHeightMm],
+        compress: true
+      });
+  pdf.addImage(canvas.toDataURL('image/jpeg', 0.96), 'JPEG', 0, 0, stats.pageWidthMm, stats.pageHeightMm);
+  const pdfBlob = pdf.output('blob');
+  triggerReliableDownload(pdfBlob, `Passport_Photo_Sheet_${stats.paperSize}_${stats.dpi}DPI_${Date.now()}.pdf`);
+  showToast('✅ Downloaded 600 DPI Passport Photo Sheet PDF!');
+}
+
+function printPassportSheetNow() {
+  if (!deductWalletForCurrentApp('Print Passport Photo Sheet')) return;
+  updatePassportPreview();
+  const canvas = document.getElementById('passportPreviewCanvas');
+  const stats = lastPassportSheetStats || {
+    pageCssSize: '6in 4in landscape',
+    pageWidthMm: 152.4,
+    pageHeightMm: 101.6
+  };
+  const dataUrl = canvas.toDataURL('image/png');
+  triggerPortalDirectPrint([dataUrl], stats.pageCssSize, stats.pageWidthMm, stats.pageHeightMm);
+}
+
+// =========================================================================
+// BUILT-IN APP 3: SMART RATION CARD (FAMILY CARD) PRINT + LAYOUT EDITOR PRO
+// =========================================================================
+let smartCardAssetsLoaded = false;
+let smartCardLayoutData = null;
+
+function cloneLayoutData(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function syncElementCoords(el) {
+  if (!el || typeof el !== 'object') return el;
+  const x = el.x !== undefined && !isNaN(el.x) ? Number(el.x) : (Array.isArray(el.pos) ? Number(el.pos[0]) : 0);
+  const y = el.y !== undefined && !isNaN(el.y) ? Number(el.y) : (Array.isArray(el.pos) ? Number(el.pos[1]) : 0);
+  const w = el.width !== undefined && !isNaN(el.width) ? Number(el.width) : (Array.isArray(el.size) ? Number(el.size[0]) : 250);
+  const h = el.height !== undefined && !isNaN(el.height) ? Number(el.height) : (Array.isArray(el.size) ? Number(el.size[1]) : 65);
+  el.x = Math.round(x);
+  el.y = Math.round(y);
+  el.width = Math.round(w);
+  el.height = Math.round(h);
+  el.pos = [el.x, el.y];
+  el.size = [el.width, el.height];
+  return el;
+}
+
+function setElementPosAndSize(el, x, y, w, h) {
+  if (!el) return;
+  if (x !== null && x !== undefined && !isNaN(x)) el.x = Math.max(0, Math.round(Number(x)));
+  if (y !== null && y !== undefined && !isNaN(y)) el.y = Math.max(0, Math.round(Number(y)));
+  if (w !== null && w !== undefined && !isNaN(w)) el.width = Math.max(30, Math.round(Number(w)));
+  if (h !== null && h !== undefined && !isNaN(h)) el.height = Math.max(24, Math.round(Number(h)));
+  el.pos = [el.x, el.y];
+  el.size = [el.width, el.height];
+}
+
+function getClickableBox(key, el) {
+  syncElementCoords(el);
+  const minW = (key === 'photo' || key === 'qr' || key === 'address' || key === 'members')
+    ? el.width
+    : Math.max(el.width, 420);
+  const minH = (key === 'photo' || key === 'qr' || key === 'address' || key === 'members')
+    ? el.height
+    : Math.max(el.height, Math.round((el.font_size || 50) * 1.3));
+  return {
+    x: el.x,
+    y: el.y,
+    width: minW,
+    height: minH
+  };
+}
+
+function normalizeSmartCardLayout(raw) {
+  const base = cloneLayoutData(window.PortalAppsEngine.DEFAULT_FAMILY_CARD_LAYOUT);
+  if (raw && typeof raw === 'object') {
+    const src = raw.front ? { ...(raw.front || {}), ...(raw.back || {}) } : raw;
+    Object.keys(src).forEach(k => {
+      if (src[k] && typeof src[k] === 'object') {
+        const merged = Object.assign({}, base[k] || {}, src[k]);
+        // If src[k] had pos/size arrays, make sure they win unless x/y were explicitly modified
+        if (Array.isArray(src[k].pos) && src[k].x === undefined) {
+          merged.x = src[k].pos[0];
+          merged.y = src[k].pos[1];
+        }
+        if (Array.isArray(src[k].size) && src[k].width === undefined) {
+          merged.width = src[k].size[0];
+          merged.height = src[k].size[1];
+        }
+        base[k] = merged;
+      }
+    });
+  }
+  Object.keys(base).forEach(k => {
+    syncElementCoords(base[k]);
+    // Ensure English letters/numbers inside mixed Tamil fields (head, father, address, members) scale with font_size
+    if (base[k] && base[k].type === 'text') {
+      const fSize = Number(base[k].font_size || 65);
+      if (!base[k].english_font_size || Number(base[k].english_font_size) <= 16) {
+        base[k].english_font_size = Math.round(fSize * 0.70);
+      }
+    }
+  });
+
+  // Enforce desktop rules from layout_editor.py: ufc hidden on front, cardtype Calibri bold
+  if (base.ufc) base.ufc.visible = false;
+  if (base.cardtype) {
+    base.cardtype.font_mode = 'Calibri';
+    base.cardtype.bold = true;
+    base.cardtype.english_font_size = Number(base.cardtype.font_size || 50);
+  }
+  return base;
+}
+
+async function loadSmartCardLayoutFromDiskOrStorage(forceServer = false) {
+  if (!forceServer) {
+    try {
+      const cached = localStorage.getItem('ragai_smartcard_layout_v1');
+      if (cached) {
+        smartCardLayoutData = normalizeSmartCardLayout(JSON.parse(cached));
+      }
+    } catch (e) {}
+  }
+
+  try {
+    const resp = await fetch('./api/smartcard/layout?t=' + Date.now(), { cache: 'no-store' });
+    if (resp.ok) {
+      const data = await resp.json();
+      smartCardLayoutData = normalizeSmartCardLayout(data);
+      localStorage.setItem('ragai_smartcard_layout_v1', JSON.stringify(smartCardLayoutData));
+      return smartCardLayoutData;
+    }
+  } catch (e) {}
+
+  try {
+    const resp2 = await fetch('./FamilyCardIDGenerator_V15_9_FIXED/assets/layout.json?t=' + Date.now(), { cache: 'no-store' });
+    if (resp2.ok) {
+      const data2 = await resp2.json();
+      smartCardLayoutData = normalizeSmartCardLayout(data2);
+      localStorage.setItem('ragai_smartcard_layout_v1', JSON.stringify(smartCardLayoutData));
+      return smartCardLayoutData;
+    }
+  } catch (e) {}
+
+  if (!smartCardLayoutData) {
+    smartCardLayoutData = normalizeSmartCardLayout(null);
+  }
+  return smartCardLayoutData;
+}
+
+function initSmartCardApp() {
+  if (!easyAdjustState.eventsAttached) {
+    attachDirectPreviewDragEvents();
+    easyAdjustState.eventsAttached = true;
+  }
+
+  if (window.PortalAppsEngine && window.PortalAppsEngine.ensureTam003FontLoaded) {
+    window.PortalAppsEngine.ensureTam003FontLoaded().then(() => {
+      if (smartCardAssetsLoaded) refreshSmartCardPreviews();
+    });
+  }
+
+  loadSmartCardLayoutFromDiskOrStorage(false).then(() => {
+    if (smartCardAssetsLoaded) refreshSmartCardPreviews();
+  });
+
+  if (!smartCardAssetsLoaded) {
+    let loaded = 0;
+    const onAssetReady = () => {
+      loaded++;
+      if (loaded >= 2) {
+        smartCardAssetsLoaded = true;
+        refreshSmartCardPreviews();
+      }
+    };
+    scFrontBgImg.onload = onAssetReady;
+    scBackBgImg.onload = onAssetReady;
+    // Use base64 embedded DataURLs first so the canvas is NEVER tainted even when index.html is opened via file://!
+    const emb = window.PORTAL_EMBEDDED_ASSETS || {};
+    scFrontBgImg.src = emb.front || './FamilyCardIDGenerator_V15_9_FIXED/assets/front.jpg';
+    scBackBgImg.src = emb.back || './FamilyCardIDGenerator_V15_9_FIXED/assets/back.jpg';
+  } else {
+    refreshSmartCardPreviews();
+  }
+}
+
+function fillDemoSmartCard() {
+  document.getElementById('scHead').value = 'இராமசாமி';
+  document.getElementById('scFather').value = 'கந்தசாமி';
+  document.getElementById('scDob').value = '15/06/1978';
+  document.getElementById('scCard').value = '333009876543';
+  document.getElementById('scCardType').value = 'PHH';
+  document.getElementById('scShop').value = 'TN0412';
+  document.getElementById('scMemberCount').value = '4';
+  document.getElementById('scYear').value = '2026';
+  document.getElementById('scUnique').value = '333009876543';
+  document.getElementById('scQr').value = '333009876543|RAMASAMY|PHH|TN0412';
+  document.getElementById('scAddress').value = '12, காந்தி நகர்,\nசேலம் மெயின் ரோடு,\nதமிழ்நாடு - 636001';
+  document.getElementById('scMembers').value = '1. இராமசாமி\n2. இலட்சுமி\n3. கார்த்திக்\n4. திவ்யா';
+  refreshSmartCardPreviews();
+  showToast('✨ Loaded Sample Smart Ration Card');
+}
+
+function clearSmartCardFields() {
+  ['scHead', 'scFather', 'scDob', 'scCard', 'scCardType', 'scShop', 'scMemberCount', 'scYear', 'scUnique', 'scQr', 'scAddress', 'scMembers'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  if (smartCardLayoutData) {
+    Object.keys(smartCardLayoutData).forEach(k => {
+      if (smartCardLayoutData[k]) {
+        delete smartCardLayoutData[k].char_deltas;
+        delete smartCardLayoutData[k].char_deltas_text;
+      }
+    });
+  }
+  smartCardSelectionMap = {};
+  const pInp = document.getElementById('scPhotoInput');
+  if (pInp) pInp.value = '';
+  scPhotoImg = null;
+  refreshSmartCardPreviews();
+  showToast('🧹 Cleared Smart Ration Card fields');
+}
+
+const SMART_CARD_FIELD_INPUT_MAP = {
+  head: 'scHead',
+  father: 'scFather',
+  dob: 'scDob',
+  card: 'scCard',
+  cardtype: 'scCardType',
+  shop: 'scShop',
+  member_count: 'scMemberCount',
+  year: 'scYear',
+  unique: 'scUnique',
+  qr: 'scQr',
+  address: 'scAddress',
+  members: 'scMembers'
+};
+
+let smartCardSelectionMap = {};
+
+function recordSmartCardSelection(key) {
+  const inputId = SMART_CARD_FIELD_INPUT_MAP[key];
+  const inp = inputId ? document.getElementById(inputId) : null;
+  if (!inp || typeof inp.selectionStart !== 'number') return;
+  smartCardSelectionMap[key] = {
+    start: inp.selectionStart,
+    end: inp.selectionEnd,
+    text: inp.value || ''
+  };
+  syncQuickSizeBadges();
+}
+
+function isTamilCombiningCode(code) {
+  return code === 0x0B82 || (code >= 0x0BBE && code <= 0x0BCD) || code === 0x0BD7;
+}
+
+function expandSelectionToTamilSyllables(text, start, end) {
+  let s = Math.max(0, Math.min(text.length, start));
+  let e = Math.max(s, Math.min(text.length, end));
+  while (s > 0 && isTamilCombiningCode(text.charCodeAt(s))) {
+    s--;
+  }
+  while (e < text.length && isTamilCombiningCode(text.charCodeAt(e))) {
+    e++;
+  }
+  return [s, e];
+}
+
+function reconcileSmartCardCharDeltas(inputs) {
+  if (!smartCardLayoutData || !inputs) return;
+  Object.keys(SMART_CARD_FIELD_INPUT_MAP).forEach(key => {
+    const el = smartCardLayoutData[key];
+    if (!el || !Array.isArray(el.char_deltas)) return;
+    const newText = String(inputs[key] || '');
+    if (!newText) {
+      delete el.char_deltas;
+      delete el.char_deltas_text;
+      return;
+    }
+    const oldText = typeof el.char_deltas_text === 'string' ? el.char_deltas_text : '';
+    if (oldText === newText && el.char_deltas.length === newText.length) return;
+
+    const oldDeltas = el.char_deltas;
+    const newDeltas = new Array(newText.length).fill(0);
+    let prefix = 0;
+    while (prefix < oldText.length && prefix < newText.length && oldText[prefix] === newText[prefix]) {
+      newDeltas[prefix] = Number(oldDeltas[prefix]) || 0;
+      prefix++;
+    }
+    let oldSuffix = oldText.length - 1;
+    let newSuffix = newText.length - 1;
+    while (oldSuffix >= prefix && newSuffix >= prefix && oldText[oldSuffix] === newText[newSuffix]) {
+      newDeltas[newSuffix] = Number(oldDeltas[oldSuffix]) || 0;
+      oldSuffix--;
+      newSuffix--;
+    }
+    el.char_deltas = newDeltas;
+    el.char_deltas_text = newText;
+  });
+}
+
+function handleSmartCardPhoto(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      scPhotoImg = img;
+      refreshSmartCardPreviews();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function getSmartCardInputs() {
+  return {
+    head: document.getElementById('scHead').value,
+    father: document.getElementById('scFather').value,
+    dob: document.getElementById('scDob').value,
+    card: document.getElementById('scCard').value,
+    cardtype: document.getElementById('scCardType').value,
+    shop: document.getElementById('scShop').value,
+    member_count: document.getElementById('scMemberCount').value,
+    year: document.getElementById('scYear').value,
+    unique: document.getElementById('scUnique').value,
+    qr: document.getElementById('scQr').value,
+    address: document.getElementById('scAddress').value,
+    members: document.getElementById('scMembers').value
+  };
+}
+
+function refreshSmartCardPreviews(cleanForDownload = false) {
+  if (!smartCardLayoutData) {
+    smartCardLayoutData = normalizeSmartCardLayout(null);
+  }
+  const inputs = getSmartCardInputs();
+  reconcileSmartCardCharDeltas(inputs);
+  syncQuickSizeBadges();
+
+  const frontCanvas = document.getElementById('smartCardFrontCanvas');
+  const backCanvas = document.getElementById('smartCardBackCanvas');
+  window.PortalAppsEngine.renderSmartCardSide(frontCanvas, scFrontBgImg, 'front', inputs, scPhotoImg, smartCardLayoutData);
+  window.PortalAppsEngine.renderSmartCardSide(backCanvas, scBackBgImg, 'back', inputs, scPhotoImg, smartCardLayoutData);
+
+  // If Unlocked for Direct Drag & Align (and not exporting JPG/PDF), draw friendly selection boxes
+  if (easyAdjustState.unlocked && !cleanForDownload) {
+    drawEasyCardOverlay(frontCanvas, 'front');
+    drawEasyCardOverlay(backCanvas, 'back');
+  }
+}
+
+// =========================================================================
+// IDEA 3: SUPER-EASY DIRECT CARD DRAG + QUICK [A-] [A+] FORM BUTTONS
+// =========================================================================
+const EASY_FRONT_FIELDS = ['photo', 'head', 'father', 'dob', 'address', 'card', 'cardtype'];
+const EASY_BACK_FIELDS = ['members', 'member_count', 'shop', 'year', 'unique', 'qr'];
+const EASY_FIELD_LABELS = {
+  photo: '📸 Family Head Photo',
+  head: '1. Family Head Name',
+  father: '2. Father / Husband Name',
+  dob: '3. Date of Birth',
+  card: '4. Card Number',
+  cardtype: '5. Card Type',
+  address: '11. Full Address',
+  members: '12. Family Members',
+  member_count: '7. Total Members',
+  shop: '6. Shop Code',
+  year: '8. Year',
+  unique: '9. Unique / Barcode No',
+  qr: '10. QR Code Box'
+};
+
+let easyAdjustState = {
+  unlocked: false,
+  frontSelected: 'head',
+  backSelected: 'members',
+  draggingSide: null,
+  draggingMode: null, // 'move' or 'resize'
+  dragStartCardPt: { x: 0, y: 0 },
+  dragStartEl: null,
+  eventsAttached: false
+};
+
+function syncQuickSizeBadges() {
+  if (!smartCardLayoutData) return;
+  ['head', 'father', 'dob', 'card', 'cardtype', 'shop', 'member_count', 'year', 'unique', 'address', 'members'].forEach(key => {
+    const badge = document.getElementById('badgeSize_' + key);
+    if (badge && smartCardLayoutData[key]) {
+      const baseSize = Math.round(Number(smartCardLayoutData[key].font_size || 24));
+      const inputId = SMART_CARD_FIELD_INPUT_MAP[key];
+      const inp = inputId ? document.getElementById(inputId) : null;
+      let selStart = inp && typeof inp.selectionStart === 'number' ? inp.selectionStart : 0;
+      let selEnd = inp && typeof inp.selectionEnd === 'number' ? inp.selectionEnd : 0;
+      if (selEnd <= selStart && smartCardSelectionMap[key] && inp && smartCardSelectionMap[key].text === inp.value) {
+        selStart = smartCardSelectionMap[key].start;
+        selEnd = smartCardSelectionMap[key].end;
+      }
+      const deltas = smartCardLayoutData[key].char_deltas;
+      if (selEnd > selStart && Array.isArray(deltas) && deltas[selStart]) {
+        const d = Math.round(Number(deltas[selStart]) || 0);
+        badge.textContent = `${baseSize}${d >= 0 ? '+' : ''}${d}`;
+        badge.title = `Base Size: ${baseSize}, Selected Letter Size: ${baseSize + d}`;
+      } else {
+        badge.textContent = baseSize;
+        badge.title = `Field Font Size: ${baseSize}`;
+      }
+    }
+  });
+}
+
+let autoSaveTimer = null;
+function persistSmartCardLayoutQuietly() {
+  if (!smartCardLayoutData) return;
+  smartCardLayoutData = normalizeSmartCardLayout(smartCardLayoutData);
+  localStorage.setItem('ragai_smartcard_layout_v1', JSON.stringify(smartCardLayoutData));
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => {
+    fetch('./api/smartcard/layout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(smartCardLayoutData, null, 4)
+    }).catch(() => {});
+  }, 300);
+}
+
+// --- PART A: Quick [A- Smaller] [A+ Bigger], [Line Gap], and [Arrows] right on the Form ---
+function quickChangeFontSize(key, delta) {
+  if (!smartCardLayoutData) smartCardLayoutData = normalizeSmartCardLayout(null);
+  const el = smartCardLayoutData[key];
+  if (!el) return;
+  syncElementCoords(el);
+
+  // Check if user has selected/highlighted specific letter(s) or word(s) inside this field's input box
+  const inputId = SMART_CARD_FIELD_INPUT_MAP[key];
+  const inp = inputId ? document.getElementById(inputId) : null;
+  if (inp && inp.value) {
+    const val = inp.value;
+    let rawStart = typeof inp.selectionStart === 'number' ? inp.selectionStart : 0;
+    let rawEnd = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : 0;
+
+    // Fallback to last recorded selection if button click blurred the input
+    if (rawEnd <= rawStart && smartCardSelectionMap[key] && smartCardSelectionMap[key].text === val) {
+      rawStart = smartCardSelectionMap[key].start;
+      rawEnd = smartCardSelectionMap[key].end;
+    }
+
+    if (rawEnd > rawStart) {
+      const [selStart, selEnd] = expandSelectionToTamilSyllables(val, rawStart, rawEnd);
+      if (!Array.isArray(el.char_deltas) || el.char_deltas.length !== val.length) {
+        reconcileSmartCardCharDeltas(getSmartCardInputs());
+        if (!Array.isArray(el.char_deltas) || el.char_deltas.length !== val.length) {
+          el.char_deltas = new Array(val.length).fill(0);
+          el.char_deltas_text = val;
+        }
+      }
+
+      const step = delta * 2;
+      for (let i = selStart; i < selEnd; i++) {
+        el.char_deltas[i] = Math.max(-45, Math.min(80, Math.round((Number(el.char_deltas[i]) || 0) + step)));
+      }
+      el.char_deltas_text = val;
+      smartCardSelectionMap[key] = { start: selStart, end: selEnd, text: val };
+
+      // Keep the selected letter(s) highlighted so user can click A+ / A- repeatedly!
+      try {
+        inp.focus();
+        inp.setSelectionRange(selStart, selEnd);
+      } catch (e) {}
+
+      const sampleStr = val.slice(selStart, selEnd).replace(/\s+/g, ' ').trim().slice(0, 18);
+      const newCharSize = Math.max(8, Math.round(Number(el.font_size || 50) + (el.char_deltas[selStart] || 0)));
+      persistSmartCardLayoutQuietly();
+      refreshSmartCardPreviews();
+      showToast(`🔤 Selected Letter "${sampleStr || 'Text'}" Size: ${newCharSize}`);
+      return;
+    }
+  }
+
+  // No text highlighted -> resize the entire field as normal
+  el.font_size = Math.max(12, Math.min(130, Math.round(Number(el.font_size || 50) + delta * 2)));
+  // Scale english_font_size proportionally when clicking A- / A+ so English letters/initials scale up & down together with Tamil!
+  el.english_font_size = Math.round(el.font_size * 0.70);
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+}
+
+function quickChangeLineGap(key, delta) {
+  if (!smartCardLayoutData) smartCardLayoutData = normalizeSmartCardLayout(null);
+  const el = smartCardLayoutData[key];
+  if (!el) return;
+  syncElementCoords(el);
+  const cur = el.line_spacing !== undefined ? Number(el.line_spacing) : 6;
+  el.line_spacing = Math.max(0, Math.min(40, Math.round(cur + delta * 2)));
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+  showToast(`↕️ Line Gap for ${EASY_FIELD_LABELS[key] || key}: ${el.line_spacing}`);
+}
+
+function quickChangeBoxSize(key, delta) {
+  if (!smartCardLayoutData) smartCardLayoutData = normalizeSmartCardLayout(null);
+  const el = smartCardLayoutData[key];
+  if (!el) return;
+  syncElementCoords(el);
+  const ratio = (el.width || 200) / Math.max(1, el.height || 200);
+  const newW = Math.max(50, Math.round(el.width + delta * 2));
+  const newH = Math.max(50, Math.round(newW / ratio));
+  setElementPosAndSize(el, el.x, el.y, newW, newH);
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+}
+
+function quickNudgeField(key, dx, dy) {
+  if (!smartCardLayoutData) smartCardLayoutData = normalizeSmartCardLayout(null);
+  const el = smartCardLayoutData[key];
+  if (!el) return;
+  syncElementCoords(el);
+  // Card resolution is ~2000px wide, so multiply small nudges by 4 for visible movement
+  setElementPosAndSize(el, el.x + dx * 4, el.y + dy * 4, el.width, el.height);
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+}
+
+// --- PART B: Direct "Unlock Card to Drag & Align" on the Preview Canvases ---
+function toggleEasyCardAdjustMode() {
+  if (!smartCardLayoutData) smartCardLayoutData = normalizeSmartCardLayout(null);
+  easyAdjustState.unlocked = !easyAdjustState.unlocked;
+
+  if (!easyAdjustState.eventsAttached) {
+    attachDirectPreviewDragEvents();
+    easyAdjustState.eventsAttached = true;
+  }
+
+  updateEasyUnlockUI();
+  refreshSmartCardPreviews();
+
+  if (easyAdjustState.unlocked) {
+    showToast('🔓 Card Unlocked! Click & drag any item directly on the Front or Back card preview.');
+  } else {
+    persistSmartCardLayoutQuietly();
+    showToast('🔒 Card Locked & Layout Saved!');
+  }
+}
+
+function saveAndLockEasyCardLayout() {
+  easyAdjustState.unlocked = false;
+  updateEasyUnlockUI();
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+  showToast('✅ Card Layout Locked & Saved Permanently!');
+}
+
+function updateEasyUnlockUI() {
+  const isUn = easyAdjustState.unlocked;
+  const frontBar = document.getElementById('easyFrontAdjustBar');
+  const backBar = document.getElementById('easyBackAdjustBar');
+  const frontCanvas = document.getElementById('smartCardFrontCanvas');
+  const backCanvas = document.getElementById('smartCardBackCanvas');
+  const banner = document.getElementById('easyUnlockBanner');
+  const bannerTxt = document.getElementById('lblEasyBannerText');
+  const btnMain = document.getElementById('btnMainEasyUnlock');
+  const btnFront = document.getElementById('btnUnlockFrontCard');
+  const btnBack = document.getElementById('btnUnlockBackCard');
+
+  if (frontBar) frontBar.classList.toggle('active', isUn);
+  if (backBar) backBar.classList.toggle('active', isUn);
+  if (frontCanvas) frontCanvas.classList.toggle('unlocked-canvas', isUn);
+  if (backCanvas) backCanvas.classList.toggle('unlocked-canvas', isUn);
+  if (banner) banner.classList.toggle('unlocked', isUn);
+
+  if (bannerTxt) {
+    bannerTxt.textContent = isUn
+      ? '🖐️ UNLOCKED: Click any text, photo, or QR on the Front or Back card and drag it with your mouse!'
+      : '💡 Want to move Photo, Name, Address or QR? Unlock & drag directly on the card!';
+  }
+
+  const btnLabel = isUn ? '🔒 Lock & Save Layout' : '🔓 Unlock Card to Drag & Align';
+  const subLabel = isUn ? '🔒 Lock & Save' : '🔓 Unlock to Drag & Move';
+  if (btnMain) {
+    btnMain.textContent = btnLabel;
+    btnMain.className = isUn ? 'btn btn-success btn-sm' : 'btn btn-primary btn-sm';
+  }
+  if (btnFront) {
+    btnFront.textContent = subLabel;
+    btnFront.className = isUn ? 'btn btn-success btn-sm' : 'btn btn-outline btn-sm';
+  }
+  if (btnBack) {
+    btnBack.textContent = subLabel;
+    btnBack.className = isUn ? 'btn btn-success btn-sm' : 'btn btn-outline btn-sm';
+  }
+
+  // Sync selected labels & dropdowns
+  const fLbl = document.getElementById('lblEasyFrontSelected');
+  const bLbl = document.getElementById('lblEasyBackSelected');
+  const fSel = document.getElementById('selEasyFrontItem');
+  const bSel = document.getElementById('selEasyBackItem');
+  if (fLbl) fLbl.textContent = EASY_FIELD_LABELS[easyAdjustState.frontSelected] || easyAdjustState.frontSelected;
+  if (bLbl) bLbl.textContent = EASY_FIELD_LABELS[easyAdjustState.backSelected] || easyAdjustState.backSelected;
+  if (fSel) fSel.value = easyAdjustState.frontSelected;
+  if (bSel) bSel.value = easyAdjustState.backSelected;
+}
+
+function selectEasyCardItem(side, key) {
+  if (side === 'front') easyAdjustState.frontSelected = key;
+  else easyAdjustState.backSelected = key;
+  updateEasyUnlockUI();
+  refreshSmartCardPreviews();
+}
+
+function easyNudgeSelected(side, dx, dy) {
+  const key = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+  quickNudgeField(key, dx, dy);
+}
+
+function easySizeSelected(side, delta) {
+  const key = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+  if (key === 'photo' || key === 'qr') {
+    quickChangeBoxSize(key, delta * 3);
+  } else {
+    quickChangeFontSize(key, delta);
+  }
+}
+
+function easyWidthSelected(side, delta) {
+  const key = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+  if (!smartCardLayoutData || !smartCardLayoutData[key]) return;
+  const el = smartCardLayoutData[key];
+  syncElementCoords(el);
+  const newW = Math.max(60, Math.round(el.width + delta * 2));
+  const newH = (key === 'photo' || key === 'qr')
+    ? Math.max(60, Math.round(el.height + delta * 2))
+    : el.height;
+  setElementPosAndSize(el, el.x, el.y, newW, newH);
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+}
+
+function easyResetSingleField(key) {
+  const defaults = window.PortalAppsEngine.DEFAULT_FAMILY_CARD_LAYOUT;
+  if (!key || !defaults[key] || !smartCardLayoutData) return;
+  smartCardLayoutData[key] = syncElementCoords(cloneLayoutData(defaults[key]));
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+  showToast(`↺ Reset '${EASY_FIELD_LABELS[key] || key}' to default position & size.`);
+}
+
+function easyResetAllCardLayout() {
+  localStorage.removeItem('ragai_smartcard_layout_v1');
+  smartCardLayoutData = normalizeSmartCardLayout(null);
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+  showToast('↺ Restored all Smart Card positions & text sizes to original defaults.');
+}
+
+function drawEasyCardOverlay(canvas, side) {
+  if (!canvas || !smartCardLayoutData) return;
+  const ctx = canvas.getContext('2d');
+  const keys = side === 'front' ? EASY_FRONT_FIELDS : EASY_BACK_FIELDS;
+  const selectedKey = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+
+  keys.forEach(k => {
+    const el = smartCardLayoutData[k];
+    if (!el || el.visible === false) return;
+    const box = getClickableBox(k, el);
+    const isSel = k === selectedKey;
+    const x = box.x;
+    const y = box.y;
+    const w = box.width;
+    const h = box.height;
+
+    ctx.save();
+    if (isSel) {
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.10)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 5;
+      ctx.setLineDash([]);
+      ctx.strokeRect(x, y, w, h);
+
+      // Highlight tag above selected item
+      const label = `${EASY_FIELD_LABELS[k] || k} (Drag to Move)`;
+      ctx.font = '700 28px Inter, sans-serif';
+      const tw = ctx.measureText(label).width + 28;
+      const tagY = Math.max(0, y - 42);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(x, tagY, tw, 38);
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + 14, tagY + 19);
+
+      // Bottom-Right Resize Corner Handle
+      const hs = 28;
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.fillRect(x + w - hs, y + h - hs, hs, hs);
+      ctx.strokeRect(x + w - hs, y + h - hs, hs, hs);
+    } else {
+      ctx.strokeStyle = 'rgba(37, 99, 235, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 8]);
+      ctx.strokeRect(x, y, w, h);
+    }
+    ctx.restore();
+  });
+}
+
+function attachDirectPreviewDragEvents() {
+  const setupCanvasDrag = (canvasId, side) => {
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+
+    const getCardCoords = (evt) => {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = evt.touches && evt.touches[0] ? evt.touches[0].clientX : evt.clientX;
+      const clientY = evt.touches && evt.touches[0] ? evt.touches[0].clientY : evt.clientY;
+      const scaleX = (canvas.width || 2048) / Math.max(1, rect.width);
+      const scaleY = (canvas.height || 1292) / Math.max(1, rect.height);
+      return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY
+      };
+    };
+
+    const onStartDrag = (evt) => {
+      if (!smartCardLayoutData) smartCardLayoutData = normalizeSmartCardLayout(null);
+
+      const pt = getCardCoords(evt);
+      const keys = side === 'front' ? EASY_FRONT_FIELDS : EASY_BACK_FIELDS;
+      const curSelKey = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+      const curSelEl = smartCardLayoutData[curSelKey];
+
+      // 1. If unlocked, check if clicking the bottom-right yellow resize corner of the selected item
+      if (easyAdjustState.unlocked && curSelEl && curSelEl.visible !== false) {
+        const box = getClickableBox(curSelKey, curSelEl);
+        const rx = box.x + box.width;
+        const ry = box.y + box.height;
+        if (Math.abs(pt.x - rx) <= 45 && Math.abs(pt.y - ry) <= 45) {
+          easyAdjustState.draggingSide = side;
+          easyAdjustState.draggingMode = 'resize';
+          easyAdjustState.dragStartCardPt = pt;
+          easyAdjustState.dragStartEl = { x: box.x, y: box.y, width: box.width, height: box.height };
+          evt.preventDefault();
+          return;
+        }
+      }
+
+      // 2. Check if clicking inside any field box on this card side (auto-unlocks if not yet unlocked!)
+      const hitOrder = [...keys].reverse();
+      for (const k of hitOrder) {
+        const el = smartCardLayoutData[k];
+        if (!el || el.visible === false) continue;
+        const box = getClickableBox(k, el);
+        if (pt.x >= box.x - 20 && pt.x <= box.x + box.width + 20 && pt.y >= box.y - 20 && pt.y <= box.y + box.height + 20) {
+          if (!easyAdjustState.unlocked) {
+            easyAdjustState.unlocked = true;
+            updateEasyUnlockUI();
+          }
+          selectEasyCardItem(side, k);
+          easyAdjustState.draggingSide = side;
+          easyAdjustState.draggingMode = 'move';
+          easyAdjustState.dragStartCardPt = pt;
+          easyAdjustState.dragStartEl = { x: box.x, y: box.y, width: box.width, height: box.height };
+          evt.preventDefault();
+          return;
+        }
+      }
+    };
+
+    const onMoveDrag = (evt) => {
+      if (!easyAdjustState.unlocked || easyAdjustState.draggingSide !== side || !easyAdjustState.dragStartEl) return;
+      const pt = getCardCoords(evt);
+      const dx = pt.x - easyAdjustState.dragStartCardPt.x;
+      const dy = pt.y - easyAdjustState.dragStartCardPt.y;
+      const selKey = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+      const el = smartCardLayoutData[selKey];
+      if (!el) return;
+
+      if (easyAdjustState.draggingMode === 'move') {
+        setElementPosAndSize(
+          el,
+          easyAdjustState.dragStartEl.x + dx,
+          easyAdjustState.dragStartEl.y + dy,
+          el.width,
+          el.height
+        );
+      } else if (easyAdjustState.draggingMode === 'resize') {
+        setElementPosAndSize(
+          el,
+          el.x,
+          el.y,
+          easyAdjustState.dragStartEl.width + dx,
+          easyAdjustState.dragStartEl.height + dy
+        );
+      }
+      refreshSmartCardPreviews();
+    };
+
+    const onEndDrag = () => {
+      if (easyAdjustState.draggingSide === side) {
+        easyAdjustState.draggingSide = null;
+        easyAdjustState.draggingMode = null;
+        easyAdjustState.dragStartEl = null;
+        persistSmartCardLayoutQuietly();
+      }
+    };
+
+    canvas.addEventListener('mousedown', onStartDrag);
+    canvas.addEventListener('touchstart', onStartDrag, { passive: false });
+    window.addEventListener('mousemove', onMoveDrag);
+    window.addEventListener('touchmove', onMoveDrag, { passive: false });
+    window.addEventListener('mouseup', onEndDrag);
+    window.addEventListener('touchend', onEndDrag);
+  };
+
+  setupCanvasDrag('smartCardFrontCanvas', 'front');
+  setupCanvasDrag('smartCardBackCanvas', 'back');
+}
+
+function dataUrlToBlobSync(dataUrl) {
+  const parts = dataUrl.split(',');
+  const mimeMatch = parts[0].match(/:(.*?);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const bstr = atob(parts[1]);
+  let n = bstr.length;
+  const u8 = new Uint8Array(n);
+  while (n--) {
+    u8[n] = bstr.charCodeAt(n);
+  }
+  return new Blob([u8], { type: mime });
+}
+
+function blobToBase64Async(blob) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result || '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(blob);
+  });
+}
+
+function triggerReliableDownload(urlOrBlob, filename) {
+  let blob = urlOrBlob;
+  let dataUrlStr = '';
+  if (typeof urlOrBlob === 'string' && urlOrBlob.startsWith('data:')) {
+    dataUrlStr = urlOrBlob;
+    blob = dataUrlToBlobSync(urlOrBlob);
+  }
+
+  let href = blob;
+  let isObjectUrl = false;
+  if (blob instanceof Blob) {
+    href = URL.createObjectURL(blob);
+    isObjectUrl = true;
+  }
+
+  // 1. Trigger standard browser anchor download
+  try {
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      if (a.parentNode) a.parentNode.removeChild(a);
+      if (isObjectUrl) URL.revokeObjectURL(href);
+    }, 8000);
+  } catch (e) {}
+
+  // 2. Also send to local portal_server.py (/api/download-file) so it is GUARANTEED to save directly into the user's Windows Downloads folder AND trigger native HTTP Content-Disposition attachment download!
+  if (window.location.protocol.startsWith('http')) {
+    const sendToServer = (b64) => {
+      if (!b64) return;
+      fetch('./api/download-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename,
+          mime: (blob instanceof Blob && blob.type) ? blob.type : 'application/octet-stream',
+          base64: b64
+        })
+      })
+        .then(r => r.json())
+        .then(res => {
+          if (res && res.download_url) {
+            // Trigger native HTTP Content-Disposition attachment download via hidden iframe (works even when <a download> is ignored!)
+            const dlFrame = document.createElement('iframe');
+            dlFrame.style.display = 'none';
+            dlFrame.src = res.download_url;
+            document.body.appendChild(dlFrame);
+            setTimeout(() => {
+              if (dlFrame.parentNode) dlFrame.parentNode.removeChild(dlFrame);
+            }, 15000);
+          }
+          if (res && res.saved_path) {
+            showToast(`✅ Saved to Downloads Folder: ${res.filename}`);
+          }
+        })
+        .catch(() => {});
+    };
+
+    if (dataUrlStr) {
+      sendToServer(dataUrlStr);
+    } else if (blob instanceof Blob) {
+      blobToBase64Async(blob).then(sendToServer);
+    }
+  }
+}
+
+function downloadSmartCardImages() {
+  if (!deductWalletForCurrentApp('Download Front & Back Smart Ration Card JPG')) return;
+  try {
+    refreshSmartCardPreviews(true);
+    const frontCanvas = document.getElementById('smartCardFrontCanvas');
+    const backCanvas = document.getElementById('smartCardBackCanvas');
+    const rawCardNo = (document.getElementById('scCard')?.value || 'Card').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cardNo = rawCardNo || 'SmartCard';
+
+    // Synchronous DataURL -> Blob download so browser user-gesture token is preserved!
+    const frontBlob = dataUrlToBlobSync(frontCanvas.toDataURL('image/jpeg', 0.96));
+    const backBlob = dataUrlToBlobSync(backCanvas.toDataURL('image/jpeg', 0.96));
+
+    triggerReliableDownload(frontBlob, `SmartCard_${cardNo}_FRONT_600DPI.jpg`);
+    setTimeout(() => {
+      triggerReliableDownload(backBlob, `SmartCard_${cardNo}_BACK_600DPI.jpg`);
+      if (easyAdjustState.unlocked) refreshSmartCardPreviews(false);
+      showToast('✅ Downloaded Front & Back Smart Card JPG Images!');
+    }, 350);
+  } catch (err) {
+    console.error('SmartCard JPG error:', err);
+    showToast('⚠️ Download error: ' + (err.message || err), '#e11d48');
+  }
+}
+
+function downloadSmartCardPDF() {
+  if (!deductWalletForCurrentApp('Download Smart Ration Card Print PDF')) return;
+  try {
+    refreshSmartCardPreviews(true);
+    const frontCanvas = document.getElementById('smartCardFrontCanvas');
+    const backCanvas = document.getElementById('smartCardBackCanvas');
+    const rawCardNo = (document.getElementById('scCard')?.value || 'Card').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cardNo = rawCardNo || 'SmartCard';
+
+    const jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+    if (!jsPDFCtor) {
+      showToast('⚠️ PDF generator library not ready. Please press Ctrl+F5.', '#e11d48');
+      return;
+    }
+
+    const pdf = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    pdf.setFontSize(11);
+    pdf.text('Smart Family Card Print Sheet (CR80 PVC Card Size: 85.6 mm x 54.0 mm — 600 DPI)', 14, 15);
+    pdf.addImage(frontCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', 14, 22, 85.6, 54.0);
+    pdf.addImage(backCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', 108, 22, 85.6, 54.0);
+    const pdfBlob = pdf.output('blob');
+    triggerReliableDownload(pdfBlob, `SmartCard_${cardNo}_PrintReady_600DPI.pdf`);
+    if (easyAdjustState.unlocked) refreshSmartCardPreviews(false);
+    showToast('✅ Downloaded Smart Ration Card Print-Ready PDF!');
+  } catch (err) {
+    console.error('SmartCard PDF error:', err);
+    showToast('⚠️ PDF download error: ' + (err.message || err), '#e11d48');
+  }
+}
+
+/**
+ * 1-Click Send Smart Ration Card Front & Back directly into ID Card Print Studio
+ * (so the user can print on 4x6 Paper Top Slot, 2 Cards on 4x6, Direct PVC Card, or 1-10 Cards on A4 with Corner Crop Marks!)
+ */
+function sendSmartCardToIdPrintStudio() {
+  refreshSmartCardPreviews(true);
+  const frontCanvas = document.getElementById('smartCardFrontCanvas');
+  const backCanvas = document.getElementById('smartCardBackCanvas');
+  if (!frontCanvas || !backCanvas) return;
+
+  const cloneCanvas = (src) => {
+    const c = document.createElement('canvas');
+    c.width = src.width || 2048;
+    c.height = src.height || 1292;
+    c.getContext('2d').drawImage(src, 0, 0);
+    return c;
+  };
+
+  idCardStudioState.frontRawCanvas = cloneCanvas(frontCanvas);
+  idCardStudioState.backRawCanvas = cloneCanvas(backCanvas);
+  idCardStudioState.frontOrigCanvas = cloneCanvas(frontCanvas);
+  idCardStudioState.backOrigCanvas = cloneCanvas(backCanvas);
+  idCardStudioState.frontRot = 0;
+  idCardStudioState.backRot = 0;
+
+  // Since Smart Card already has clean studio brightness/contrast, set default card sliders to 0% / 0% and disable face-zone boost
+  if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
+  if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 0;
+  if (document.getElementById('chkIdPhotoZoneEnable')) document.getElementById('chkIdPhotoZoneEnable').checked = false;
+
+  // Switch active workspace to ID Card Print Studio (id: 'id-card-print-studio')
+  const idApp = portalSettings.apps.find(a => a.id === 'id-card-print-studio' || a.type === 'builtin-idcard-studio');
+  openPortalApplication(idApp ? idApp.id : 'id-card-print-studio');
+  refreshIdCardStudioPreview();
+  showToast('🪪 Smart Family Card loaded into ID Card Print Studio! Choose 4×6 Paper, Direct PVC, or A4 Paper to print.');
+}
+
+let smartCardStep1PaidTimestamp = 0;
+function printSmartCardSideDirectly(whichSide) {
+  const isBack = whichSide === 'back';
+  const withinPairWindow = isBack && (Date.now() - smartCardStep1PaidTimestamp < 15 * 60 * 1000);
+  if (!withinPairWindow) {
+    if (!deductWalletForCurrentApp(`Print Smart Ration Card ${isBack ? 'Back Side' : 'Front Side'}`)) return;
+    if (!isBack) smartCardStep1PaidTimestamp = Date.now();
+  } else {
+    smartCardStep1PaidTimestamp = 0;
+    showToast('🔄 Printing Step 2 (Back Side of Smart Card) — 0 Extra Credits Deducted!');
+  }
+
+  refreshSmartCardPreviews(true);
+  const srcCanvas = isBack
+    ? document.getElementById('smartCardBackCanvas')
+    : document.getElementById('smartCardFrontCanvas');
+
+  // Compose a 600 DPI 4x6 Portrait Sheet with the Smart Card at the TOP SLOT (85.6 x 54.0 mm) + Corner Crop Marks Only
+  const DPI = 600;
+  const MM_TO_PX = DPI / 25.4;
+  const portraitW = Math.round(101.6 * MM_TO_PX); // 2400 px
+  const portraitH = Math.round(152.4 * MM_TO_PX); // 3600 px
+  const cardW = Math.round(85.6 * MM_TO_PX);      // 2022 px
+  const cardH = Math.round(54.0 * MM_TO_PX);      // 1276 px
+  const gapPx = Math.round(10.0 * MM_TO_PX);
+  const totalH = cardH * 2 + gapPx;
+  const startX = Math.round((portraitW - cardW) / 2);
+  const topSlotY = Math.round((portraitH - totalH) / 2);
+
+  const sheet = document.createElement('canvas');
+  sheet.width = portraitW;
+  sheet.height = portraitH;
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, portraitW, portraitH);
+  drawCardWithGuidesOnSheet(ctx, srcCanvas, startX, topSlotY, cardW, cardH, 'corner_marks_only', false);
+
+  if (easyAdjustState.unlocked) refreshSmartCardPreviews(false);
+  triggerPortalDirectPrint([sheet.toDataURL('image/png')], '4in 6in portrait', 101.6, 152.4);
+}
+
+// =========================================================================
+// BUILT-IN APP 4: TAMIL JATHAGAM (HOROSCOPE) MAKER (2-PAGE & 1-PAGE MODES)
+// =========================================================================
+let jathagamHeaderLoaded = false;
+let jathagamFormatMode = '2page'; // '2page' or '1page'
+let jathagamPlaceLangMode = 'en'; // 'en' | 'ta' | 'both'
+let jathagamPlaceRegionFilter = 'all'; // 'all' | 'tn' | 'india' | 'world'
+let jathagamFilteredPlaces = [];
+let jathagamOnlineSearchResults = [];
+let jathagamOnlineSearchTimer = null;
+let jathagamPlaceActiveIdx = 0;
+let jathagamPlaceDocListenerBound = false;
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatPlaceByLang(item, mode) {
+  if (!item) return 'Chennai';
+  const cleanEn = item.en.split('(')[0].trim();
+  const cleanTa = item.ta.split('(')[0].trim();
+  if (mode === 'ta') return cleanTa;
+  if (mode === 'both') return cleanTa === cleanEn ? cleanEn : `${cleanTa} (${cleanEn})`;
+  return cleanEn;
+}
+
+function setJathagamPlaceRegionFilter(reg, evt) {
+  if (evt) evt.stopPropagation();
+  jathagamPlaceRegionFilter = reg;
+  ['all', 'tn', 'india', 'world'].forEach(k => {
+    const btn = document.getElementById(`btnPlaceReg_${k}`);
+    if (btn) btn.classList.toggle('active', k === reg);
+  });
+  jathagamPlaceActiveIdx = 0;
+  // When clicking a region tab, show all places in that region immediately
+  renderJathagamPlaceDropdownList('', true);
+}
+
+function matchesRegionFilter(item, reg) {
+  if (!reg || reg === 'all') return true;
+  const r = String(item.region || '').toLowerCase();
+  if (reg === 'tn') return r.includes('tamil nadu') || r.includes('puducherry');
+  if (reg === 'world') return r.includes('international') || r.includes('world');
+  if (reg === 'india') {
+    return !r.includes('tamil nadu') && !r.includes('international') && !r.includes('world');
+  }
+  return true;
+}
+
+function setJathagamPlaceLang(mode, evt) {
+  if (evt) evt.stopPropagation();
+  jathagamPlaceLangMode = mode;
+  const bTa = document.getElementById('btnPlaceLangTa');
+  const bEn = document.getElementById('btnPlaceLangEn');
+  const bBoth = document.getElementById('btnPlaceLangBoth');
+  if (bTa) bTa.classList.toggle('active', mode === 'ta');
+  if (bEn) bEn.classList.toggle('active', mode === 'en');
+  if (bBoth) bBoth.classList.toggle('active', mode === 'both');
+
+  // If the current input matches a known place, immediately convert it to the chosen language format
+  const inp = document.getElementById('jatPlace');
+  if (inp) {
+    const cur = inp.value.trim().toLowerCase();
+    const allPlaces = (window.PortalAppsEngine && window.PortalAppsEngine.JATHAGAM_PLACES_DIRECTORY) || [];
+    const matched = allPlaces.find(p =>
+      p.en.toLowerCase() === cur ||
+      p.ta.toLowerCase() === cur ||
+      p.en.split('(')[0].trim().toLowerCase() === cur ||
+      p.ta.split('(')[0].trim().toLowerCase() === cur ||
+      `${p.ta.split('(')[0].trim()} (${p.en.split('(')[0].trim()})`.toLowerCase() === cur
+    );
+    if (matched) {
+      inp.value = formatPlaceByLang(matched, mode);
+      refreshJathagamPreview();
+    }
+    renderJathagamPlaceDropdownList(inp.value);
+  }
+}
+
+function renderJathagamPlaceDropdownList(rawQuery, ignoreSingleExactMatch = false) {
+  const listEl = document.getElementById('jatPlaceDropdownList');
+  if (!listEl) return;
+  const allPlaces = (window.PortalAppsEngine && window.PortalAppsEngine.JATHAGAM_PLACES_DIRECTORY) || [];
+  const q = String(rawQuery || '').trim().toLowerCase();
+
+  let startsWithMatches = [];
+  let containsMatches = [];
+
+  for (const p of allPlaces) {
+    if (!matchesRegionFilter(p, jathagamPlaceRegionFilter)) continue;
+    const enL = p.en.toLowerCase();
+    const taL = p.ta.toLowerCase();
+    const regL = String(p.region || '').toLowerCase();
+    const aliases = (p.aliases || []).map(a => a.toLowerCase());
+    if (!q) {
+      startsWithMatches.push(p);
+    } else if (
+      enL.startsWith(q) ||
+      taL.startsWith(q) ||
+      aliases.some(a => a.startsWith(q))
+    ) {
+      startsWithMatches.push(p);
+    } else if (
+      enL.includes(q) ||
+      taL.includes(q) ||
+      aliases.some(a => a.includes(q)) ||
+      regL.includes(q)
+    ) {
+      containsMatches.push(p);
+    }
+  }
+
+  // Merge any live online geocoded results at the bottom
+  const combined = [...startsWithMatches, ...containsMatches];
+  for (const onItem of jathagamOnlineSearchResults) {
+    const dup = combined.some(c => Math.abs(c.lat - onItem.lat) < 0.05 && Math.abs(c.lon - onItem.lon) < 0.05);
+    if (!dup) combined.push(onItem);
+  }
+
+  jathagamFilteredPlaces = combined;
+
+  // If user focused when "Chennai" is already filled, still allow browsing all cities in that region
+  if (!ignoreSingleExactMatch && q && jathagamFilteredPlaces.length === 1) {
+    const exactOne = jathagamFilteredPlaces[0];
+    const others = allPlaces.filter(p => p !== exactOne && matchesRegionFilter(p, jathagamPlaceRegionFilter));
+    jathagamFilteredPlaces = [exactOne, ...others];
+  }
+
+  if (jathagamPlaceActiveIdx >= jathagamFilteredPlaces.length) {
+    jathagamPlaceActiveIdx = 0;
+  }
+
+  if (jathagamFilteredPlaces.length === 0) {
+    listEl.innerHTML = `
+      <div class="place-dropdown-empty">
+        No built-in match for "${escapeHtml(rawQuery)}".
+        <div style="margin-top:6px;">
+          <button type="button" class="q-btn size-btn" onmousedown="promptCustomPlaceCoords(event)">
+            📍 Enter Custom Lat/Lon for "${escapeHtml(rawQuery)}"
+          </button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = jathagamFilteredPlaces.map((item, idx) => {
+    const isAct = idx === jathagamPlaceActiveIdx ? 'active' : '';
+    const titleHtml = item.ta === item.en
+      ? `<span class="ta-name">${escapeHtml(item.en)}</span>`
+      : `<span class="ta-name">${escapeHtml(item.ta)}</span> — ${escapeHtml(item.en)}`;
+    const badgeText = item.isOnline ? '🌐 Live World Search' : (item.region || 'Tamil Nadu');
+    return `
+      <div class="place-dropdown-item ${isAct}" onmousedown="selectJathagamPlaceItem(${idx}, event)" onclick="selectJathagamPlaceItem(${idx}, event)">
+        <div class="place-item-main">
+          <div class="place-item-title">${titleHtml}</div>
+          <div class="place-item-sub">${escapeHtml(badgeText)}</div>
+        </div>
+        <span class="place-item-coords">📍 ${item.lat.toFixed(2)}°N, ${item.lon.toFixed(2)}°E</span>
+      </div>
+    `;
+  }).join('') + `
+    <div class="place-dropdown-item" style="background:#f8fafc; justify-content:center;" onmousedown="promptCustomPlaceCoords(event)" onclick="promptCustomPlaceCoords(event)">
+      <span style="font-size:11.5px; font-weight:800; color:#1d4ed8;">➕ Village / Town Not Listed? Click to Add Any Place & Coordinates</span>
+    </div>
+  `;
+}
+
+function triggerOnlinePlaceSearch(rawQuery) {
+  if (jathagamOnlineSearchTimer) clearTimeout(jathagamOnlineSearchTimer);
+  const q = String(rawQuery || '').trim();
+  if (q.length < 3) {
+    jathagamOnlineSearchResults = [];
+    return;
+  }
+  jathagamOnlineSearchTimer = setTimeout(async () => {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=5&addressdetails=1`;
+      const res = await fetch(url, { headers: { 'Accept-Language': 'en,ta' } });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!Array.isArray(data)) return;
+      jathagamOnlineSearchResults = data.map(row => {
+        const shortName = (row.name || row.display_name.split(',')[0] || q).trim();
+        const parts = String(row.display_name || '').split(',').map(s => s.trim());
+        const regionStr = parts.slice(1, 3).join(', ') || 'Worldwide';
+        return {
+          en: shortName,
+          ta: shortName,
+          region: regionStr,
+          lat: parseFloat(row.lat),
+          lon: parseFloat(row.lon),
+          aliases: [],
+          isOnline: true
+        };
+      }).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+      const menu = document.getElementById('jatPlaceDropdown');
+      if (menu && menu.classList.contains('open')) {
+        renderJathagamPlaceDropdownList(document.getElementById('jatPlace').value, true);
+      }
+    } catch (e) {
+      // Offline mode: silently rely on the 180+ built-in cities
+    }
+  }, 320);
+}
+
+function promptCustomPlaceCoords(evt) {
+  if (evt) evt.preventDefault();
+  const inp = document.getElementById('jatPlace');
+  const defaultName = (inp && inp.value.trim()) ? inp.value.trim() : 'My Town';
+  const placeName = window.prompt('Enter Birth Place Name (ஊர் பெயர்):', defaultName);
+  if (!placeName) return;
+  const latStr = window.prompt(`Enter Latitude for "${placeName}" (e.g. 13.08 for Chennai, 19.07 for Mumbai):`, '13.08');
+  if (latStr === null) return;
+  const lonStr = window.prompt(`Enter Longitude for "${placeName}" (e.g. 80.27 for Chennai, 72.87 for Mumbai):`, '80.27');
+  if (lonStr === null) return;
+  const lat = parseFloat(latStr);
+  const lon = parseFloat(lonStr);
+  if (Number.isFinite(lat) && Number.isFinite(lon) && window.PortalAppsEngine && window.PortalAppsEngine.registerCustomPlaceCoords) {
+    window.PortalAppsEngine.registerCustomPlaceCoords(placeName, lat, lon, 'Custom Place');
+    if (inp) inp.value = placeName;
+    closeJathagamPlaceDropdown();
+    refreshJathagamPreview();
+    showToast(`Added "${placeName}" (${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E)`);
+  }
+}
+
+function openJathagamPlaceDropdown() {
+  const menu = document.getElementById('jatPlaceDropdown');
+  const inp = document.getElementById('jatPlace');
+  if (!menu || !inp) return;
+  jathagamPlaceActiveIdx = 0;
+  renderJathagamPlaceDropdownList(inp.value);
+  menu.classList.add('open');
+}
+
+function closeJathagamPlaceDropdown() {
+  const menu = document.getElementById('jatPlaceDropdown');
+  if (menu) menu.classList.remove('open');
+}
+
+function toggleJathagamPlaceDropdown(evt) {
+  if (evt) {
+    evt.preventDefault();
+    evt.stopPropagation();
+  }
+  const menu = document.getElementById('jatPlaceDropdown');
+  const inp = document.getElementById('jatPlace');
+  if (!menu) return;
+  if (menu.classList.contains('open')) {
+    menu.classList.remove('open');
+  } else {
+    renderJathagamPlaceDropdownList('', true);
+    menu.classList.add('open');
+  }
+}
+
+function onJathagamPlaceInput(val) {
+  jathagamPlaceActiveIdx = 0;
+  // Switch filter to 'all' when typing so out-of-state or abroad places show up immediately
+  if (jathagamPlaceRegionFilter !== 'all') {
+    jathagamPlaceRegionFilter = 'all';
+    ['all', 'tn', 'india', 'world'].forEach(k => {
+      const btn = document.getElementById(`btnPlaceReg_${k}`);
+      if (btn) btn.classList.toggle('active', k === 'all');
+    });
+  }
+  renderJathagamPlaceDropdownList(val, true);
+  triggerOnlinePlaceSearch(val);
+  const menu = document.getElementById('jatPlaceDropdown');
+  if (menu && !menu.classList.contains('open')) {
+    menu.classList.add('open');
+  }
+  refreshJathagamPreview();
+}
+
+function selectJathagamPlaceItem(idx, evt) {
+  if (evt) evt.preventDefault();
+  const item = jathagamFilteredPlaces[idx];
+  if (!item) return;
+  if (window.PortalAppsEngine && window.PortalAppsEngine.registerCustomPlaceCoords) {
+    window.PortalAppsEngine.registerCustomPlaceCoords(item.en, item.lat, item.lon, item.region);
+  }
+  const inp = document.getElementById('jatPlace');
+  if (inp) {
+    inp.value = formatPlaceByLang(item, jathagamPlaceLangMode);
+  }
+  closeJathagamPlaceDropdown();
+  refreshJathagamPreview();
+}
+
+function onJathagamPlaceKeydown(evt) {
+  const menu = document.getElementById('jatPlaceDropdown');
+  const isOpen = menu && menu.classList.contains('open');
+  if (evt.key === 'ArrowDown') {
+    evt.preventDefault();
+    if (!isOpen) {
+      openJathagamPlaceDropdown();
+      return;
+    }
+    if (jathagamFilteredPlaces.length > 0) {
+      jathagamPlaceActiveIdx = (jathagamPlaceActiveIdx + 1) % jathagamFilteredPlaces.length;
+      renderJathagamPlaceDropdownList(document.getElementById('jatPlace').value);
+      const listEl = document.getElementById('jatPlaceDropdownList');
+      const activeEl = listEl && listEl.querySelector('.place-dropdown-item.active');
+      if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  } else if (evt.key === 'ArrowUp') {
+    evt.preventDefault();
+    if (isOpen && jathagamFilteredPlaces.length > 0) {
+      jathagamPlaceActiveIdx = (jathagamPlaceActiveIdx - 1 + jathagamFilteredPlaces.length) % jathagamFilteredPlaces.length;
+      renderJathagamPlaceDropdownList(document.getElementById('jatPlace').value);
+      const listEl = document.getElementById('jatPlaceDropdownList');
+      const activeEl = listEl && listEl.querySelector('.place-dropdown-item.active');
+      if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+    }
+  } else if (evt.key === 'Enter') {
+    if (isOpen && jathagamFilteredPlaces.length > 0) {
+      evt.preventDefault();
+      selectJathagamPlaceItem(jathagamPlaceActiveIdx);
+    }
+  } else if (evt.key === 'Escape') {
+    closeJathagamPlaceDropdown();
+  }
+}
+
+function setJathagamFormatMode(mode) {
+  jathagamFormatMode = mode === '1page' ? '1page' : '2page';
+  const btn2 = document.getElementById('btnJatFormat2Page');
+  const btn1 = document.getElementById('btnJatFormat1Page');
+  const dlBtn = document.getElementById('btnDownloadJatPdf');
+  const titleEl = document.getElementById('lblJatPreviewTitle');
+  const badgeEl = document.getElementById('lblJatFormatBadge');
+  const cap1 = document.getElementById('lblJatPage1Caption');
+  const cap2 = document.getElementById('lblJatPage2Caption');
+  const c2 = document.getElementById('jathagamPage2Canvas');
+
+  const is1Page = jathagamFormatMode === '1page';
+  if (btn2) btn2.className = is1Page ? 'btn btn-outline btn-sm' : 'btn btn-primary btn-sm';
+  if (btn1) btn1.className = is1Page ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  if (dlBtn) {
+    dlBtn.textContent = is1Page
+      ? '📄 Download 1-Page Complete Tamil Jathagam PDF'
+      : '📄 Download 2-Page Royal Tamil Jathagam PDF';
+  }
+  if (titleEl) {
+    titleEl.textContent = is1Page
+      ? 'Live 1-Page Complete Tamil Jathagam Preview (All-in-One A4 Sheet)'
+      : 'Live 2-Page Royal Tamil Jathagam Preview';
+  }
+  if (badgeEl) {
+    badgeEl.textContent = is1Page ? '📄 1-Page Single Sheet' : '📑 2-Page Full Format';
+  }
+  if (cap1) {
+    cap1.textContent = is1Page
+      ? 'SINGLE A4 SHEET: BIRTH SUMMARY + RASI & NAVAMSAM CHARTS + PLANET & DASHA TABLES'
+      : 'PAGE 1: BIRTH DETAILS, RASI & NAVAMSAM CHARTS';
+  }
+  if (cap2) cap2.style.display = is1Page ? 'none' : 'block';
+  if (c2) c2.style.display = is1Page ? 'none' : 'block';
+
+  refreshJathagamPreview();
+}
+
+function initJathagamApp() {
+  if (!jathagamPlaceDocListenerBound) {
+    jathagamPlaceDocListenerBound = true;
+    document.addEventListener('mousedown', (evt) => {
+      const wrap = document.getElementById('jatPlaceAutocompleteWrap');
+      if (wrap && !wrap.contains(evt.target)) {
+        closeJathagamPlaceDropdown();
+      }
+    });
+  }
+  if (!jathagamHeaderLoaded) {
+    jatHeaderImg.onload = () => {
+      jathagamHeaderLoaded = true;
+      refreshJathagamPreview();
+    };
+    jatHeaderImg.onerror = () => {
+      jathagamHeaderLoaded = true;
+      refreshJathagamPreview();
+    };
+    // Use base64 embedded DataURL so the Jathagam canvas is NEVER tainted even when index.html is opened via file://!
+    const emb = window.PORTAL_EMBEDDED_ASSETS || {};
+    jatHeaderImg.src = emb.jat || './RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/header_reference.png';
+  } else {
+    refreshJathagamPreview();
+  }
+}
+
+const JATHAGAM_SAMPLE_PROFILES = [
+  {
+    name: 'கார்த்திகேயன் மு. (KARTHIKEYAN M)',
+    gender: 'ஆண் (MALE)',
+    place: 'மதுரை (Madurai)',
+    dob: '14/05/1996',
+    tob: '09:30',
+    ampm: 'AM',
+    father: 'முருகேசன் (MURUGESAN)',
+    mother: 'வள்ளியம்மை (VALLIAMMAI)',
+    mobile: '9876543210',
+    address: 'அண்ணா நகர், மதுரை - 625020'
+  },
+  {
+    name: 'திவ்யா தர்ஷினி சு. (DIVYA DHARSHINI S)',
+    gender: 'பெண் (FEMALE)',
+    place: 'கோயம்புத்தூர் (Coimbatore)',
+    dob: '22/08/1998',
+    tob: '02:15',
+    ampm: 'PM',
+    father: 'சுந்தரம் (SUNDARAM)',
+    mother: 'கவிதா (KAVITHA)',
+    mobile: '9443322110',
+    address: 'காந்திபுரம், கோயம்புத்தூர் - 641012'
+  },
+  {
+    name: 'அருண் குமார் வெ. (ARUN KUMAR V)',
+    gender: 'ஆண் (MALE)',
+    place: 'திருச்சி (Tiruchirappalli)',
+    dob: '03/11/1994',
+    tob: '06:45',
+    ampm: 'AM',
+    father: 'வெங்கடேசன் (VENKATESAN)',
+    mother: 'மீனாட்சி (MEENAKSHI)',
+    mobile: '9789012345',
+    address: 'ஸ்ரீரங்கம், திருச்சி - 620006'
+  }
+];
+let jathagamSampleCycleIdx = 0;
+
+function fillSampleJathagamPerson() {
+  const sample = JATHAGAM_SAMPLE_PROFILES[jathagamSampleCycleIdx % JATHAGAM_SAMPLE_PROFILES.length];
+  jathagamSampleCycleIdx++;
+  document.getElementById('jatName').value = sample.name;
+  document.getElementById('jatGender').value = sample.gender;
+  document.getElementById('jatPlace').value = sample.place;
+  document.getElementById('jatDob').value = sample.dob;
+  document.getElementById('jatTob').value = sample.tob;
+  const [sH, sM] = String(sample.tob || '09:30').split(':');
+  const hEl = document.getElementById('jatHour');
+  const mEl = document.getElementById('jatMinute');
+  const ampmEl = document.getElementById('jatAmPm');
+  if (hEl) hEl.value = String(sH || '09').padStart(2, '0');
+  if (mEl) mEl.value = String(sM || '30').padStart(2, '0');
+  if (ampmEl) ampmEl.value = sample.ampm || 'AM';
+  document.getElementById('jatFather').value = sample.father;
+  document.getElementById('jatMother').value = sample.mother;
+  document.getElementById('jatMobile').value = sample.mobile;
+  document.getElementById('jatAddress').value = sample.address;
+  refreshJathagamPreview();
+  showToast(`✨ Loaded Sample: ${sample.name}`);
+}
+
+function clearJathagamFields() {
+  ['jatName', 'jatPlace', 'jatDob', 'jatTob', 'jatFather', 'jatMother', 'jatMobile', 'jatAddress'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const hEl = document.getElementById('jatHour');
+  const mEl = document.getElementById('jatMinute');
+  const ampmEl = document.getElementById('jatAmPm');
+  if (hEl) hEl.value = '';
+  if (mEl) mEl.value = '';
+  if (ampmEl) ampmEl.value = 'AM';
+  const gEl = document.getElementById('jatGender');
+  if (gEl) gEl.selectedIndex = 0;
+  const pInp = document.getElementById('jatPhotoInput');
+  if (pInp) pInp.value = '';
+  jatPhotoImg = null;
+  refreshJathagamPreview();
+  showToast('🧹 Cleared all Jathagam fields');
+}
+
+function onJathagamTimeDropdownChange() {
+  const hEl = document.getElementById('jatHour');
+  const mEl = document.getElementById('jatMinute');
+  const tobEl = document.getElementById('jatTob');
+  if (hEl && mEl) {
+    let h = hEl.value;
+    let m = mEl.value;
+    // If user selected Hour first and Min is still empty, default Min to '00' automatically
+    if (h && !m) {
+      m = '00';
+      mEl.value = '00';
+    } else if (!h && m) {
+      h = '09';
+      hEl.value = '09';
+    }
+    if (tobEl) {
+      tobEl.value = (h && m) ? `${h}:${m}` : '';
+    }
+  }
+  refreshJathagamPreview();
+}
+
+function onJathagamTimeInput() {
+  onJathagamTimeDropdownChange();
+}
+
+function handleJathagamPhoto(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      jatPhotoImg = img;
+      refreshJathagamPreview();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function refreshJathagamPreview() {
+  const hVal = (document.getElementById('jatHour')?.value || '').trim();
+  const mVal = (document.getElementById('jatMinute')?.value || '').trim();
+  const ampmVal = document.getElementById('jatAmPm')?.value || 'AM';
+  const rawTobFallback = (document.getElementById('jatTob')?.value || '').trim();
+
+  let combinedTob = '';
+  if (hVal || mVal) {
+    combinedTob = `${hVal || '09'}:${mVal || '00'} ${ampmVal}`;
+    const tobEl = document.getElementById('jatTob');
+    if (tobEl) tobEl.value = `${hVal || '09'}:${mVal || '00'}`;
+  } else if (rawTobFallback) {
+    combinedTob = /(AM|PM)/i.test(rawTobFallback) ? rawTobFallback.toUpperCase() : `${rawTobFallback} ${ampmVal}`;
+  }
+
+  const fields = {
+    name: document.getElementById('jatName').value,
+    gender: document.getElementById('jatGender').value,
+    place: document.getElementById('jatPlace').value,
+    dob: document.getElementById('jatDob').value,
+    tob: combinedTob,
+    father: document.getElementById('jatFather').value,
+    mother: document.getElementById('jatMother').value,
+    mobile: document.getElementById('jatMobile').value,
+    address: document.getElementById('jatAddress').value
+  };
+
+  lastJathagamResult = window.PortalAppsEngine.calculateJathagam(fields.dob, fields.tob, fields.place);
+  const c1 = document.getElementById('jathagamPage1Canvas');
+  const c2 = document.getElementById('jathagamPage2Canvas');
+
+  if (jathagamFormatMode === '1page') {
+    window.PortalAppsEngine.renderJathagamSinglePage(c1, lastJathagamResult, fields, jatHeaderImg, jatPhotoImg);
+  } else {
+    window.PortalAppsEngine.renderJathagamPage1(c1, lastJathagamResult, fields, jatHeaderImg, jatPhotoImg);
+    window.PortalAppsEngine.renderJathagamPage2(c2, lastJathagamResult);
+  }
+
+  if (!fields.name && !fields.dob) {
+    document.getElementById('jatSummaryStatus').textContent =
+      '✨ Ready: Enter customer birth details on the left, or click "Load Sample Person" to test.';
+  } else {
+    const latStr = lastJathagamResult.placeLat ? `${lastJathagamResult.placeLat.toFixed(2)}°N, ${lastJathagamResult.placeLon.toFixed(2)}°E` : '';
+    document.getElementById('jatSummaryStatus').textContent =
+      `✓ நட்சத்திரம்: ${lastJathagamResult.moon.nak} (பாதம் ${lastJathagamResult.moon.pada}) | நடப்பு தசை: ${lastJathagamResult.activeMaha.lord}${latStr ? ' | 📍 ' + latStr : ''}`;
+  }
+}
+
+function downloadJathagamPDF() {
+  const actionLabel = jathagamFormatMode === '1page'
+    ? 'Download 1-Page Tamil Jathagam PDF'
+    : 'Download 2-Page Tamil Jathagam PDF';
+  if (!deductWalletForCurrentApp(actionLabel)) return;
+
+  try {
+    refreshJathagamPreview();
+    const c1 = document.getElementById('jathagamPage1Canvas');
+    const c2 = document.getElementById('jathagamPage2Canvas');
+    const rawName = (document.getElementById('jatName')?.value || 'Jathagam').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+    const personName = rawName || 'Tamil_Jathagam';
+
+    const jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+    if (!jsPDFCtor) {
+      showToast('⚠️ PDF library not loaded. Please press Ctrl+F5.', '#e11d48');
+      return;
+    }
+
+    showToast('⏳ Preparing Ultra-HD Tamil Jathagam PDF...');
+    // Use high-resolution 0.95 JPEG encoding instead of 30MB uncompressed PNG so jsPDF downloads instantaneously without hanging!
+    const pdf = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    pdf.addImage(c1.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297);
+    if (jathagamFormatMode !== '1page' && c2) {
+      pdf.addPage();
+      pdf.addImage(c2.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297);
+    }
+    const suffix = jathagamFormatMode === '1page' ? '1Page_HD' : '2Page_HD';
+    const pdfBlob = pdf.output('blob');
+    triggerReliableDownload(pdfBlob, `RAGAI_Tamil_Jathagam_${personName}_${suffix}.pdf`);
+    showToast('✅ Downloaded Tamil Jathagam PDF!');
+  } catch (err) {
+    showToast('⚠️ Jathagam PDF download error: ' + (err.message || err), '#e11d48');
+  }
+}
+
+function printJathagamPages() {
+  if (!deductWalletForCurrentApp('Print Tamil Jathagam')) return;
+  refreshJathagamPreview();
+  const d1 = document.getElementById('jathagamPage1Canvas').toDataURL('image/png');
+  if (jathagamFormatMode === '1page') {
+    triggerPortalDirectPrint([d1], 'A4 portrait', 210, 297);
+  } else {
+    const d2 = document.getElementById('jathagamPage2Canvas').toDataURL('image/png');
+    triggerPortalDirectPrint([d1, d2], 'A4 portrait', 210, 297);
+  }
+}
+
+// =========================================================================
+// BUILT-IN APP 6: PDF SIZE REDUCER (EXACT KB / MB HIGH-CLARITY COMPRESSOR)
+// =========================================================================
+let pdfCompState = {
+  fileName: '',
+  origBytes: 0,
+  rawPages: [],          // Array of { canvas, width, height }
+  clarifiedPages: [],    // Array of { canvas, width, height, mode }
+  compressedPageUrls: [],// Array of JPEG dataURLs from the winning compression pass
+  compressedBlob: null,
+  compressedBytes: 0,
+  chosenScale: 1.0,
+  chosenQuality: 0.90,
+  activePageIdx: 0,
+  previewMode: 'compressed', // 'compressed' | 'original'
+  zoomLevel: 1.0,
+  isCompressing: false
+};
+
+function formatFileSizeHuman(bytes) {
+  const b = Math.max(0, Number(bytes || 0));
+  if (b === 0) return '0 KB';
+  const kb = b / 1024;
+  if (kb < 1000) {
+    return `${kb.toFixed(1)} KB`;
+  }
+  const mb = kb / 1024;
+  return `${mb.toFixed(2)} MB (${Math.round(kb)} KB)`;
+}
+
+function initPdfCompressorApp() {
+  if (window.pdfjsLib) {
+    if (window.location.protocol === 'file:') {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+    } else {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = './DocumentScannerPro/libs/pdf.worker.min.js';
+    }
+  }
+  if (pdfCompState.rawPages.length === 0) {
+    drawPdfCompressorWelcomePlaceholder();
+  } else {
+    renderPdfCompressorPreviewCanvas();
+  }
+}
+
+function drawPdfCompressorWelcomePlaceholder() {
+  const canvas = document.getElementById('pdfCompressorPreviewCanvas');
+  if (!canvas) return;
+  canvas.width = 750;
+  canvas.height = 980;
+  canvas.style.width = '100%';
+  canvas.style.maxWidth = '580px';
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 8]);
+  ctx.strokeRect(40, 40, canvas.width - 80, canvas.height - 80);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '800 24px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('📉 High-Clarity PDF Size Reducer', canvas.width / 2, 360);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 15px Inter, sans-serif';
+  ctx.fillText('1. Upload any PDF or Scanned Document on the left', canvas.width / 2, 415);
+  ctx.fillText('2. Pick your required size (< 50 KB, < 100 KB, < 200 KB, < 1 MB, or Custom)', canvas.width / 2, 448);
+  ctx.fillText('3. Automatically keeps maximum DPI & sharp text right up to your limit!', canvas.width / 2, 481);
+
+  ctx.fillStyle = '#047857';
+  ctx.font = '800 14px Inter, sans-serif';
+  ctx.fillText('✓ Zero Text Blur  •  ✓ Exact Portal KB Target  •  ✓ Multi-Page Support', canvas.width / 2, 540);
+}
+
+function clearPdfCompressor() {
+  pdfCompState.fileName = '';
+  pdfCompState.origBytes = 0;
+  pdfCompState.rawPages = [];
+  pdfCompState.clarifiedPages = [];
+  pdfCompState.compressedPageUrls = [];
+  pdfCompState.compressedBlob = null;
+  pdfCompState.compressedBytes = 0;
+  pdfCompState.activePageIdx = 0;
+
+  const inp = document.getElementById('pdfCompFileInput');
+  if (inp) inp.value = '';
+  const badge = document.getElementById('pdfCompFileBadge');
+  if (badge) badge.style.display = 'none';
+
+  document.getElementById('lblStatOrigSize').textContent = '—';
+  document.getElementById('lblStatNewSize').textContent = '—';
+  document.getElementById('lblStatQualityNote').textContent = 'Ready';
+  document.getElementById('lblPdfCompStatusText').textContent = 'Upload any PDF or image on the left to compress to your exact required KB/MB size.';
+  document.getElementById('btnPdfCompPrevPage').style.display = 'none';
+  document.getElementById('btnPdfCompNextPage').style.display = 'none';
+  document.getElementById('lblPdfCompPageIndicator').style.display = 'none';
+
+  drawPdfCompressorWelcomePlaceholder();
+  showToast('🧹 Cleared PDF Size Reducer');
+}
+
+function setPdfTargetPreset(val, unit) {
+  const valEl = document.getElementById('pdfCompTargetValue');
+  const unitEl = document.getElementById('pdfCompTargetUnit');
+  if (valEl) valEl.value = val;
+  if (unitEl) unitEl.value = unit;
+
+  const targetKb = unit === 'MB' ? val * 1024 : val;
+  [50, 100, 150, 200, 300, 500, 1024, 2048].forEach(k => {
+    const btn = document.getElementById('btnPdfTarget_' + k);
+    if (btn) {
+      btn.className = (k === targetKb)
+        ? 'btn btn-primary btn-sm pdf-target-btn'
+        : 'btn btn-outline btn-sm pdf-target-btn';
+    }
+  });
+
+  const badge = document.getElementById('lblStatTargetBadge');
+  if (badge) badge.textContent = `Target: < ${val} ${unit}`;
+
+  if (pdfCompState.rawPages.length > 0) {
+    runSmartPdfCompression();
+  }
+}
+
+function onCustomPdfTargetInput() {
+  const val = Math.max(10, Number(document.getElementById('pdfCompTargetValue').value || 100));
+  const unit = document.getElementById('pdfCompTargetUnit').value || 'KB';
+  const targetKb = unit === 'MB' ? val * 1024 : val;
+
+  [50, 100, 150, 200, 300, 500, 1024, 2048].forEach(k => {
+    const btn = document.getElementById('btnPdfTarget_' + k);
+    if (btn) {
+      btn.className = (k === targetKb)
+        ? 'btn btn-primary btn-sm pdf-target-btn'
+        : 'btn btn-outline btn-sm pdf-target-btn';
+    }
+  });
+
+  const badge = document.getElementById('lblStatTargetBadge');
+  if (badge) badge.textContent = `Target: < ${val} ${unit}`;
+}
+
+async function handlePdfCompressorUpload(inputEl) {
+  const files = inputEl.files ? Array.from(inputEl.files) : [];
+  if (files.length === 0) return;
+
+  const statusEl = document.getElementById('lblPdfCompStatusText');
+  if (statusEl) statusEl.textContent = '⏳ Reading & rendering high-resolution pages...';
+  showToast('⏳ Loading document pages at high resolution...');
+
+  try {
+    pdfCompState.rawPages = [];
+    pdfCompState.clarifiedPages = [];
+    pdfCompState.compressedPageUrls = [];
+    pdfCompState.activePageIdx = 0;
+
+    let totalOrigBytes = 0;
+    files.forEach(f => { totalOrigBytes += f.size; });
+    pdfCompState.origBytes = totalOrigBytes;
+    pdfCompState.fileName = files[0].name.replace(/\.[^/.]+$/, '');
+
+    const firstFile = files[0];
+    const isPdf = firstFile.type === 'application/pdf' || firstFile.name.toLowerCase().endsWith('.pdf');
+
+    if (isPdf) {
+      if (!window.pdfjsLib) {
+        showToast('⚠️ PDF reader library not loaded.', '#e11d48');
+        return;
+      }
+      const arrayBuf = await firstFile.arrayBuffer();
+      const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;
+      const numPages = pdfDoc.numPages;
+
+      for (let p = 1; p <= numPages; p++) {
+        if (statusEl) statusEl.textContent = `⏳ Rendering PDF Page ${p} of ${numPages}...`;
+        const page = await pdfDoc.getPage(p);
+        const baseVp = page.getViewport({ scale: 1.0 });
+        // Render at high base resolution (~2100px long edge = ~180-220 DPI) so text edges are sharp
+        const maxLongEdge = 2100;
+        const scale = Math.min(3.0, Math.max(1.5, maxLongEdge / Math.max(baseVp.width, baseVp.height)));
+        const vp = page.getViewport({ scale });
+
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = Math.round(vp.width);
+        pageCanvas.height = Math.round(vp.height);
+        const pCtx = pageCanvas.getContext('2d');
+        pCtx.fillStyle = '#ffffff';
+        pCtx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+
+        await page.render({ canvasContext: pCtx, viewport: vp }).promise;
+        pdfCompState.rawPages.push({
+          canvas: pageCanvas,
+          width: pageCanvas.width,
+          height: pageCanvas.height
+        });
+      }
+    } else {
+      // Load 1 or more images as pages
+      for (let i = 0; i < files.length; i++) {
+        const imgFile = files[i];
+        const dataUrl = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = e => res(e.target.result);
+          r.onerror = rej;
+          r.readAsDataURL(imgFile);
+        });
+        const img = await new Promise((res, rej) => {
+          const im = new Image();
+          im.onload = () => res(im);
+          im.onerror = rej;
+          im.src = dataUrl;
+        });
+        const maxLongEdge = 2200;
+        const ratio = Math.min(1.0, maxLongEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const w = Math.max(1, Math.round(img.naturalWidth * ratio));
+        const h = Math.max(1, Math.round(img.naturalHeight * ratio));
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = w;
+        pageCanvas.height = h;
+        const pCtx = pageCanvas.getContext('2d');
+        pCtx.imageSmoothingEnabled = true;
+        pCtx.imageSmoothingQuality = 'high';
+        pCtx.fillStyle = '#ffffff';
+        pCtx.fillRect(0, 0, w, h);
+        pCtx.drawImage(img, 0, 0, w, h);
+        pdfCompState.rawPages.push({
+          canvas: pageCanvas,
+          width: w,
+          height: h
+        });
+      }
+    }
+
+    // Update File Badge UI
+    const badgeEl = document.getElementById('pdfCompFileBadge');
+    if (badgeEl) badgeEl.style.display = 'block';
+    document.getElementById('lblPdfCompFileName').textContent = firstFile.name + (files.length > 1 ? ` (+${files.length - 1} more)` : '');
+    document.getElementById('lblPdfCompPageCount').textContent = `${pdfCompState.rawPages.length} Page${pdfCompState.rawPages.length > 1 ? 's' : ''}`;
+    document.getElementById('lblPdfCompOrigSize').textContent = formatFileSizeHuman(pdfCompState.origBytes);
+    document.getElementById('lblStatOrigSize').textContent = formatFileSizeHuman(pdfCompState.origBytes);
+
+    updatePdfCompPageNavUI();
+    await runSmartPdfCompression();
+  } catch (err) {
+    console.error('PDF Compressor upload error:', err);
+    showToast('⚠️ Could not read PDF file: ' + (err.message || err), '#e11d48');
+  }
+}
+
+/**
+ * Stage 2: High-Clarity Document Pre-Processor
+ * Cleans invisible paper speckle (which wastes 60% of JPEG size) and sharpens text edges
+ * so compressed pages stay razor-sharp even at <50KB or <100KB.
+ */
+function buildClarifiedPageCanvas(rawPage, clarityMode) {
+  const w = rawPage.width;
+  const h = rawPage.height;
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const ctx = outCanvas.getContext('2d');
+  ctx.drawImage(rawPage.canvas, 0, 0);
+
+  if (clarityMode === 'photo_natural') {
+    return outCanvas;
+  }
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const data = imgData.data;
+  const len = data.length;
+
+  const isTextBoost = clarityMode === 'text_boost';
+  const isGray = clarityMode === 'grayscale_high';
+  const whiteCutoff = isTextBoost ? 225 : 238;
+  const darkBoost = isTextBoost ? 0.72 : 0.86;
+
+  for (let i = 0; i < len; i += 4) {
+    let r = data[i];
+    let g = data[i + 1];
+    let b = data[i + 2];
+
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    const chroma = maxC - minC;
+
+    if (isGray) {
+      let v = lum;
+      if (v >= whiteCutoff) {
+        v = 255;
+      } else if (v < 165) {
+        v = Math.max(0, (v - 20) * darkBoost);
+      } else {
+        // Smooth transition to pure white paper
+        v = Math.min(255, v + ((v - 165) / (whiteCutoff - 165)) * (255 - whiteCutoff));
+      }
+      data[i] = data[i + 1] = data[i + 2] = v | 0;
+    } else {
+      // Preserve colored stamps/photos while purifying near-white paper grain
+      if (lum >= whiteCutoff && chroma < 24) {
+        // Smoothly whiten paper noise so JPEG macroblocks compress 3x smaller with zero artifacts
+        const blend = Math.min(1.0, (lum - (whiteCutoff - 12)) / 20);
+        r = r + (255 - r) * blend;
+        g = g + (255 - g) * blend;
+        b = b + (255 - b) * blend;
+      } else if (lum < 165 && chroma < 38) {
+        // Deepen dark/grey text strokes for razor-sharp letters
+        r = Math.max(0, r * darkBoost);
+        g = Math.max(0, g * darkBoost);
+        b = Math.max(0, b * darkBoost);
+      }
+      data[i] = r | 0;
+      data[i + 1] = g | 0;
+      data[i + 2] = b | 0;
+    }
+  }
+
+  // Fast 3x3 text-edge micro-sharpening pass so letters stay crisp even when scaled
+  const copy = new Uint8ClampedArray(data);
+  const stride = w * 4;
+  const sharpStrength = isTextBoost ? 0.42 : 0.28;
+
+  for (let y = 1; y < h - 1; y++) {
+    const row = y * stride;
+    const prev = row - stride;
+    const next = row + stride;
+    for (let x = 1; x < w - 1; x++) {
+      const idx = row + (x << 2);
+      // Only sharpen dark/mid text edges (skip pure white paper)
+      if (copy[idx] > 245 && copy[idx + 1] > 245 && copy[idx + 2] > 245) continue;
+      const top = prev + (x << 2);
+      const bot = next + (x << 2);
+      const left = idx - 4;
+      const right = idx + 4;
+      for (let c = 0; c < 3; c++) {
+        const center = copy[idx + c];
+        const lap = (center << 2) - (copy[top + c] + copy[bot + c] + copy[left + c] + copy[right + c]);
+        const val = center + lap * sharpStrength;
+        data[idx + c] = val < 0 ? 0 : (val > 255 ? 255 : (val | 0));
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return outCanvas;
+}
+
+/**
+ * Helper: Build a jsPDF document at a specific (scale, jpegQuality) and return its exact byte size & dataURLs
+ */
+function buildCandidateCompressedPdf(clarifiedPages, scale, jpegQuality) {
+  const { jsPDF } = window.jspdf;
+  let pdf = null;
+  const pageDataUrls = [];
+
+  for (let i = 0; i < clarifiedPages.length; i++) {
+    const srcPage = clarifiedPages[i];
+    const targetW = Math.max(320, Math.round(srcPage.width * scale));
+    const targetH = Math.max(320, Math.round(srcPage.height * scale));
+
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = targetW;
+    tmpCanvas.height = targetH;
+    const tCtx = tmpCanvas.getContext('2d');
+    tCtx.imageSmoothingEnabled = true;
+    tCtx.imageSmoothingQuality = 'high';
+    tCtx.fillStyle = '#ffffff';
+    tCtx.fillRect(0, 0, targetW, targetH);
+    tCtx.drawImage(srcPage.canvas, 0, 0, targetW, targetH);
+
+    const jpgUrl = tmpCanvas.toDataURL('image/jpeg', jpegQuality);
+    pageDataUrls.push(jpgUrl);
+
+    const isLandscape = targetW > targetH;
+    const orient = isLandscape ? 'landscape' : 'portrait';
+    const pageW = isLandscape ? 297 : 210;
+    const pageH = isLandscape ? 210 : 297;
+
+    if (!pdf) {
+      pdf = new jsPDF({ orientation: orient, unit: 'mm', format: 'a4', compress: true });
+    } else {
+      pdf.addPage('a4', orient);
+    }
+
+    // Fit proportionally onto A4 page
+    const ratio = Math.min(pageW / targetW, pageH / targetH);
+    const drawW = targetW * ratio;
+    const drawH = targetH * ratio;
+    const drawX = (pageW - drawW) / 2;
+    const drawY = (pageH - drawH) / 2;
+
+    pdf.addImage(jpgUrl, 'JPEG', drawX, drawY, drawW, drawH, undefined, 'FAST');
+  }
+
+  const arrayBuf = pdf.output('arraybuffer');
+  const blob = new Blob([arrayBuf], { type: 'application/pdf' });
+  return {
+    blob,
+    bytes: arrayBuf.byteLength,
+    pageDataUrls,
+    scale,
+    quality: jpegQuality
+  };
+}
+
+/**
+ * Stage 3: Exact Target-KB Binary Search Auto-Tuner
+ * Finds the highest resolution (DPI) & JPEG quality that fits <= targetBytes!
+ */
+async function runSmartPdfCompression() {
+  if (pdfCompState.rawPages.length === 0 || pdfCompState.isCompressing) return;
+  pdfCompState.isCompressing = true;
+
+  const val = Math.max(10, Number(document.getElementById('pdfCompTargetValue').value || 100));
+  const unit = document.getElementById('pdfCompTargetUnit').value || 'KB';
+  const targetBytes = Math.round(val * (unit === 'MB' ? 1024 * 1024 : 1024));
+  const clarityMode = document.getElementById('pdfCompClarityMode').value || 'color_smart';
+
+  const statusEl = document.getElementById('lblPdfCompStatusText');
+  if (statusEl) statusEl.textContent = `⏳ Optimizing clarity & tuning to fit under ${val} ${unit}...`;
+
+  await new Promise(r => setTimeout(r, 25));
+
+  try {
+    // Prepare clarified source pages if mode changed
+    if (
+      pdfCompState.clarifiedPages.length !== pdfCompState.rawPages.length ||
+      pdfCompState.clarifiedPages[0]?.mode !== clarityMode
+    ) {
+      pdfCompState.clarifiedPages = pdfCompState.rawPages.map(rp => ({
+        canvas: buildClarifiedPageCanvas(rp, clarityMode),
+        width: rp.width,
+        height: rp.height,
+        mode: clarityMode
+      }));
+    }
+
+    // Resolution & Quality ladder ordered from Highest Clarity (index 0) to Ultra Compact
+    // Notice we prioritize keeping resolution (scale) high so text stays sharp!
+    const scaleSteps = [1.00, 0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.45, 0.38, 0.32];
+    let bestResult = null;
+
+    // 1. Check if highest possible quality (scale=1.0, q=0.92) already fits under targetBytes
+    const topCandidate = buildCandidateCompressedPdf(pdfCompState.clarifiedPages, 1.0, 0.92);
+    if (topCandidate.bytes <= targetBytes) {
+      bestResult = topCandidate;
+    } else {
+      // 2. Find the highest resolution scale where quality=0.62 fits under targetBytes
+      let chosenScale = scaleSteps[scaleSteps.length - 1];
+      for (const sc of scaleSteps) {
+        const probe = buildCandidateCompressedPdf(pdfCompState.clarifiedPages, sc, 0.62);
+        if (probe.bytes <= targetBytes) {
+          chosenScale = sc;
+          bestResult = probe;
+          break;
+        }
+      }
+
+      // 3. Binary-search JPEG quality (between 0.32 and 0.92) at chosenScale to get as close to targetBytes as possible!
+      let lowQ = bestResult ? 0.62 : 0.18;
+      let highQ = bestResult ? 0.92 : 0.60;
+      for (let iter = 0; iter < 5; iter++) {
+        const midQ = +((lowQ + highQ) / 2).toFixed(3);
+        const test = buildCandidateCompressedPdf(pdfCompState.clarifiedPages, chosenScale, midQ);
+        if (test.bytes <= targetBytes) {
+          bestResult = test;
+          lowQ = midQ; // Try even higher quality!
+        } else {
+          highQ = midQ; // Reduce quality slightly to fit target
+        }
+      }
+
+      // 4. If multi-page document is still slightly over targetBytes even at scale=0.32, step scale down until it fits
+      if (!bestResult || bestResult.bytes > targetBytes) {
+        for (const extraScale of [0.28, 0.24, 0.20]) {
+          const fallback = buildCandidateCompressedPdf(pdfCompState.clarifiedPages, extraScale, 0.42);
+          bestResult = fallback;
+          if (fallback.bytes <= targetBytes) break;
+        }
+      }
+    }
+
+    pdfCompState.compressedBlob = bestResult.blob;
+    pdfCompState.compressedBytes = bestResult.bytes;
+    pdfCompState.compressedPageUrls = bestResult.pageDataUrls;
+    pdfCompState.chosenScale = bestResult.scale;
+    pdfCompState.chosenQuality = bestResult.quality;
+
+    // Update UI Stats
+    const newSizeEl = document.getElementById('lblStatNewSize');
+    const noteEl = document.getElementById('lblStatQualityNote');
+    const badgeEl = document.getElementById('lblStatTargetBadge');
+
+    if (newSizeEl) newSizeEl.textContent = formatFileSizeHuman(bestResult.bytes);
+
+    const savedPct = pdfCompState.origBytes > 0
+      ? Math.max(0, Math.round((1 - bestResult.bytes / pdfCompState.origBytes) * 100))
+      : 0;
+    const fitsTarget = bestResult.bytes <= targetBytes;
+
+    if (badgeEl) {
+      badgeEl.style.background = fitsTarget ? '#059669' : '#d97706';
+      badgeEl.textContent = fitsTarget
+        ? `✓ Under ${val} ${unit} Limit!`
+        : `Closest Fit: ${formatFileSizeHuman(bestResult.bytes)}`;
+    }
+    if (noteEl) {
+      noteEl.textContent = savedPct > 0
+        ? `Reduced ${savedPct}% • Scale ${Math.round(bestResult.scale * 100)}% • Q ${Math.round(bestResult.quality * 100)}%`
+        : `Max Clarity Preserved (${Math.round(bestResult.scale * 100)}% Resolution)`;
+    }
+    if (statusEl) {
+      statusEl.textContent = `✓ Ready! Original: ${formatFileSizeHuman(pdfCompState.origBytes)} ➡️ Compressed: ${formatFileSizeHuman(bestResult.bytes)} (High-Clarity Text Protected)`;
+    }
+
+    await renderPdfCompressorPreviewCanvas();
+  } catch (err) {
+    console.error('Compression error:', err);
+    showToast('⚠️ Error during PDF compression: ' + err.message, '#e11d48');
+  } finally {
+    pdfCompState.isCompressing = false;
+  }
+}
+
+async function renderPdfCompressorPreviewCanvas() {
+  const canvas = document.getElementById('pdfCompressorPreviewCanvas');
+  if (!canvas || pdfCompState.rawPages.length === 0) return;
+
+  const idx = Math.max(0, Math.min(pdfCompState.rawPages.length - 1, pdfCompState.activePageIdx));
+  const rawPage = pdfCompState.rawPages[idx];
+  const compUrl = pdfCompState.compressedPageUrls[idx];
+
+  const ctx = canvas.getContext('2d');
+  if (pdfCompState.previewMode === 'original' || !compUrl) {
+    canvas.width = rawPage.width;
+    canvas.height = rawPage.height;
+    ctx.drawImage(rawPage.canvas, 0, 0);
+  } else {
+    const img = await new Promise(res => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = compUrl;
+    });
+    if (img) {
+      canvas.width = img.naturalWidth || rawPage.width;
+      canvas.height = img.naturalHeight || rawPage.height;
+      ctx.drawImage(img, 0, 0);
+    }
+  }
+
+  const baseMaxW = Math.round(580 * pdfCompState.zoomLevel);
+  canvas.style.maxWidth = `${baseMaxW}px`;
+  canvas.style.width = `${baseMaxW}px`;
+}
+
+function updatePdfCompPageNavUI() {
+  const total = pdfCompState.rawPages.length;
+  const prevBtn = document.getElementById('btnPdfCompPrevPage');
+  const nextBtn = document.getElementById('btnPdfCompNextPage');
+  const lbl = document.getElementById('lblPdfCompPageIndicator');
+  const show = total > 1 ? 'inline-flex' : 'none';
+  if (prevBtn) prevBtn.style.display = show;
+  if (nextBtn) nextBtn.style.display = show;
+  if (lbl) {
+    lbl.style.display = total > 0 ? 'inline-block' : 'none';
+    lbl.textContent = `Page ${pdfCompState.activePageIdx + 1} / ${total}`;
+  }
+}
+
+function changePdfCompPreviewPage(delta) {
+  const total = pdfCompState.rawPages.length;
+  if (total <= 1) return;
+  pdfCompState.activePageIdx = (pdfCompState.activePageIdx + delta + total) % total;
+  updatePdfCompPageNavUI();
+  renderPdfCompressorPreviewCanvas();
+}
+
+function setPdfCompPreviewMode(mode) {
+  pdfCompState.previewMode = mode === 'original' ? 'original' : 'compressed';
+  const bComp = document.getElementById('btnPdfViewCompressed');
+  const bOrig = document.getElementById('btnPdfViewOriginal');
+  if (bComp) bComp.className = pdfCompState.previewMode === 'compressed' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  if (bOrig) bOrig.className = pdfCompState.previewMode === 'original' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  renderPdfCompressorPreviewCanvas();
+}
+
+function setPdfCompZoom(z) {
+  pdfCompState.zoomLevel = Number(z) || 1.0;
+  renderPdfCompressorPreviewCanvas();
+}
+
+function downloadCompressedPdfNow() {
+  if (!pdfCompState.compressedBlob || pdfCompState.rawPages.length === 0) {
+    showToast('⚠️ Please upload a PDF or image first.', '#f59e0b');
+    return;
+  }
+  const sizeLabel = formatFileSizeHuman(pdfCompState.compressedBytes).split(' ')[0] + 'KB';
+  if (!deductWalletForCurrentApp(`Download Compressed PDF (${formatFileSizeHuman(pdfCompState.compressedBytes)})`)) return;
+
+  const url = URL.createObjectURL(pdfCompState.compressedBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  const safeBase = (pdfCompState.fileName || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
+  a.download = `${safeBase}_Compressed_${sizeLabel}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 8000);
+  showToast(`✅ Downloaded Compressed PDF (${formatFileSizeHuman(pdfCompState.compressedBytes)})!`);
+}
+
+// =========================================================================
+// BUILT-IN APP 7: PDF TO JPG/JPEG & JPG/JPEG TO PDF CONVERTER
+// =========================================================================
+let pdfJpgConvState = {
+  mode: 'pdf2jpg', // 'pdf2jpg' | 'jpg2pdf'
+  // Mode 1: PDF -> JPG/JPEG
+  pdfFile: null,
+  pdfName: 'Document',
+  pdfPages: [], // Array of { canvas, dataUrl, bytes, width, height, ext }
+  activePdfPageIdx: 0,
+  // Mode 2: JPG/JPEG -> PDF
+  jpgItems: [], // Array of { id, name, img, rotation: 0 }
+  generatedPdfBlob: null,
+  generatedPdfBytes: 0,
+  generatedPdfPageCanvases: [], // Array of preview canvases for each generated PDF page
+  activeJpgPdfPageIdx: 0
+};
+
+function initPdfJpgConverterApp() {
+  if (window.pdfjsLib) {
+    if (window.location.protocol === 'file:') {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+    } else {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = './DocumentScannerPro/libs/pdf.worker.min.js';
+    }
+  }
+  refreshPdfJpgConverterPreview();
+}
+
+function switchPdfJpgConverterTab(mode) {
+  pdfJpgConvState.mode = mode === 'jpg2pdf' ? 'jpg2pdf' : 'pdf2jpg';
+  const isPdf2Jpg = pdfJpgConvState.mode === 'pdf2jpg';
+
+  const b1 = document.getElementById('btnConvTabPdfToJpg');
+  const b2 = document.getElementById('btnConvTabJpgToPdf');
+  const p1 = document.getElementById('convPanelPdfToJpg');
+  const p2 = document.getElementById('convPanelJpgToPdf');
+  const head = document.getElementById('lblConvPreviewHeading');
+  const sub = document.getElementById('lblConvStatusSub');
+
+  if (b1) {
+    b1.className = isPdf2Jpg ? 'btn btn-primary' : 'btn btn-outline';
+    b1.style.background = isPdf2Jpg ? '' : '#ffffff';
+  }
+  if (b2) {
+    b2.className = !isPdf2Jpg ? 'btn btn-primary' : 'btn btn-outline';
+    b2.style.background = !isPdf2Jpg ? '' : '#ffffff';
+  }
+  if (p1) p1.style.display = isPdf2Jpg ? 'block' : 'none';
+  if (p2) p2.style.display = !isPdf2Jpg ? 'block' : 'none';
+
+  if (head) {
+    head.textContent = isPdf2Jpg
+      ? 'Live PDF ➡️ JPG / JPEG Preview'
+      : 'Live JPG / JPEG ➡️ PDF Preview';
+  }
+  if (sub) {
+    sub.textContent = isPdf2Jpg
+      ? 'Upload a PDF file on the left to convert every page into crisp JPG / JPEG images.'
+      : 'Upload 1 or more JPG / JPEG / PNG images on the left to combine into a ready-to-print PDF.';
+  }
+
+  refreshPdfJpgConverterPreview();
+}
+
+function clearPdfJpgConverter() {
+  pdfJpgConvState.pdfFile = null;
+  pdfJpgConvState.pdfName = 'Document';
+  pdfJpgConvState.pdfPages = [];
+  pdfJpgConvState.activePdfPageIdx = 0;
+  pdfJpgConvState.jpgItems = [];
+  pdfJpgConvState.generatedPdfBlob = null;
+  pdfJpgConvState.generatedPdfBytes = 0;
+  pdfJpgConvState.generatedPdfPageCanvases = [];
+  pdfJpgConvState.activeJpgPdfPageIdx = 0;
+
+  const i1 = document.getElementById('convPdfToJpgInput');
+  const i2 = document.getElementById('convJpgToPdfInput');
+  if (i1) i1.value = '';
+  if (i2) i2.value = '';
+
+  const badge = document.getElementById('convPdfToJpgBadge');
+  if (badge) badge.style.display = 'none';
+  const listWrap = document.getElementById('convJpgListContainer');
+  if (listWrap) listWrap.style.display = 'none';
+
+  refreshPdfJpgConverterPreview();
+  showToast('🧹 Cleared PDF ↔ JPG Converter');
+}
+
+// --- MODE 1: PDF TO JPG / JPEG ---
+function encodeCanvasToTargetKb(srcCanvas, ext, maxKb) {
+  if (ext === 'png') {
+    const url = srcCanvas.toDataURL('image/png');
+    const bytes = Math.round((url.length - 'data:image/png;base64,'.length) * 0.75);
+    return { dataUrl: url, bytes, width: srcCanvas.width, height: srcCanvas.height, ext };
+  }
+
+  if (!maxKb || maxKb <= 0) {
+    const url = srcCanvas.toDataURL('image/jpeg', 0.98);
+    const bytes = Math.round((url.length - 'data:image/jpeg;base64,'.length) * 0.75);
+    return { dataUrl: url, bytes, width: srcCanvas.width, height: srcCanvas.height, ext };
+  }
+
+  const targetBytes = maxKb * 1024;
+  const scales = [1.0, 0.88, 0.76, 0.64, 0.52, 0.42];
+  let best = null;
+
+  for (const sc of scales) {
+    let workCanvas = srcCanvas;
+    if (sc < 1.0) {
+      workCanvas = document.createElement('canvas');
+      workCanvas.width = Math.max(240, Math.round(srcCanvas.width * sc));
+      workCanvas.height = Math.max(240, Math.round(srcCanvas.height * sc));
+      const wCtx = workCanvas.getContext('2d');
+      wCtx.imageSmoothingEnabled = true;
+      wCtx.imageSmoothingQuality = 'high';
+      wCtx.fillStyle = '#ffffff';
+      wCtx.fillRect(0, 0, workCanvas.width, workCanvas.height);
+      wCtx.drawImage(srcCanvas, 0, 0, workCanvas.width, workCanvas.height);
+    }
+
+    // Binary search quality between 0.25 and 0.96
+    let lowQ = 0.25;
+    let highQ = 0.96;
+    for (let iter = 0; iter < 5; iter++) {
+      const midQ = +((lowQ + highQ) / 2).toFixed(3);
+      const url = workCanvas.toDataURL('image/jpeg', midQ);
+      const bytes = Math.round((url.length - 'data:image/jpeg;base64,'.length) * 0.75);
+      if (bytes <= targetBytes) {
+        best = { dataUrl: url, bytes, width: workCanvas.width, height: workCanvas.height, ext };
+        lowQ = midQ;
+      } else {
+        highQ = midQ;
+      }
+    }
+    if (best && best.bytes <= targetBytes) break;
+  }
+
+  if (!best) {
+    const fallbackUrl = srcCanvas.toDataURL('image/jpeg', 0.30);
+    const fallbackBytes = Math.round((fallbackUrl.length - 'data:image/jpeg;base64,'.length) * 0.75);
+    return { dataUrl: fallbackUrl, bytes: fallbackBytes, width: srcCanvas.width, height: srcCanvas.height, ext };
+  }
+  return best;
+}
+
+async function handlePdfToJpgUpload(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  pdfJpgConvState.pdfFile = file;
+  pdfJpgConvState.pdfName = file.name.replace(/\.[^/.]+$/, '');
+  pdfJpgConvState.activePdfPageIdx = 0;
+  await reRenderPdfToJpgPages();
+}
+
+async function reRenderPdfToJpgPages() {
+  const file = pdfJpgConvState.pdfFile;
+  if (!file) return;
+  if (!window.pdfjsLib) {
+    showToast('⚠️ PDF.js library not loaded.', '#e11d48');
+    return;
+  }
+
+  const ext = (document.getElementById('convJpgFormatExt').value || 'jpg').toLowerCase();
+  const dpi = parseInt(document.getElementById('convJpgDpi').value || '300', 10);
+  const maxKb = parseInt(document.getElementById('convJpgMaxKb').value || '0', 10);
+  const subEl = document.getElementById('lblConvStatusSub');
+
+  showToast(`⏳ Converting PDF pages to ${dpi} DPI .${ext.toUpperCase()}...`);
+  try {
+    const arrayBuf = await file.arrayBuffer();
+    const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuf }).promise;
+    const numPages = pdfDoc.numPages;
+
+    const badge = document.getElementById('convPdfToJpgBadge');
+    if (badge) badge.style.display = 'block';
+    document.getElementById('lblConvPdfName').textContent = file.name;
+    document.getElementById('lblConvPdfPages').textContent = `${numPages} Page${numPages > 1 ? 's' : ''}`;
+
+    const pagesOut = [];
+    const pdfScale = Math.max(1.5, dpi / 96); // 300 DPI -> ~3.125x scale
+
+    for (let p = 1; p <= numPages; p++) {
+      if (subEl) subEl.textContent = `⏳ Rendering Page ${p} of ${numPages} at ${dpi} DPI...`;
+      const page = await pdfDoc.getPage(p);
+      const vp = page.getViewport({ scale: pdfScale });
+
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width);
+      c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const encoded = encodeCanvasToTargetKb(c, ext, maxKb);
+      pagesOut.push({
+        canvas: c,
+        dataUrl: encoded.dataUrl,
+        bytes: encoded.bytes,
+        width: encoded.width,
+        height: encoded.height,
+        ext
+      });
+    }
+
+    pdfJpgConvState.pdfPages = pagesOut;
+    if (pdfJpgConvState.activePdfPageIdx >= pagesOut.length) {
+      pdfJpgConvState.activePdfPageIdx = 0;
+    }
+
+    refreshPdfJpgConverterPreview();
+    showToast(`✅ Converted ${numPages} PDF Page${numPages > 1 ? 's' : ''} to .${ext.toUpperCase()}!`);
+  } catch (err) {
+    console.error('PDF to JPG error:', err);
+    showToast('⚠️ Error converting PDF to JPG: ' + err.message, '#e11d48');
+  }
+}
+
+function downloadCurrentPdfToJpgPage() {
+  const pages = pdfJpgConvState.pdfPages;
+  if (!pages || pages.length === 0) {
+    showToast('⚠️ Please upload a PDF file first.', '#f59e0b');
+    return;
+  }
+  const idx = pdfJpgConvState.activePdfPageIdx;
+  const p = pages[idx];
+  const ext = p.ext || 'jpg';
+  if (!deductWalletForCurrentApp(`Download PDF Page ${idx + 1} as .${ext.toUpperCase()}`)) return;
+
+  const a = document.createElement('a');
+  a.href = p.dataUrl;
+  const safeBase = (pdfJpgConvState.pdfName || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
+  a.download = `${safeBase}_Page_${idx + 1}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showToast(`✅ Downloaded Page ${idx + 1} (.${ext.toUpperCase()} — ${formatFileSizeHuman(p.bytes)})!`);
+}
+
+async function downloadAllPdfToJpgImages() {
+  const pages = pdfJpgConvState.pdfPages;
+  if (!pages || pages.length === 0) {
+    showToast('⚠️ Please upload a PDF file first.', '#f59e0b');
+    return;
+  }
+  if (pages.length === 1) {
+    downloadCurrentPdfToJpgPage();
+    return;
+  }
+
+  const ext = pages[0].ext || 'jpg';
+  if (!deductWalletForCurrentApp(`Download All ${pages.length} Pages as .${ext.toUpperCase()}`)) return;
+
+  const safeBase = (pdfJpgConvState.pdfName || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (window.JSZip) {
+    showToast(`📦 Packing ${pages.length} .${ext.toUpperCase()} images into ZIP...`);
+    const zip = new window.JSZip();
+    pages.forEach((p, i) => {
+      const base64 = p.dataUrl.split(',')[1];
+      const fName = `${safeBase}_Page_${String(i + 1).padStart(2, '0')}.${p.ext}`;
+      zip.file(fName, base64, { base64: true });
+    });
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeBase}_All_${pages.length}_Pages_${ext.toUpperCase()}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 8000);
+    showToast(`✅ Downloaded All ${pages.length} .${ext.toUpperCase()} Images (ZIP)!`);
+  } else {
+    for (let i = 0; i < pages.length; i++) {
+      const p = pages[i];
+      const a = document.createElement('a');
+      a.href = p.dataUrl;
+      a.download = `${safeBase}_Page_${String(i + 1).padStart(2, '0')}.${p.ext}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      await new Promise(r => setTimeout(r, 220));
+    }
+    showToast(`✅ Downloaded All ${pages.length} .${ext.toUpperCase()} Images!`);
+  }
+}
+
+// --- MODE 2: JPG / JPEG TO PDF ---
+async function handleJpgToPdfUpload(inputEl) {
+  const files = inputEl.files ? Array.from(inputEl.files) : [];
+  if (files.length === 0) return;
+
+  for (const file of files) {
+    const dataUrl = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = e => res(e.target.result);
+      r.onerror = rej;
+      r.readAsDataURL(file);
+    });
+    const img = await new Promise((res, rej) => {
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = rej;
+      im.src = dataUrl;
+    });
+    pdfJpgConvState.jpgItems.push({
+      id: 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      name: file.name,
+      img,
+      rotation: 0
+    });
+  }
+
+  inputEl.value = '';
+  renderJpgToPdfItemsList();
+  await rebuildJpgToPdfDocument();
+}
+
+function renderJpgToPdfItemsList() {
+  const wrap = document.getElementById('convJpgListContainer');
+  const listEl = document.getElementById('convJpgItemsList');
+  const countEl = document.getElementById('lblConvJpgCount');
+  const items = pdfJpgConvState.jpgItems;
+
+  if (!wrap || !listEl) return;
+  if (items.length === 0) {
+    wrap.style.display = 'none';
+    return;
+  }
+  wrap.style.display = 'block';
+  if (countEl) countEl.textContent = `${items.length} Image${items.length > 1 ? 's' : ''} Added`;
+
+  listEl.innerHTML = items.map((item, idx) => `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:6px 10px;">
+      <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+        <span style="background:#1e293b; color:#fff; font-size:11px; font-weight:800; padding:2px 6px; border-radius:5px;">#${idx + 1}</span>
+        <span style="font-size:12px; font-weight:700; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:170px;">
+          ${escapeHtml(item.name)}
+        </span>
+      </div>
+      <div style="display:flex; gap:4px; flex-shrink:0;">
+        <button type="button" class="q-btn" onclick="moveJpgToPdfItem(${idx}, -1)" title="Move Up">⬆️</button>
+        <button type="button" class="q-btn" onclick="moveJpgToPdfItem(${idx}, 1)" title="Move Down">⬇️</button>
+        <button type="button" class="q-btn" onclick="rotateJpgToPdfItem(${idx})" title="Rotate 90°">🔄</button>
+        <button type="button" class="q-btn" style="color:#dc2626;" onclick="removeJpgToPdfItem(${idx})" title="Remove">✖</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function moveJpgToPdfItem(idx, dir) {
+  const items = pdfJpgConvState.jpgItems;
+  const target = idx + dir;
+  if (target < 0 || target >= items.length) return;
+  const tmp = items[idx];
+  items[idx] = items[target];
+  items[target] = tmp;
+  renderJpgToPdfItemsList();
+  rebuildJpgToPdfDocument();
+}
+
+function rotateJpgToPdfItem(idx) {
+  const item = pdfJpgConvState.jpgItems[idx];
+  if (!item) return;
+  item.rotation = ((item.rotation || 0) + 90) % 360;
+  rebuildJpgToPdfDocument();
+}
+
+function removeJpgToPdfItem(idx) {
+  pdfJpgConvState.jpgItems.splice(idx, 1);
+  renderJpgToPdfItemsList();
+  rebuildJpgToPdfDocument();
+}
+
+function getRotatedImageCanvas(item, scale = 1.0) {
+  const img = item.img;
+  const rot = (item.rotation || 0) % 360;
+  const maxEdge = Math.round(2400 * scale);
+  const rawW = img.naturalWidth || img.width || 800;
+  const rawH = img.naturalHeight || img.height || 600;
+  const ratio = Math.min(1.0, maxEdge / Math.max(rawW, rawH));
+  const drawW = Math.max(1, Math.round(rawW * ratio));
+  const drawH = Math.max(1, Math.round(rawH * ratio));
+
+  const c = document.createElement('canvas');
+  if (rot === 90 || rot === 270) {
+    c.width = drawH;
+    c.height = drawW;
+  } else {
+    c.width = drawW;
+    c.height = drawH;
+  }
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  ctx.save();
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+  ctx.restore();
+  return c;
+}
+
+function buildJpgToPdfPass(items, layoutMode, marginMm, scale, jpegQuality) {
+  const { jsPDF } = window.jspdf;
+  let pdf = null;
+  const previewCanvases = [];
+
+  if (layoutMode === 'a4_2up') {
+    // 2 Images stacked Top & Bottom on each A4 Portrait page (Ideal for Front + Back ID Cards)
+    const pageW = 210;
+    const pageH = 297;
+    const pad = marginMm;
+    const slotW = pageW - pad * 2;
+    const slotH = (pageH - pad * 3) / 2;
+
+    for (let i = 0; i < items.length; i += 2) {
+      if (!pdf) {
+        pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+      } else {
+        pdf.addPage('a4', 'portrait');
+      }
+
+      // Preview canvas for this A4 page
+      const pv = document.createElement('canvas');
+      pv.width = 840;
+      pv.height = 1188;
+      const pvCtx = pv.getContext('2d');
+      pvCtx.fillStyle = '#ffffff';
+      pvCtx.fillRect(0, 0, pv.width, pv.height);
+
+      for (let s = 0; s < 2; s++) {
+        const item = items[i + s];
+        if (!item) break;
+        const imgCanvas = getRotatedImageCanvas(item, scale);
+        const jpgUrl = imgCanvas.toDataURL('image/jpeg', jpegQuality);
+
+        const ratio = Math.min(slotW / imgCanvas.width, slotH / imgCanvas.height);
+        const drawW = imgCanvas.width * ratio;
+        const drawH = imgCanvas.height * ratio;
+        const drawX = pad + (slotW - drawW) / 2;
+        const topOffset = s === 0 ? pad : (pad * 2 + slotH);
+        const drawY = topOffset + (slotH - drawH) / 2;
+
+        pdf.addImage(jpgUrl, 'JPEG', drawX, drawY, drawW, drawH, undefined, 'FAST');
+        pvCtx.drawImage(
+          imgCanvas,
+          (drawX / pageW) * pv.width,
+          (drawY / pageH) * pv.height,
+          (drawW / pageW) * pv.width,
+          (drawH / pageH) * pv.height
+        );
+      }
+      previewCanvases.push(pv);
+    }
+  } else {
+    for (let i = 0; i < items.length; i++) {
+      const imgCanvas = getRotatedImageCanvas(items[i], scale);
+      const jpgUrl = imgCanvas.toDataURL('image/jpeg', jpegQuality);
+
+      if (layoutMode === 'exact_fit') {
+        const isLand = imgCanvas.width > imgCanvas.height;
+        const orient = isLand ? 'landscape' : 'portrait';
+        const mmW = +(imgCanvas.width * 0.264583).toFixed(2);
+        const mmH = +(imgCanvas.height * 0.264583).toFixed(2);
+        if (!pdf) {
+          pdf = new jsPDF({ orientation: orient, unit: 'mm', format: [mmW, mmH], compress: true });
+        } else {
+          pdf.addPage([mmW, mmH], orient);
+        }
+        pdf.addImage(jpgUrl, 'JPEG', 0, 0, mmW, mmH, undefined, 'FAST');
+        previewCanvases.push(imgCanvas);
+      } else {
+        const isLand = layoutMode === 'a4_landscape';
+        const orient = isLand ? 'landscape' : 'portrait';
+        const pageW = isLand ? 297 : 210;
+        const pageH = isLand ? 210 : 297;
+        const pad = marginMm;
+        const maxW = Math.max(20, pageW - pad * 2);
+        const maxH = Math.max(20, pageH - pad * 2);
+
+        if (!pdf) {
+          pdf = new jsPDF({ orientation: orient, unit: 'mm', format: 'a4', compress: true });
+        } else {
+          pdf.addPage('a4', orient);
+        }
+
+        const ratio = Math.min(maxW / imgCanvas.width, maxH / imgCanvas.height);
+        const drawW = imgCanvas.width * ratio;
+        const drawH = imgCanvas.height * ratio;
+        const drawX = (pageW - drawW) / 2;
+        const drawY = (pageH - drawH) / 2;
+
+        pdf.addImage(jpgUrl, 'JPEG', drawX, drawY, drawW, drawH, undefined, 'FAST');
+
+        const pv = document.createElement('canvas');
+        pv.width = isLand ? 1188 : 840;
+        pv.height = isLand ? 840 : 1188;
+        const pvCtx = pv.getContext('2d');
+        pvCtx.fillStyle = '#ffffff';
+        pvCtx.fillRect(0, 0, pv.width, pv.height);
+        pvCtx.drawImage(
+          imgCanvas,
+          (drawX / pageW) * pv.width,
+          (drawY / pageH) * pv.height,
+          (drawW / pageW) * pv.width,
+          (drawH / pageH) * pv.height
+        );
+        previewCanvases.push(pv);
+      }
+    }
+  }
+
+  const arrayBuf = pdf.output('arraybuffer');
+  const blob = new Blob([arrayBuf], { type: 'application/pdf' });
+  return {
+    blob,
+    bytes: arrayBuf.byteLength,
+    previewCanvases
+  };
+}
+
+async function rebuildJpgToPdfDocument() {
+  const items = pdfJpgConvState.jpgItems;
+  if (items.length === 0) {
+    pdfJpgConvState.generatedPdfBlob = null;
+    pdfJpgConvState.generatedPdfBytes = 0;
+    pdfJpgConvState.generatedPdfPageCanvases = [];
+    refreshPdfJpgConverterPreview();
+    return;
+  }
+
+  const layoutMode = document.getElementById('convPdfPageLayout').value || 'a4_portrait';
+  const marginMm = parseInt(document.getElementById('convPdfMarginMm').value || '6', 10);
+  const targetKb = parseInt(document.getElementById('convPdfTargetKb').value || '0', 10);
+
+  let best = buildJpgToPdfPass(items, layoutMode, marginMm, 1.0, 0.94);
+
+  if (targetKb > 0) {
+    const targetBytes = targetKb * 1024;
+    if (best.bytes > targetBytes) {
+      const scales = [0.90, 0.78, 0.65, 0.52, 0.40];
+      for (const sc of scales) {
+        let lowQ = 0.28;
+        let highQ = 0.90;
+        let fitAtScale = null;
+        for (let iter = 0; iter < 4; iter++) {
+          const midQ = +((lowQ + highQ) / 2).toFixed(2);
+          const candidate = buildJpgToPdfPass(items, layoutMode, marginMm, sc, midQ);
+          if (candidate.bytes <= targetBytes) {
+            fitAtScale = candidate;
+            lowQ = midQ;
+          } else {
+            highQ = midQ;
+          }
+        }
+        if (fitAtScale) {
+          best = fitAtScale;
+          break;
+        }
+      }
+    }
+  }
+
+  pdfJpgConvState.generatedPdfBlob = best.blob;
+  pdfJpgConvState.generatedPdfBytes = best.bytes;
+  pdfJpgConvState.generatedPdfPageCanvases = best.previewCanvases;
+  if (pdfJpgConvState.activeJpgPdfPageIdx >= best.previewCanvases.length) {
+    pdfJpgConvState.activeJpgPdfPageIdx = 0;
+  }
+
+  refreshPdfJpgConverterPreview();
+}
+
+function downloadConvertedJpgToPdf() {
+  if (!pdfJpgConvState.generatedPdfBlob || pdfJpgConvState.jpgItems.length === 0) {
+    showToast('⚠️ Please upload at least 1 JPG / JPEG / PNG image first.', '#f59e0b');
+    return;
+  }
+  if (!deductWalletForCurrentApp('Convert JPG/JPEG Images to PDF')) return;
+
+  const url = URL.createObjectURL(pdfJpgConvState.generatedPdfBlob);
+  const a = document.createElement('a');
+  a.href = url;
+  const firstName = (pdfJpgConvState.jpgItems[0].name || 'Images').replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  a.download = `${firstName}_Converted_${pdfJpgConvState.generatedPdfPageCanvases.length}Page.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 8000);
+  showToast(`✅ Downloaded PDF (${formatFileSizeHuman(pdfJpgConvState.generatedPdfBytes)})!`);
+}
+
+// --- SHARED PREVIEW & THUMBNAIL STRIP FOR APP 7 ---
+function changeConvPreviewPage(delta) {
+  if (pdfJpgConvState.mode === 'pdf2jpg') {
+    const total = pdfJpgConvState.pdfPages.length;
+    if (total <= 1) return;
+    pdfJpgConvState.activePdfPageIdx = (pdfJpgConvState.activePdfPageIdx + delta + total) % total;
+  } else {
+    const total = pdfJpgConvState.generatedPdfPageCanvases.length;
+    if (total <= 1) return;
+    pdfJpgConvState.activeJpgPdfPageIdx = (pdfJpgConvState.activeJpgPdfPageIdx + delta + total) % total;
+  }
+  refreshPdfJpgConverterPreview();
+}
+
+function selectConvPreviewThumb(idx) {
+  if (pdfJpgConvState.mode === 'pdf2jpg') {
+    pdfJpgConvState.activePdfPageIdx = idx;
+  } else {
+    pdfJpgConvState.activeJpgPdfPageIdx = idx;
+  }
+  refreshPdfJpgConverterPreview();
+}
+
+function refreshPdfJpgConverterPreview() {
+  const canvas = document.getElementById('pdfJpgConverterCanvas');
+  const subEl = document.getElementById('lblConvStatusSub');
+  const prevBtn = document.getElementById('btnConvPrevPage');
+  const nextBtn = document.getElementById('btnConvNextPage');
+  const pageInd = document.getElementById('lblConvPageIndicator');
+  const stripEl = document.getElementById('convThumbStrip');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+
+  if (pdfJpgConvState.mode === 'pdf2jpg') {
+    const pages = pdfJpgConvState.pdfPages;
+    if (!pages || pages.length === 0) {
+      if (prevBtn) prevBtn.style.display = 'none';
+      if (nextBtn) nextBtn.style.display = 'none';
+      if (pageInd) pageInd.style.display = 'none';
+      if (stripEl) stripEl.style.display = 'none';
+      drawConverterPlaceholder(canvas, '📄➡️🖼️ PDF to JPG / JPEG Converter', 'Select any PDF file on the left to convert every page into crisp JPG / JPEG images.');
+      return;
+    }
+
+    const idx = Math.max(0, Math.min(pages.length - 1, pdfJpgConvState.activePdfPageIdx));
+    const cur = pages[idx];
+    canvas.width = cur.canvas.width;
+    canvas.height = cur.canvas.height;
+    canvas.style.maxWidth = '580px';
+    canvas.style.width = '100%';
+    ctx.drawImage(cur.canvas, 0, 0);
+
+    if (subEl) {
+      subEl.textContent = `✓ Page ${idx + 1} of ${pages.length} Ready — Format: .${cur.ext.toUpperCase()} (${cur.width}×${cur.height} px • Size: ${formatFileSizeHuman(cur.bytes)})`;
+    }
+    const showNav = pages.length > 1 ? 'inline-flex' : 'none';
+    if (prevBtn) prevBtn.style.display = showNav;
+    if (nextBtn) nextBtn.style.display = showNav;
+    if (pageInd) {
+      pageInd.style.display = 'inline-block';
+      pageInd.textContent = `Page ${idx + 1} / ${pages.length}`;
+    }
+
+    if (stripEl) {
+      if (pages.length > 1) {
+        stripEl.style.display = 'flex';
+        stripEl.innerHTML = pages.map((p, i) => `
+          <div onclick="selectConvPreviewThumb(${i})" style="cursor:pointer; border:2px solid ${i === idx ? '#2563eb' : '#cbd5e1'}; background:${i === idx ? '#dbeafe' : '#fff'}; border-radius:8px; padding:4px 8px; font-size:11px; font-weight:800; white-space:nowrap;">
+            Page ${i + 1} (.${p.ext.toUpperCase()} • ${formatFileSizeHuman(p.bytes)})
+          </div>
+        `).join('');
+      } else {
+        stripEl.style.display = 'none';
+      }
+    }
+  } else {
+    const pvList = pdfJpgConvState.generatedPdfPageCanvases;
+    if (!pvList || pvList.length === 0) {
+      if (prevBtn) prevBtn.style.display = 'none';
+      if (nextBtn) nextBtn.style.display = 'none';
+      if (pageInd) pageInd.style.display = 'none';
+      if (stripEl) stripEl.style.display = 'none';
+      drawConverterPlaceholder(canvas, '🖼️➡️📄 JPG / JPEG to PDF Converter', 'Select 1 or multiple JPG / JPEG / PNG images on the left to combine into a PDF.');
+      return;
+    }
+
+    const idx = Math.max(0, Math.min(pvList.length - 1, pdfJpgConvState.activeJpgPdfPageIdx));
+    const curCanvas = pvList[idx];
+    canvas.width = curCanvas.width;
+    canvas.height = curCanvas.height;
+    canvas.style.maxWidth = '580px';
+    canvas.style.width = '100%';
+    ctx.drawImage(curCanvas, 0, 0);
+
+    if (subEl) {
+      subEl.textContent = `✓ Combined PDF Ready: ${pvList.length} PDF Page${pvList.length > 1 ? 's' : ''} (${pdfJpgConvState.jpgItems.length} Image${pdfJpgConvState.jpgItems.length > 1 ? 's' : ''}) • Total PDF Size: ${formatFileSizeHuman(pdfJpgConvState.generatedPdfBytes)}`;
+    }
+    const showNav = pvList.length > 1 ? 'inline-flex' : 'none';
+    if (prevBtn) prevBtn.style.display = showNav;
+    if (nextBtn) nextBtn.style.display = showNav;
+    if (pageInd) {
+      pageInd.style.display = 'inline-block';
+      pageInd.textContent = `PDF Page ${idx + 1} / ${pvList.length}`;
+    }
+
+    if (stripEl) {
+      if (pvList.length > 1) {
+        stripEl.style.display = 'flex';
+        stripEl.innerHTML = pvList.map((_, i) => `
+          <div onclick="selectConvPreviewThumb(${i})" style="cursor:pointer; border:2px solid ${i === idx ? '#2563eb' : '#cbd5e1'}; background:${i === idx ? '#dbeafe' : '#fff'}; border-radius:8px; padding:4px 10px; font-size:11px; font-weight:800; white-space:nowrap;">
+            PDF Page ${i + 1}
+          </div>
+        `).join('');
+      } else {
+        stripEl.style.display = 'none';
+      }
+    }
+  }
+}
+
+function drawConverterPlaceholder(canvas, title, subtitle) {
+  canvas.width = 750;
+  canvas.height = 980;
+  canvas.style.maxWidth = '580px';
+  canvas.style.width = '100%';
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 8]);
+  ctx.strokeRect(40, 40, canvas.width - 80, canvas.height - 80);
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '800 24px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, canvas.width / 2, 390);
+
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 15px Inter, sans-serif';
+  ctx.fillText(subtitle, canvas.width / 2, 440);
+
+  ctx.fillStyle = '#047857';
+  ctx.font = '800 14px Inter, sans-serif';
+  ctx.fillText('✓ Supports .JPG, .JPEG & .PNG  •  ✓ 300/450 DPI Quality  •  ✓ Target KB Limit Support', canvas.width / 2, 500);
+}
+
+// =========================================================================
+// BUILT-IN APP 8: UTI & NSDL PAN PHOTO & SIGNATURE RESIZER (ALL-IN-ONE)
+// =========================================================================
+let panResizerState = {
+  portalPreset: 'uti', // 'uti' | 'nsdl'
+  photoImg: null,
+  photoFileName: 'PAN_Photo',
+  photoBlob: null,
+  photoBytes: 0,
+  signImg: null,
+  signFileName: 'PAN_Signature',
+  signBlob: null,
+  signBytes: 0
+};
+
+/**
+ * Rewrites or injects the binary JFIF APP0 density header inside a JPEG dataURL
+ * so Windows Properties, UTIITSL, and NSDL Protean portals verify the exact DPI (300, 600, 200, etc.)!
+ */
+function buildJpegBlobWithExactDpi(jpegDataUrl, dpi) {
+  const base64 = jpegDataUrl.split(',')[1] || '';
+  const binStr = atob(base64);
+  const len = binStr.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binStr.charCodeAt(i);
+  }
+
+  const targetDpi = Math.max(72, Math.min(2400, Math.round(Number(dpi) || 300)));
+  const hi = (targetDpi >> 8) & 0xff;
+  const lo = targetDpi & 0xff;
+
+  // Check if standard JFIF APP0 header exists at offset 2..17
+  if (
+    bytes.length > 18 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff &&
+    bytes[3] === 0xe0 &&
+    bytes[6] === 0x4a && // 'J'
+    bytes[7] === 0x46 && // 'F'
+    bytes[8] === 0x49 && // 'I'
+    bytes[9] === 0x46 && // 'F'
+    bytes[10] === 0x00
+  ) {
+    bytes[13] = 1; // 1 = Dots Per Inch (DPI)
+    bytes[14] = hi;
+    bytes[15] = lo;
+    bytes[16] = hi;
+    bytes[17] = lo;
+    return new Blob([bytes], { type: 'image/jpeg' });
+  }
+
+  // Otherwise insert an 18-byte JFIF APP0 segment right after SOI (0xFF, 0xD8)
+  const app0 = new Uint8Array([
+    0xff, 0xe0, 0x00, 0x10,
+    0x4a, 0x46, 0x49, 0x46, 0x00,
+    0x01, 0x01,
+    0x01, // units = 1 (DPI)
+    hi, lo,
+    hi, lo,
+    0x00, 0x00
+  ]);
+  const merged = new Uint8Array(bytes.length + app0.length);
+  merged[0] = 0xff;
+  merged[1] = 0xd8;
+  merged.set(app0, 2);
+  merged.set(bytes.subarray(2), 2 + app0.length);
+  return new Blob([merged], { type: 'image/jpeg' });
+}
+
+function initPanResizerApp() {
+  updatePanResizerOutput('photo');
+  updatePanResizerOutput('sign');
+}
+
+function setPanPortalPreset(mode) {
+  panResizerState.portalPreset = mode === 'nsdl' ? 'nsdl' : 'uti';
+  const isUti = panResizerState.portalPreset === 'uti';
+
+  const bUti = document.getElementById('btnPanModeUti');
+  const bNsdl = document.getElementById('btnPanModeNsdl');
+  if (bUti) {
+    bUti.className = isUti ? 'btn btn-primary' : 'btn btn-outline';
+    bUti.style.background = isUti ? '' : '#ffffff';
+  }
+  if (bNsdl) {
+    bNsdl.className = !isUti ? 'btn btn-primary' : 'btn btn-outline';
+    bNsdl.style.background = !isUti ? '' : '#ffffff';
+  }
+
+  if (isUti) {
+    // Official UTIITSL Specifications: Photo 213x213 @ 300 DPI (<30KB), Sign 400x200 @ 600 DPI (<60KB)
+    document.getElementById('panPhotoWidth').value = 213;
+    document.getElementById('panPhotoHeight').value = 213;
+    document.getElementById('panPhotoDpi').value = 300;
+    document.getElementById('panPhotoMaxKb').value = 30;
+
+    document.getElementById('panSignWidth').value = 400;
+    document.getElementById('panSignHeight').value = 200;
+    document.getElementById('panSignDpi').value = 600;
+    document.getElementById('panSignMaxKb').value = 60;
+    showToast('🪪 Switched to UTI PAN (UTIITSL) Official Specifications');
+  } else {
+    // Official NSDL / Protean Specifications: Photo 197x276 (2.5x3.5cm) @ 200 DPI (<50KB), Sign 354x157 (4.5x2.0cm) @ 200 DPI (<50KB)
+    document.getElementById('panPhotoWidth').value = 197;
+    document.getElementById('panPhotoHeight').value = 276;
+    document.getElementById('panPhotoDpi').value = 200;
+    document.getElementById('panPhotoMaxKb').value = 50;
+
+    document.getElementById('panSignWidth').value = 354;
+    document.getElementById('panSignHeight').value = 157;
+    document.getElementById('panSignDpi').value = 200;
+    document.getElementById('panSignMaxKb').value = 50;
+    showToast('🏛️ Switched to NSDL / Protean PAN Official Specifications');
+  }
+
+  updatePanResizerOutput('photo');
+  updatePanResizerOutput('sign');
+}
+
+function clearPanResizerAll() {
+  panResizerState.photoImg = null;
+  panResizerState.photoBlob = null;
+  panResizerState.photoBytes = 0;
+  panResizerState.signImg = null;
+  panResizerState.signBlob = null;
+  panResizerState.signBytes = 0;
+
+  const pIn = document.getElementById('panPhotoInput');
+  const sIn = document.getElementById('panSignInput');
+  if (pIn) pIn.value = '';
+  if (sIn) sIn.value = '';
+
+  updatePanResizerOutput('photo');
+  updatePanResizerOutput('sign');
+  showToast('🧹 Cleared Photo & Signature Resizer');
+}
+
+function handlePanResizerUpload(kind, inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const baseName = file.name.replace(/\.[^/.]+$/, '');
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      if (kind === 'photo') {
+        panResizerState.photoImg = img;
+        panResizerState.photoFileName = baseName;
+      } else {
+        panResizerState.signImg = img;
+        panResizerState.signFileName = baseName;
+      }
+      updatePanResizerOutput(kind);
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function updatePanResizerOutput(kind) {
+  const isPhoto = kind === 'photo';
+  const wInput = document.getElementById(isPhoto ? 'panPhotoWidth' : 'panSignWidth');
+  const hInput = document.getElementById(isPhoto ? 'panPhotoHeight' : 'panSignHeight');
+  const dpiInput = document.getElementById(isPhoto ? 'panPhotoDpi' : 'panSignDpi');
+  const kbInput = document.getElementById(isPhoto ? 'panPhotoMaxKb' : 'panSignMaxKb');
+  const canvas = document.getElementById(isPhoto ? 'panPhotoPreviewCanvas' : 'panSignPreviewCanvas');
+
+  if (!canvas || !wInput || !hInput || !dpiInput) return;
+
+  const targetW = Math.max(40, Math.min(2400, parseInt(wInput.value, 10) || (isPhoto ? 213 : 400)));
+  const targetH = Math.max(40, Math.min(2400, parseInt(hInput.value, 10) || (isPhoto ? 213 : 200)));
+  const targetDpi = Math.max(72, Math.min(1200, parseInt(dpiInput.value, 10) || (isPhoto ? 300 : 600)));
+  const maxKb = Math.max(5, parseInt(kbInput ? kbInput.value : '30', 10) || 30);
+  const maxBytes = maxKb * 1024;
+
+  // Update Result Properties Labels
+  document.getElementById(isPhoto ? 'lblPanPhotoResW' : 'lblPanSignResW').textContent = targetW;
+  document.getElementById(isPhoto ? 'lblPanPhotoResH' : 'lblPanSignResH').textContent = targetH;
+  document.getElementById(isPhoto ? 'lblPanPhotoResDpi' : 'lblPanSignResDpi').textContent = targetDpi;
+  const kbLbl = document.getElementById(isPhoto ? 'lblPanPhotoResKb' : 'lblPanSignResKb');
+
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, targetW, targetH);
+
+  const srcImg = isPhoto ? panResizerState.photoImg : panResizerState.signImg;
+  if (!srcImg) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = `700 ${Math.max(12, Math.round(targetW * 0.075))}px Inter, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isPhoto ? 'PHOTO PREVIEW' : 'SIGNATURE PREVIEW', targetW / 2, targetH / 2 - 10);
+    ctx.font = `600 ${Math.max(10, Math.round(targetW * 0.06))}px Inter, sans-serif`;
+    ctx.fillText(`${targetW}×${targetH} px @ ${targetDpi} DPI`, targetW / 2, targetH / 2 + 12);
+    if (kbLbl) kbLbl.textContent = `Ready (< ${maxKb} KB)`;
+    return;
+  }
+
+  if (isPhoto) {
+    // Draw photo to fill exact dimensions cleanly
+    ctx.drawImage(srcImg, 0, 0, targetW, targetH);
+  } else {
+    // Fit signature inside box with white background so signature is never stretched out of proportion
+    const pad = 6;
+    const availW = Math.max(10, targetW - pad * 2);
+    const availH = Math.max(10, targetH - pad * 2);
+    const ratio = Math.min(availW / (srcImg.naturalWidth || 1), availH / (srcImg.naturalHeight || 1));
+    const drawW = (srcImg.naturalWidth || targetW) * ratio;
+    const drawH = (srcImg.naturalHeight || targetH) * ratio;
+    const drawX = (targetW - drawW) / 2;
+    const drawY = (targetH - drawH) / 2;
+    ctx.drawImage(srcImg, drawX, drawY, drawW, drawH);
+
+    // Optional Auto-Whiten Paper & Darken Signature Ink
+    const autoClean = document.getElementById('chkPanSignAutoClean');
+    if (autoClean && autoClean.checked) {
+      const imgData = ctx.getImageData(0, 0, targetW, targetH);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        if (lum > 192) {
+          d[i] = 255;
+          d[i + 1] = 255;
+          d[i + 2] = 255;
+        } else {
+          const dark = Math.max(0, Math.round((lum - 25) * 0.55));
+          d[i] = dark;
+          d[i + 1] = dark;
+          d[i + 2] = dark;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+  }
+
+  // Binary search JPEG quality so output Blob with injected DPI header is strictly <= maxBytes
+  let bestBlob = null;
+  let lowQ = 0.20;
+  let highQ = 0.98;
+  for (let iter = 0; iter < 6; iter++) {
+    const midQ = +((lowQ + highQ) / 2).toFixed(3);
+    const dataUrl = canvas.toDataURL('image/jpeg', midQ);
+    const blob = buildJpegBlobWithExactDpi(dataUrl, targetDpi);
+    if (blob.size <= maxBytes) {
+      bestBlob = blob;
+      lowQ = midQ;
+    } else {
+      highQ = midQ;
+    }
+  }
+  if (!bestBlob) {
+    bestBlob = buildJpegBlobWithExactDpi(canvas.toDataURL('image/jpeg', 0.20), targetDpi);
+  }
+
+  if (isPhoto) {
+    panResizerState.photoBlob = bestBlob;
+    panResizerState.photoBytes = bestBlob.size;
+  } else {
+    panResizerState.signBlob = bestBlob;
+    panResizerState.signBytes = bestBlob.size;
+  }
+
+  if (kbLbl) {
+    const kbVal = (bestBlob.size / 1024).toFixed(1);
+    kbLbl.textContent = `${kbVal} KB (✓ < ${maxKb} KB)`;
+  }
+}
+
+function downloadPanResizedItem(kind, skipDeduct = false) {
+  const isPhoto = kind === 'photo';
+  const blob = isPhoto ? panResizerState.photoBlob : panResizerState.signBlob;
+  if (!blob) {
+    showToast(`⚠️ Please upload a ${isPhoto ? 'Photo' : 'Signature'} image first.`, '#f59e0b');
+    return;
+  }
+
+  const w = document.getElementById(isPhoto ? 'panPhotoWidth' : 'panSignWidth').value;
+  const h = document.getElementById(isPhoto ? 'panPhotoHeight' : 'panSignHeight').value;
+  const dpi = document.getElementById(isPhoto ? 'panPhotoDpi' : 'panSignDpi').value;
+  const portalTag = panResizerState.portalPreset.toUpperCase();
+
+  if (!skipDeduct) {
+    if (!deductWalletForCurrentApp(`Download ${portalTag} PAN ${isPhoto ? 'Photo' : 'Signature'} (${w}x${h} @ ${dpi} DPI)`)) return;
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  const base = ((isPhoto ? panResizerState.photoFileName : panResizerState.signFileName) || (isPhoto ? 'Photo' : 'Signature')).replace(/[^a-zA-Z0-9_-]/g, '_');
+  a.download = `${base}_${portalTag}_${isPhoto ? 'Photo' : 'Sign'}_${w}x${h}_${dpi}DPI.jpg`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 8000);
+  showToast(`✅ Downloaded ${isPhoto ? 'Photo' : 'Signature'} (${w}×${h} px, ${dpi} DPI, ${(blob.size / 1024).toFixed(1)} KB)!`);
+}
+
+function downloadBothPanPhotoAndSign() {
+  if (!panResizerState.photoBlob && !panResizerState.signBlob) {
+    showToast('⚠️ Please upload your Photo and Signature first.', '#f59e0b');
+    return;
+  }
+  const portalTag = panResizerState.portalPreset.toUpperCase();
+  if (!deductWalletForCurrentApp(`Download ${portalTag} PAN Photo + Signature Pack`)) return;
+
+  if (panResizerState.photoBlob) {
+    downloadPanResizedItem('photo', true);
+  }
+  if (panResizerState.signBlob) {
+    setTimeout(() => {
+      downloadPanResizedItem('sign', true);
+    }, 320);
+  }
+}
+
+// =========================================================================
+// BUILT-IN APP 9: UNIVERSAL ID CARD & DIRECT PVC PRINT STUDIO
+// (6x4 Sheet + Direct CR80 PVC Printer + Epson/Canon PVC Tray + A4 Dragon Sheet)
+// =========================================================================
+const STORAGE_KEY_ID_TRAY_PREFS = 'ragai_idcard_pvc_tray_v1';
+
+let idCardStudioState = {
+  sourceTab: 'pdf', // 'pdf' | 'images'
+  pdfFile: null,
+  pdfFullPageCanvas: null, // High-res rendered page 1 of the uploaded e-Card PDF or full uploaded image
+  frontRawCanvas: null,    // Extracted or uploaded Front Card
+  backRawCanvas: null,     // Extracted or uploaded Back Card
+  frontOrigCanvas: null,   // Original uncropped Front upload (for re-cropping)
+  backOrigCanvas: null,    // Original uncropped Back upload (for re-cropping)
+  frontRot: 0,
+  backRot: 0,
+  a4BatchCards: [],        // Array of { frontCanvas, backCanvas } for A4 1-to-10 multi-card printing
+  frontBoxNorm: { x: 0.08, y: 0.66, w: 0.41, h: 0.22 },
+  backBoxNorm:  { x: 0.505, y: 0.66, w: 0.41, h: 0.22 },
+  cropModalMode: 'dual',   // 'dual' (both Front & Back boxes) | 'single_front' | 'single_back'
+  cropViewZoomMode: 'focus_cards', // 'focus_cards' (auto-zoomed into card region!) | 'full_page'
+  cropViewportNorm: { x: 0, y: 0.52, w: 1, h: 0.48 }, // Currently visible slice of pdfFullPageCanvas in cropper
+  hoverNormPt: null,       // Current mouse pointer in full-document normalized coords (0..1)
+  activeDragAction: null,  // { boxKey: 'front'|'back', mode: 'move'|'nw'|'ne'|'sw'|'se'|'n'|'s'|'w'|'e'|'draw', startPt, origBox }
+  manualCropTarget: null,  // null | 'front' | 'back' (when user clicks "Draw Front Box" or "Draw Back Box")
+  manualCropDragging: false,
+  manualCropStart: { x: 0, y: 0 },
+  manualCropEventsBound: false,
+  // Selective Portrait / Face Photo Area Alone Brightness & Contrast Boost (normalized on Front Card 0..1)
+  photoZoneNorm: { x: 0.085, y: 0.23, w: 0.225, h: 0.45 }, // Default Aadhaar left portrait photo coordinates
+  photoZoneDragAction: null, // { mode: 'move'|'nw'|'ne'|'sw'|'se'|'n'|'s'|'w'|'e'|'draw', startPt, origBox }
+  photoZoneDrawMode: false,
+  photoZoneEventsBound: false,
+  lastSheetMeta: null
+};
+
+function initIdCardStudioApp() {
+  if (window.pdfjsLib) {
+    if (window.location.protocol === 'file:') {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+    } else {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = './DocumentScannerPro/libs/pdf.worker.min.js';
+    }
+  }
+  loadIdPvcTrayOffsets();
+  if (!idCardStudioState.manualCropEventsBound) {
+    bindIdManualCropCanvasEvents();
+    idCardStudioState.manualCropEventsBound = true;
+  }
+  if (!idCardStudioState.photoZoneEventsBound) {
+    bindIdPhotoZoneEditorEvents();
+    idCardStudioState.photoZoneEventsBound = true;
+  }
+  onIdCardPrintModeChange();
+}
+
+function loadIdPvcTrayOffsets() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_ID_TRAY_PREFS);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p.x !== undefined) document.getElementById('idTrayOffsetX').value = p.x;
+      if (p.y1 !== undefined) document.getElementById('idTraySlot1Y').value = p.y1;
+      if (p.y2 !== undefined) document.getElementById('idTraySlot2Y').value = p.y2;
+      if (p.backShiftX !== undefined && document.getElementById('idBackShiftX')) {
+        document.getElementById('idBackShiftX').value = p.backShiftX;
+      }
+      if (p.backShiftY !== undefined && document.getElementById('idBackShiftY')) {
+        document.getElementById('idBackShiftY').value = p.backShiftY;
+      }
+    }
+  } catch (e) {}
+}
+
+function onIdDoubleSidedShiftInput() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_ID_TRAY_PREFS);
+    const prev = raw ? JSON.parse(raw) : {};
+    prev.backShiftX = parseFloat(document.getElementById('idBackShiftX')?.value || '0') || 0;
+    prev.backShiftY = parseFloat(document.getElementById('idBackShiftY')?.value || '0') || 0;
+    localStorage.setItem(STORAGE_KEY_ID_TRAY_PREFS, JSON.stringify(prev));
+  } catch (e) {}
+  refreshIdCardStudioPreview();
+}
+
+function onIdTrayOffsetInput() {
+  try {
+    const x = parseFloat(document.getElementById('idTrayOffsetX').value) || 31.2;
+    const y1 = parseFloat(document.getElementById('idTraySlot1Y').value) || 28.0;
+    const y2 = parseFloat(document.getElementById('idTraySlot2Y').value) || 104.0;
+    localStorage.setItem(STORAGE_KEY_ID_TRAY_PREFS, JSON.stringify({ x, y1, y2 }));
+  } catch (e) {}
+  refreshIdCardStudioPreview();
+}
+
+function resetIdPvcTrayOffsets() {
+  document.getElementById('idTrayOffsetX').value = 31.2;
+  document.getElementById('idTraySlot1Y').value = 28.0;
+  document.getElementById('idTraySlot2Y').value = 104.0;
+  onIdTrayOffsetInput();
+  showToast('↺ Reset PVC Tray Offsets to standard Epson/Canon defaults.');
+}
+
+function switchIdCardSourceTab(tab) {
+  idCardStudioState.sourceTab = tab === 'images' ? 'images' : 'pdf';
+  const isPdf = idCardStudioState.sourceTab === 'pdf';
+  const bPdf = document.getElementById('btnIdSrcPdf');
+  const bImg = document.getElementById('btnIdSrcImg');
+  const pPdf = document.getElementById('idSrcPanelPdf');
+  const pImg = document.getElementById('idSrcPanelImages');
+
+  if (bPdf) {
+    bPdf.className = isPdf ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bPdf.style.background = isPdf ? '' : '#ffffff';
+  }
+  if (bImg) {
+    bImg.className = !isPdf ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bImg.style.background = !isPdf ? '' : '#ffffff';
+  }
+  if (pPdf) pPdf.style.display = isPdf ? 'block' : 'none';
+  if (pImg) pImg.style.display = !isPdf ? 'block' : 'none';
+}
+
+async function handleIdCardPdfUpload(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  idCardStudioState.pdfFile = file;
+
+  // Support BOTH PDF files AND Image/Screenshot files in the main upload input!
+  const isImage = (file.type && file.type.startsWith('image/')) || /\.(jpe?g|png|webp|bmp)$/i.test(file.name || '');
+  if (isImage) {
+    loadFullSheetImageForSmartIdCrop(file);
+    return;
+  }
+  await renderUploadedIdCardPdfToCanvas();
+}
+
+function loadFullSheetImageForSmartIdCrop(file) {
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      const fullCanvas = document.createElement('canvas');
+      fullCanvas.width = img.naturalWidth || 1200;
+      fullCanvas.height = img.naturalHeight || 1600;
+      const ctx = fullCanvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+      ctx.drawImage(img, 0, 0);
+
+      idCardStudioState.pdfFullPageCanvas = fullCanvas;
+      idCardStudioState.cropModalMode = 'dual';
+      // Run Smart Auto-Border & Scissor Line Detection immediately
+      applyIdPdfAutoCropPreset('smart_auto');
+      // Also open the interactive Dual-Box Visual Cropper so the user can see/tweak the exact Green & Blue boxes
+      openIdPdfManualCropperModal('dual');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+async function unlockAndReloadIdCardPdf() {
+  if (!idCardStudioState.pdfFile) {
+    showToast('⚠️ Please select a PDF or Image file first.', '#f59e0b');
+    return;
+  }
+  const file = idCardStudioState.pdfFile;
+  const isImage = (file.type && file.type.startsWith('image/')) || /\.(jpe?g|png|webp|bmp)$/i.test(file.name || '');
+  if (isImage) {
+    loadFullSheetImageForSmartIdCrop(file);
+    return;
+  }
+  await renderUploadedIdCardPdfToCanvas();
+}
+
+async function renderUploadedIdCardPdfToCanvas() {
+  const file = idCardStudioState.pdfFile;
+  if (!file || !window.pdfjsLib) return;
+  const password = (document.getElementById('idPdfPasswordInput')?.value || '').trim();
+
+  try {
+    showToast('⏳ Loading e-Card PDF at 600 DPI...');
+    const buf = await file.arrayBuffer();
+    const loadingTask = window.pdfjsLib.getDocument({
+      data: buf,
+      password: password || undefined
+    });
+    const pdfDoc = await loadingTask.promise;
+    const page1 = await pdfDoc.getPage(1);
+    const vp = page1.getViewport({ scale: 3.5 }); // High-res ~336 DPI render of full A4 e-Card PDF
+
+    const fullCanvas = document.createElement('canvas');
+    fullCanvas.width = Math.round(vp.width);
+    fullCanvas.height = Math.round(vp.height);
+    const ctx = fullCanvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+    await page1.render({ canvasContext: ctx, viewport: vp }).promise;
+
+    idCardStudioState.pdfFullPageCanvas = fullCanvas;
+
+    // If PDF has 2 pages (some ID cards put Front on page 1 and Back on page 2)
+    if (pdfDoc.numPages >= 2 && fullCanvas.width > fullCanvas.height * 0.9) {
+      const page2 = await pdfDoc.getPage(2);
+      const vp2 = page2.getViewport({ scale: 3.5 });
+      const backC = document.createElement('canvas');
+      backC.width = Math.round(vp2.width);
+      backC.height = Math.round(vp2.height);
+      const bCtx = backC.getContext('2d');
+      bCtx.fillStyle = '#ffffff';
+      bCtx.fillRect(0, 0, backC.width, backC.height);
+      await page2.render({ canvasContext: bCtx, viewport: vp2 }).promise;
+
+      idCardStudioState.frontRawCanvas = fullCanvas;
+      idCardStudioState.backRawCanvas = backC;
+      refreshIdCardStudioPreview();
+      showToast('✅ Loaded 2-Page ID Card PDF (Page 1 Front, Page 2 Back)!');
+      return;
+    }
+
+    // Auto-detect card border & scissor line on single-page PDF
+    applyIdPdfAutoCropPreset('smart_auto');
+  } catch (err) {
+    if (String(err?.name).includes('Password') || String(err?.message).toLowerCase().includes('password')) {
+      showToast('🔒 This PDF is password-protected! Enter the password in the box and click "Unlock PDF".', '#f59e0b');
+    } else {
+      showToast('⚠️ Could not open PDF: ' + (err.message || err), '#e11d48');
+    }
+  }
+}
+
+function cropRegionFromCanvas(srcCanvas, normX, normY, normW, normH) {
+  const sx = Math.max(0, Math.round(srcCanvas.width * normX));
+  const sy = Math.max(0, Math.round(srcCanvas.height * normY));
+  const sw = Math.max(20, Math.min(srcCanvas.width - sx, Math.round(srcCanvas.width * normW)));
+  const sh = Math.max(20, Math.min(srcCanvas.height - sy, Math.round(srcCanvas.height * normH)));
+
+  const out = document.createElement('canvas');
+  out.width = sw;
+  out.height = sh;
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, sw, sh);
+  ctx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  return out;
+}
+
+/**
+ * IDEA 3 SMART AUTO-BORDER & SCISSOR LINE DETECTOR
+ * Scans any uploaded image/screenshot or PDF canvas to find:
+ *  1) Any outer dark frame/screenshot border vs inner white paper margin
+ *  2) The true inner bounding box of the e-Aadhaar / e-PAN / ID document
+ *  3) The horizontal dashed scissor cut-line separating the top letter from the bottom Front/Back cards
+ *  4) The vertical center split line between Front (Left) and Back (Right)
+ */
+function detectSmartIdCardBoxesFromCanvas(srcCanvas) {
+  const sw = 400;
+  const sh = Math.max(200, Math.round((srcCanvas.height / Math.max(1, srcCanvas.width)) * sw));
+  const tmp = document.createElement('canvas');
+  tmp.width = sw;
+  tmp.height = sh;
+  const ctx = tmp.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, sw, sh);
+  ctx.drawImage(srcCanvas, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+
+  const isLight = (x, y) => {
+    const idx = (y * sw + x) * 4;
+    const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+    return lum > 205;
+  };
+  const isDark = (x, y) => {
+    const idx = (y * sw + x) * 4;
+    const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+    return lum < 165;
+  };
+
+  // Step 1: If the image is a screenshot with a dark outer frame (like dark navy border), step inside the white paper first
+  let paperLeft = 0, paperRight = sw - 1, paperTop = 0, paperBottom = sh - 1;
+  const midX = Math.floor(sw / 2);
+  const midY = Math.floor(sh / 2);
+  for (let x = 0; x < midX; x++) { if (isLight(x, midY)) { paperLeft = x; break; } }
+  for (let x = sw - 1; x > midX; x--) { if (isLight(x, midY)) { paperRight = x; break; } }
+  for (let y = 0; y < midY; y++) { if (isLight(midX, y)) { paperTop = y; break; } }
+  for (let y = sh - 1; y > midY; y--) { if (isLight(midX, y)) { paperBottom = y; break; } }
+
+  // Step 2: Inside the white paper, find the printed document outer box (skipping white margin around the document)
+  const padX = Math.max(2, Math.round((paperRight - paperLeft) * 0.015));
+  const padY = Math.max(2, Math.round((paperBottom - paperTop) * 0.015));
+  const sL = Math.min(sw - 1, paperLeft + padX);
+  const sR = Math.max(0, paperRight - padX);
+  const sT = Math.min(sh - 1, paperTop + padY);
+  const sB = Math.max(0, paperBottom - padY);
+
+  let docLeft = sL, docRight = sR, docTop = sT, docBottom = sB;
+
+  for (let x = sL; x < midX; x++) {
+    let darkHits = 0;
+    for (let y = Math.floor(sT + (sB - sT) * 0.15); y < Math.floor(sT + (sB - sT) * 0.88); y += 2) {
+      if (isDark(x, y)) darkHits++;
+    }
+    if (darkHits > (sB - sT) * 0.08) { docLeft = x; break; }
+  }
+  for (let x = sR; x > midX; x--) {
+    let darkHits = 0;
+    for (let y = Math.floor(sT + (sB - sT) * 0.15); y < Math.floor(sT + (sB - sT) * 0.88); y += 2) {
+      if (isDark(x, y)) darkHits++;
+    }
+    if (darkHits > (sB - sT) * 0.08) { docRight = x; break; }
+  }
+  for (let y = sT; y < midY; y++) {
+    let darkHits = 0;
+    for (let x = docLeft; x <= docRight; x += 2) {
+      if (isDark(x, y)) darkHits++;
+    }
+    if (darkHits > (docRight - docLeft) * 0.08) { docTop = y; break; }
+  }
+  for (let y = sB; y > midY; y--) {
+    let darkHits = 0;
+    for (let x = docLeft; x <= docRight; x += 2) {
+      if (isDark(x, y)) darkHits++;
+    }
+    if (darkHits > (docRight - docLeft) * 0.08) { docBottom = y; break; }
+  }
+
+  const docW = Math.max(40, docRight - docLeft);
+  const docH = Math.max(40, docBottom - docTop);
+
+  // Case A: Single horizontal card or two side-by-side cards (wide landscape image)
+  const aspect = srcCanvas.width / Math.max(1, srcCanvas.height);
+  if (aspect > 2.3) {
+    // Two cards side-by-side already cropped strip
+    const halfW = (docW / 2) / sw;
+    return {
+      front: { x: (docLeft + 2) / sw, y: (docTop + 2) / sh, w: Math.max(0.1, halfW - 0.01), h: (docH - 4) / sh },
+      back:  { x: (docLeft + docW / 2 + 2) / sw, y: (docTop + 2) / sh, w: Math.max(0.1, halfW - 0.01), h: (docH - 4) / sh }
+    };
+  }
+
+  // Case B: Full e-Aadhaar / e-PAN sheet (either tall portrait OR screenshot like the user uploaded)
+  // Find the horizontal dashed scissor cut-line between 55% and 76% of docH
+  let cutY = Math.round(docTop + docH * 0.668);
+  let bestCutScore = -1;
+  const searchYStart = Math.round(docTop + docH * 0.56);
+  const searchYEnd = Math.round(docTop + docH * 0.75);
+
+  for (let y = searchYStart; y <= searchYEnd; y++) {
+    let darkCount = 0;
+    let transitions = 0;
+    let prev = false;
+    for (let x = docLeft + 6; x <= docRight - 6; x++) {
+      const d = isDark(x, y);
+      if (d) darkCount++;
+      if (d !== prev) transitions++;
+      prev = d;
+    }
+    const density = darkCount / Math.max(1, docW);
+    // Dashed scissor line has moderate dark density (20% to 85%) and many dash transitions
+    if (density > 0.18 && density < 0.90) {
+      const score = transitions * 2.2 + density * 45;
+      if (score > bestCutScore) {
+        bestCutScore = score;
+        cutY = y;
+      }
+    }
+  }
+
+  // Find vertical center divider line near the middle of docLeft..docRight in the bottom card section
+  let splitX = Math.round(docLeft + docW * 0.5);
+  let bestSplitScore = -1;
+  const searchXStart = Math.round(docLeft + docW * 0.46);
+  const searchXEnd = Math.round(docLeft + docW * 0.54);
+  for (let x = searchXStart; x <= searchXEnd; x++) {
+    let darkHits = 0;
+    for (let y = cutY + 4; y < docBottom - 4; y++) {
+      if (isDark(x, y)) darkHits++;
+    }
+    if (darkHits > bestSplitScore) {
+      bestSplitScore = darkHits;
+      splitX = x;
+    }
+  }
+
+  // Inset slightly by ~0.5% so outer black border / scissor dashes don't pollute the clean card edges
+  const insetX = Math.max(1, Math.round(docW * 0.008));
+  const insetY = Math.max(1, Math.round((docBottom - cutY) * 0.02));
+
+  const fX = (docLeft + insetX) / sw;
+  const fY = (cutY + insetY) / sh;
+  const fW = Math.max(0.15, (splitX - docLeft - insetX * 2) / sw);
+  const fH = Math.max(0.12, (docBottom - cutY - insetY * 2) / sh);
+
+  const bX = (splitX + insetX) / sw;
+  const bY = (cutY + insetY) / sh;
+  const bW = Math.max(0.15, (docRight - splitX - insetX * 2) / sw);
+  const bH = fH;
+
+  return {
+    front: { x: fX, y: fY, w: fW, h: fH },
+    back:  { x: bX, y: bY, w: bW, h: bH }
+  };
+}
+
+function applyCropBoxesToRawCanvases() {
+  const full = idCardStudioState.pdfFullPageCanvas;
+  if (!full) return;
+  const fb = idCardStudioState.frontBoxNorm;
+  const bb = idCardStudioState.backBoxNorm;
+
+  if (idCardStudioState.cropModalMode === 'single_front') {
+    idCardStudioState.frontRawCanvas = cropRegionFromCanvas(full, fb.x, fb.y, fb.w, fb.h);
+    idCardStudioState.frontRot = 0;
+  } else if (idCardStudioState.cropModalMode === 'single_back') {
+    idCardStudioState.backRawCanvas = cropRegionFromCanvas(full, bb.x, bb.y, bb.w, bb.h);
+    idCardStudioState.backRot = 0;
+  } else {
+    idCardStudioState.frontRawCanvas = cropRegionFromCanvas(full, fb.x, fb.y, fb.w, fb.h);
+    idCardStudioState.backRawCanvas = cropRegionFromCanvas(full, bb.x, bb.y, bb.w, bb.h);
+    idCardStudioState.frontRot = 0;
+    idCardStudioState.backRot = 0;
+  }
+  refreshIdCardStudioPreview();
+}
+
+function applyIdPdfAutoCropPreset(preset) {
+  const full = idCardStudioState.pdfFullPageCanvas;
+  if (!full) {
+    showToast('⚠️ Please upload an e-Card PDF or Image first (or click "✨ Load Sample" to test).', '#f59e0b');
+    return;
+  }
+
+  idCardStudioState.cropModalMode = 'dual';
+
+  if (preset === 'smart_auto') {
+    const detected = detectSmartIdCardBoxesFromCanvas(full);
+    idCardStudioState.frontBoxNorm = detected.front;
+    idCardStudioState.backBoxNorm = detected.back;
+    applyCropBoxesToRawCanvases();
+    showToast('🪄 Smart Auto-Detected Front & Back Card Borders! (Click "✂️ Drag Box Cropper" to fine-tune)');
+    return;
+  } else if (preset === 'aadhaar') {
+    // Also run smart outer-border detection first so screenshots with margins align cleanly
+    const detected = detectSmartIdCardBoxesFromCanvas(full);
+    idCardStudioState.frontBoxNorm = detected.front;
+    idCardStudioState.backBoxNorm = detected.back;
+    applyCropBoxesToRawCanvases();
+    showToast('✂️ Auto-Cropped e-Aadhaar Front & Back Cards!');
+    return;
+  } else if (preset === 'pan') {
+    idCardStudioState.frontBoxNorm = { x: 0.055, y: 0.715, w: 0.425, h: 0.210 };
+    idCardStudioState.backBoxNorm  = { x: 0.515, y: 0.715, w: 0.425, h: 0.210 };
+    applyCropBoxesToRawCanvases();
+    showToast('✂️ Auto-Cropped e-PAN Front & Back Cards!');
+    return;
+  } else if (preset === 'voter') {
+    idCardStudioState.frontBoxNorm = { x: 0.045, y: 0.145, w: 0.440, h: 0.225 };
+    idCardStudioState.backBoxNorm  = { x: 0.510, y: 0.145, w: 0.440, h: 0.225 };
+    applyCropBoxesToRawCanvases();
+    showToast('✂️ Auto-Cropped Voter ID / E-Shram Front & Back Cards!');
+    return;
+  }
+}
+
+function snapCropBoxesToPreset(preset) {
+  applyIdPdfAutoCropPreset(preset);
+  idCardStudioState.manualCropTarget = null;
+  if (idCardStudioState.cropViewZoomMode === 'focus_cards') {
+    recomputeCropFocusViewport();
+  }
+  renderDualCropModalCanvas();
+}
+
+function recomputeCropFocusViewport() {
+  const fb = idCardStudioState.frontBoxNorm || { x: 0.05, y: 0.65, w: 0.43, h: 0.22 };
+  const bb = idCardStudioState.backBoxNorm  || { x: 0.51, y: 0.65, w: 0.43, h: 0.22 };
+
+  let minX, minY, maxX, maxY;
+  if (idCardStudioState.cropModalMode === 'single_front') {
+    minX = fb.x; minY = fb.y; maxX = fb.x + fb.w; maxY = fb.y + fb.h;
+  } else if (idCardStudioState.cropModalMode === 'single_back') {
+    minX = bb.x; minY = bb.y; maxX = bb.x + bb.w; maxY = bb.y + bb.h;
+  } else {
+    minX = Math.min(fb.x, bb.x);
+    minY = Math.min(fb.y, bb.y);
+    maxX = Math.max(fb.x + fb.w, bb.x + bb.w);
+    maxY = Math.max(fb.y + fb.h, bb.y + bb.h);
+  }
+
+  // Add comfortable padding around the detected cards so the user sees the scissor line & outer border clearly while zoomed in!
+  const padX = 0.045;
+  const padY = 0.085;
+  const vx = Math.max(0, minX - padX);
+  const vy = Math.max(0, minY - padY);
+  const vw = Math.min(1 - vx, (maxX - minX) + padX * 2);
+  const vh = Math.min(1 - vy, (maxY - minY) + padY * 2);
+
+  idCardStudioState.cropViewportNorm = {
+    x: vx,
+    y: vy,
+    w: Math.max(0.2, vw),
+    h: Math.max(0.2, vh)
+  };
+}
+
+function setCropModalViewZoom(mode) {
+  idCardStudioState.cropViewZoomMode = mode === 'full_page' ? 'full_page' : 'focus_cards';
+  if (idCardStudioState.cropViewZoomMode === 'focus_cards') {
+    recomputeCropFocusViewport();
+  } else {
+    idCardStudioState.cropViewportNorm = { x: 0, y: 0, w: 1, h: 1 };
+  }
+  const bFocus = document.getElementById('btnCropZoomCards');
+  const bFull = document.getElementById('btnCropZoomFull');
+  const isFocus = idCardStudioState.cropViewZoomMode === 'focus_cards';
+  if (bFocus) {
+    bFocus.className = isFocus ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bFocus.style.background = isFocus ? '' : '#ffffff';
+  }
+  if (bFull) {
+    bFull.className = !isFocus ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bFull.style.background = !isFocus ? '' : '#ffffff';
+  }
+  renderDualCropModalCanvas();
+}
+
+function stepCropModalZoom(factor) {
+  const vp = idCardStudioState.cropViewportNorm || { x: 0, y: 0, w: 1, h: 1 };
+  const cx = vp.x + vp.w / 2;
+  const cy = vp.y + vp.h / 2;
+  const nw = Math.max(0.18, Math.min(1, vp.w / factor));
+  const nh = Math.max(0.18, Math.min(1, vp.h / factor));
+  const nx = Math.max(0, Math.min(1 - nw, cx - nw / 2));
+  const ny = Math.max(0, Math.min(1 - nh, cy - nh / 2));
+  idCardStudioState.cropViewportNorm = { x: nx, y: ny, w: nw, h: nh };
+  idCardStudioState.cropViewZoomMode = (nw >= 0.98 && nh >= 0.98) ? 'full_page' : 'focus_cards';
+  renderDualCropModalCanvas();
+}
+
+function openIdPdfManualCropperModal(modeOverride) {
+  const full = idCardStudioState.pdfFullPageCanvas;
+  if (!full) {
+    showToast('⚠️ Please upload a PDF or Image first.', '#f59e0b');
+    return;
+  }
+  idCardStudioState.cropModalMode = modeOverride || 'dual';
+  idCardStudioState.manualCropTarget = null;
+  // Auto-zoom directly into the card region so the Front & Back cards appear 2.5x larger & easier to crop!
+  setCropModalViewZoom('focus_cards');
+  document.getElementById('idPdfCropModal').classList.add('open');
+}
+
+function openSingleSideImageCropper(side) {
+  const src = side === 'front'
+    ? (idCardStudioState.frontOrigCanvas || idCardStudioState.frontRawCanvas)
+    : (idCardStudioState.backOrigCanvas || idCardStudioState.backRawCanvas);
+  if (!src) {
+    showToast(`⚠️ Upload the ${side === 'front' ? 'Front' : 'Back'} image first.`, '#f59e0b');
+    return;
+  }
+  idCardStudioState.pdfFullPageCanvas = src;
+  const aspect = src.width / Math.max(1, src.height);
+  if (aspect < 1.25) {
+    // If the user uploaded a full e-Aadhaar sheet into the Front Image box, open Dual Cropper automatically!
+    const detected = detectSmartIdCardBoxesFromCanvas(src);
+    idCardStudioState.frontBoxNorm = detected.front;
+    idCardStudioState.backBoxNorm = detected.back;
+    openIdPdfManualCropperModal('dual');
+    return;
+  }
+  if (side === 'front') {
+    idCardStudioState.frontBoxNorm = { x: 0.02, y: 0.02, w: 0.96, h: 0.96 };
+    openIdPdfManualCropperModal('single_front');
+  } else {
+    idCardStudioState.backBoxNorm = { x: 0.02, y: 0.02, w: 0.96, h: 0.96 };
+    openIdPdfManualCropperModal('single_back');
+  }
+}
+
+function applyDualBoxCropAndClose() {
+  applyCropBoxesToRawCanvases();
+  closeModal('idPdfCropModal');
+  showToast('✅ Applied Exact Crop to ID Cards!');
+}
+
+function setIdManualCropTarget(side) {
+  idCardStudioState.manualCropTarget = side === 'back' ? 'back' : 'front';
+  const bF = document.getElementById('btnCropTargetFront');
+  const bB = document.getElementById('btnCropTargetBack');
+  const lbl = document.getElementById('lblCropInstruction');
+  const isF = idCardStudioState.manualCropTarget === 'front';
+  if (bF) bF.className = isF ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  if (bB) bB.className = !isF ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  if (lbl) {
+    lbl.textContent = isF
+      ? '👉 Click and drag a new GREEN rectangle around the FRONT card on the image'
+      : '👉 Click and drag a new BLUE rectangle around the BACK card on the image';
+  }
+}
+
+function renderDualCropModalCanvas() {
+  const full = idCardStudioState.pdfFullPageCanvas;
+  const cropCanvas = document.getElementById('idPdfManualCropCanvas');
+  if (!full || !cropCanvas) return;
+
+  const vp = idCardStudioState.cropViewportNorm || { x: 0, y: 0, w: 1, h: 1 };
+  const vx = Math.round(vp.x * full.width);
+  const vy = Math.round(vp.y * full.height);
+  const vw = Math.max(100, Math.round(vp.w * full.width));
+  const vh = Math.max(100, Math.round(vp.h * full.height));
+
+  cropCanvas.width = vw;
+  cropCanvas.height = vh;
+
+  const ctx = cropCanvas.getContext('2d');
+  ctx.clearRect(0, 0, vw, vh);
+  ctx.drawImage(full, vx, vy, vw, vh, 0, 0, vw, vh);
+
+  // Darken outside areas slightly so the selected boxes pop clearly
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.38)';
+  ctx.fillRect(0, 0, vw, vh);
+
+  const docToCanvasRect = (normBox) => {
+    const bx = Math.round(((normBox.x - vp.x) / vp.w) * vw);
+    const by = Math.round(((normBox.y - vp.y) / vp.h) * vh);
+    const bw = Math.round((normBox.w / vp.w) * vw);
+    const bh = Math.round((normBox.h / vp.h) * vh);
+    return { bx, by, bw, bh };
+  };
+
+  const drawInteractiveCropBox = (normBox, colorHex, labelText) => {
+    const { bx, by, bw, bh } = docToCanvasRect(normBox);
+
+    // Reveal crisp original image inside the crop box
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx, by, bw, bh);
+    ctx.clip();
+    ctx.drawImage(full, vx, vy, vw, vh, 0, 0, vw, vh);
+    ctx.restore();
+
+    // High-contrast border
+    ctx.save();
+    ctx.strokeStyle = colorHex;
+    ctx.lineWidth = Math.max(3, Math.round(vw * 0.0038));
+    ctx.strokeRect(bx, by, bw, bh);
+
+    // Top badge label
+    const fontSize = Math.max(13, Math.round(vw * 0.017));
+    ctx.font = `800 ${fontSize}px Inter, sans-serif`;
+    const tagW = ctx.measureText(labelText).width + 18;
+    const tagH = fontSize + 10;
+    const tagY = Math.max(2, by - tagH);
+    ctx.fillStyle = colorHex;
+    ctx.fillRect(bx, tagY, tagW, tagH);
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText, bx + 9, tagY + tagH / 2);
+
+    // 8 Resize Handles (4 corners + 4 midpoints)
+    const r = Math.max(7, Math.round(vw * 0.0075));
+    const handles = [
+      [bx, by], [bx + bw / 2, by], [bx + bw, by],
+      [bx, by + bh / 2],           [bx + bw, by + bh / 2],
+      [bx, by + bh], [bx + bw / 2, by + bh], [bx + bw, by + bh]
+    ];
+    handles.forEach(([hx, hy]) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(hx - r, hy - r, r * 2, r * 2);
+      ctx.strokeStyle = colorHex;
+      ctx.lineWidth = Math.max(2, Math.round(r * 0.35));
+      ctx.strokeRect(hx - r, hy - r, r * 2, r * 2);
+    });
+    ctx.restore();
+  };
+
+  if (idCardStudioState.cropModalMode !== 'single_back') {
+    drawInteractiveCropBox(idCardStudioState.frontBoxNorm, '#059669', '🟢 FRONT CARD (Drag / Resize)');
+  }
+  if (idCardStudioState.cropModalMode !== 'single_front') {
+    drawInteractiveCropBox(idCardStudioState.backBoxNorm, '#2563eb', '🔵 BACK CARD (Drag / Resize)');
+  }
+
+  // LIVE 3.5x PRECISION MAGNIFIER LOUPE WHILE DRAGGING OR RESIZING ANY EDGE/CORNER!
+  const act = idCardStudioState.activeDragAction;
+  const focusPt = idCardStudioState.hoverNormPt;
+  if (act && focusPt) {
+    const srcX = Math.round(focusPt.x * full.width);
+    const srcY = Math.round(focusPt.y * full.height);
+    const canX = Math.round(((focusPt.x - vp.x) / vp.w) * vw);
+    const canY = Math.round(((focusPt.y - vp.y) / vp.h) * vh);
+
+    const loupeR = Math.max(68, Math.round(Math.min(vw, vh) * 0.14));
+    const zoomFactor = 3.2;
+    const sampleRadius = Math.max(18, Math.round(loupeR / zoomFactor));
+
+    // Place the magnifier loupe slightly offset from the cursor so it never blocks what you're dragging
+    let lx = canX + loupeR + 28;
+    let ly = canY - loupeR - 20;
+    if (lx + loupeR > vw - 10) lx = canX - loupeR - 28;
+    if (ly - loupeR < 10) ly = canY + loupeR + 20;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.clip();
+
+    // Draw 3.2x magnified source pixels around the cursor point
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      full,
+      srcX - sampleRadius,
+      srcY - sampleRadius,
+      sampleRadius * 2,
+      sampleRadius * 2,
+      lx - loupeR,
+      ly - loupeR,
+      loupeR * 2,
+      loupeR * 2
+    );
+
+    // Draw precision crosshair inside the zoom lens showing the exact cut line
+    const activeColor = act.boxKey === 'back' ? '#2563eb' : '#059669';
+    ctx.strokeStyle = activeColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(lx - loupeR, ly); ctx.lineTo(lx + loupeR, ly);
+    ctx.moveTo(lx, ly - loupeR); ctx.lineTo(lx, ly + loupeR);
+    ctx.stroke();
+
+    // Top "3.2x ZOOM" pill inside loupe
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.fillRect(lx - 48, ly - loupeR + 6, 96, 22);
+    ctx.fillStyle = '#fde047';
+    ctx.font = '800 12px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🔍 3.2× ZOOM', lx, ly - loupeR + 17);
+    ctx.restore();
+
+    // Outer ring of the magnifying lens
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lx, ly, loupeR, 0, Math.PI * 2);
+    ctx.strokeStyle = act.boxKey === 'back' ? '#3b82f6' : '#10b981';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Update the live mini Front & Back card previews on the right side of the modal
+  const pF = document.getElementById('idModalLiveFrontPreview');
+  const pB = document.getElementById('idModalLiveBackPreview');
+  if (pF && idCardStudioState.frontBoxNorm) {
+    const cF = cropRegionFromCanvas(full, idCardStudioState.frontBoxNorm.x, idCardStudioState.frontBoxNorm.y, idCardStudioState.frontBoxNorm.w, idCardStudioState.frontBoxNorm.h);
+    const pCtx = pF.getContext('2d');
+    pCtx.fillStyle = '#ffffff';
+    pCtx.fillRect(0, 0, pF.width, pF.height);
+    pCtx.drawImage(cF, 0, 0, pF.width, pF.height);
+  }
+  if (pB && idCardStudioState.backBoxNorm) {
+    const cB = cropRegionFromCanvas(full, idCardStudioState.backBoxNorm.x, idCardStudioState.backBoxNorm.y, idCardStudioState.backBoxNorm.w, idCardStudioState.backBoxNorm.h);
+    const pCtx = pB.getContext('2d');
+    pCtx.fillStyle = '#ffffff';
+    pCtx.fillRect(0, 0, pB.width, pB.height);
+    pCtx.drawImage(cB, 0, 0, pB.width, pB.height);
+  }
+}
+
+function bindIdManualCropCanvasEvents() {
+  const cropCanvas = document.getElementById('idPdfManualCropCanvas');
+  if (!cropCanvas) return;
+
+  const getNormPt = (e) => {
+    const rect = cropCanvas.getBoundingClientRect();
+    const vp = idCardStudioState.cropViewportNorm || { x: 0, y: 0, w: 1, h: 1 };
+    const localX = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const localY = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+    return {
+      x: Math.max(0, Math.min(1, vp.x + localX * vp.w)),
+      y: Math.max(0, Math.min(1, vp.y + localY * vp.h))
+    };
+  };
+
+  const hitTestBox = (pt, box) => {
+    const vp = idCardStudioState.cropViewportNorm || { x: 0, y: 0, w: 1, h: 1 };
+    const tolX = 0.022 * vp.w;
+    const tolY = 0.028 * vp.h;
+    const x1 = box.x, y1 = box.y, x2 = box.x + box.w, y2 = box.y + box.h;
+    const nearL = Math.abs(pt.x - x1) < tolX && pt.y >= y1 - tolY && pt.y <= y2 + tolY;
+    const nearR = Math.abs(pt.x - x2) < tolX && pt.y >= y1 - tolY && pt.y <= y2 + tolY;
+    const nearT = Math.abs(pt.y - y1) < tolY && pt.x >= x1 - tolX && pt.x <= x2 + tolX;
+    const nearB = Math.abs(pt.y - y2) < tolY && pt.x >= x1 - tolX && pt.x <= x2 + tolX;
+
+    if (nearT && nearL) return 'nw';
+    if (nearT && nearR) return 'ne';
+    if (nearB && nearL) return 'sw';
+    if (nearB && nearR) return 'se';
+    if (nearT) return 'n';
+    if (nearB) return 's';
+    if (nearL) return 'w';
+    if (nearR) return 'e';
+    if (pt.x >= x1 && pt.x <= x2 && pt.y >= y1 && pt.y <= y2) return 'move';
+    return null;
+  };
+
+  cropCanvas.addEventListener('mousedown', (e) => {
+    if (!idCardStudioState.pdfFullPageCanvas) return;
+    const pt = getNormPt(e);
+    idCardStudioState.hoverNormPt = pt;
+
+    // If user explicitly clicked "Draw Front Box" or "Draw Back Box", draw a fresh box
+    if (idCardStudioState.manualCropTarget) {
+      const boxKey = idCardStudioState.manualCropTarget;
+      idCardStudioState.activeDragAction = {
+        boxKey,
+        mode: 'draw',
+        startPt: pt,
+        origBox: { ...(boxKey === 'front' ? idCardStudioState.frontBoxNorm : idCardStudioState.backBoxNorm) }
+      };
+      renderDualCropModalCanvas();
+      return;
+    }
+
+    // Otherwise check if user clicked a handle or inside Front or Back box
+    if (idCardStudioState.cropModalMode !== 'single_back') {
+      const hitF = hitTestBox(pt, idCardStudioState.frontBoxNorm);
+      if (hitF) {
+        idCardStudioState.activeDragAction = {
+          boxKey: 'front',
+          mode: hitF,
+          startPt: pt,
+          origBox: { ...idCardStudioState.frontBoxNorm }
+        };
+        renderDualCropModalCanvas();
+        return;
+      }
+    }
+    if (idCardStudioState.cropModalMode !== 'single_front') {
+      const hitB = hitTestBox(pt, idCardStudioState.backBoxNorm);
+      if (hitB) {
+        idCardStudioState.activeDragAction = {
+          boxKey: 'back',
+          mode: hitB,
+          startPt: pt,
+          origBox: { ...idCardStudioState.backBoxNorm }
+        };
+        renderDualCropModalCanvas();
+        return;
+      }
+    }
+  });
+
+  cropCanvas.addEventListener('mousemove', (e) => {
+    if (!idCardStudioState.pdfFullPageCanvas) return;
+    const pt = getNormPt(e);
+    idCardStudioState.hoverNormPt = pt;
+    const act = idCardStudioState.activeDragAction;
+
+    if (!act) {
+      // Update cursor style on hover
+      const hF = idCardStudioState.cropModalMode !== 'single_back' ? hitTestBox(pt, idCardStudioState.frontBoxNorm) : null;
+      const hB = idCardStudioState.cropModalMode !== 'single_front' ? hitTestBox(pt, idCardStudioState.backBoxNorm) : null;
+      const hit = hF || hB;
+      if (idCardStudioState.manualCropTarget) cropCanvas.style.cursor = 'crosshair';
+      else if (hit === 'nw' || hit === 'se') cropCanvas.style.cursor = 'nwse-resize';
+      else if (hit === 'ne' || hit === 'sw') cropCanvas.style.cursor = 'nesw-resize';
+      else if (hit === 'n' || hit === 's') cropCanvas.style.cursor = 'ns-resize';
+      else if (hit === 'w' || hit === 'e') cropCanvas.style.cursor = 'ew-resize';
+      else if (hit === 'move') cropCanvas.style.cursor = 'move';
+      else cropCanvas.style.cursor = 'default';
+      return;
+    }
+
+    const dx = pt.x - act.startPt.x;
+    const dy = pt.y - act.startPt.y;
+    const ob = act.origBox;
+    let nb = { ...ob };
+
+    if (act.mode === 'draw') {
+      nb.x = Math.min(act.startPt.x, pt.x);
+      nb.y = Math.min(act.startPt.y, pt.y);
+      nb.w = Math.max(0.05, Math.abs(pt.x - act.startPt.x));
+      nb.h = Math.max(0.05, Math.abs(pt.y - act.startPt.y));
+    } else if (act.mode === 'move') {
+      nb.x = Math.max(0, Math.min(1 - ob.w, ob.x + dx));
+      nb.y = Math.max(0, Math.min(1 - ob.h, ob.y + dy));
+    } else {
+      let x1 = ob.x, y1 = ob.y, x2 = ob.x + ob.w, y2 = ob.y + ob.h;
+      if (act.mode.includes('w')) x1 = Math.max(0, Math.min(x2 - 0.05, x1 + dx));
+      if (act.mode.includes('e')) x2 = Math.min(1, Math.max(x1 + 0.05, x2 + dx));
+      if (act.mode.includes('n')) y1 = Math.max(0, Math.min(y2 - 0.05, y1 + dy));
+      if (act.mode.includes('s')) y2 = Math.min(1, Math.max(y1 + 0.05, y2 + dy));
+      nb = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    }
+
+    // Track the exact edge/corner being resized so the 3.2x zoom loupe locks onto that exact edge!
+    let loupePt = { ...pt };
+    if (act.mode !== 'move' && act.mode !== 'draw') {
+      if (act.mode.includes('w')) loupePt.x = nb.x;
+      if (act.mode.includes('e')) loupePt.x = nb.x + nb.w;
+      if (act.mode.includes('n')) loupePt.y = nb.y;
+      if (act.mode.includes('s')) loupePt.y = nb.y + nb.h;
+    }
+    idCardStudioState.hoverNormPt = loupePt;
+
+    if (act.boxKey === 'front') {
+      idCardStudioState.frontBoxNorm = nb;
+    } else {
+      idCardStudioState.backBoxNorm = nb;
+    }
+    renderDualCropModalCanvas();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!idCardStudioState.activeDragAction) return;
+    idCardStudioState.activeDragAction = null;
+    idCardStudioState.manualCropTarget = null;
+    renderDualCropModalCanvas();
+    applyCropBoxesToRawCanvases();
+  });
+}
+
+function handleIdCardImageSideUpload(side, inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || 1011;
+      c.height = img.naturalHeight || 638;
+      c.getContext('2d').drawImage(img, 0, 0);
+
+      if (side === 'front') {
+        idCardStudioState.frontOrigCanvas = c;
+      } else {
+        idCardStudioState.backOrigCanvas = c;
+      }
+
+      // Check aspect ratio: if the user uploaded a full tall or square e-Aadhaar / ID document sheet
+      // instead of an already-cropped CR80 card (ratio ~1.585), DO NOT SQUISH IT!
+      // Automatically run Smart Auto-Detect & open the Visual Dual-Box Cropper!
+      const ratio = c.width / Math.max(1, c.height);
+      if (ratio < 1.25 || ratio > 2.2) {
+        idCardStudioState.pdfFullPageCanvas = c;
+        idCardStudioState.cropModalMode = 'dual';
+        applyIdPdfAutoCropPreset('smart_auto');
+        openIdPdfManualCropperModal('dual');
+        showToast('🪄 Full ID Sheet Detected! Auto-cropped Front & Back cards without stretching.');
+        return;
+      }
+
+      if (side === 'front') {
+        idCardStudioState.frontRawCanvas = c;
+        idCardStudioState.frontRot = 0;
+      } else {
+        idCardStudioState.backRawCanvas = c;
+        idCardStudioState.backRot = 0;
+      }
+      refreshIdCardStudioPreview();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function rotateIdCardSide(side) {
+  if (side === 'front') {
+    idCardStudioState.frontRot = (idCardStudioState.frontRot + 90) % 360;
+  } else {
+    idCardStudioState.backRot = (idCardStudioState.backRot + 90) % 360;
+  }
+  refreshIdCardStudioPreview();
+}
+
+function swapIdCardFrontAndBack() {
+  const tmpC = idCardStudioState.frontRawCanvas;
+  const tmpR = idCardStudioState.frontRot;
+  idCardStudioState.frontRawCanvas = idCardStudioState.backRawCanvas;
+  idCardStudioState.frontRot = idCardStudioState.backRot;
+  idCardStudioState.backRawCanvas = tmpC;
+  idCardStudioState.backRot = tmpR;
+  refreshIdCardStudioPreview();
+  showToast('↔️ Swapped Front & Back Sides');
+}
+
+function resetIdCardEnhancements() {
+  document.getElementById('idCardBrightSlider').value = 0;
+  document.getElementById('idCardContrastSlider').value = 10;
+  if (document.getElementById('idPhotoZoneBrightSlider')) {
+    document.getElementById('idPhotoZoneBrightSlider').value = 25;
+  }
+  if (document.getElementById('idPhotoZoneContrastSlider')) {
+    document.getElementById('idPhotoZoneContrastSlider').value = 15;
+  }
+  if (document.getElementById('chkIdPhotoZoneEnable')) {
+    document.getElementById('chkIdPhotoZoneEnable').checked = true;
+  }
+  const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_double_sided';
+  document.getElementById('idCardBorderMode').value = (mode === 'pvc_direct_cr80') ? 'none' : 'corner_marks_only';
+  document.getElementById('chkIdMirrorPrint').checked = false;
+  onIdPhotoZoneSliderInput();
+}
+
+function onIdPhotoZoneSliderInput() {
+  const pb = parseInt(document.getElementById('idPhotoZoneBrightSlider')?.value || '25', 10);
+  const pc = parseInt(document.getElementById('idPhotoZoneContrastSlider')?.value || '15', 10);
+  const lblB = document.getElementById('lblIdPhotoBrightVal');
+  const lblC = document.getElementById('lblIdPhotoContrastVal');
+  if (lblB) lblB.textContent = pb >= 0 ? `+${pb}%` : `${pb}%`;
+  if (lblC) lblC.textContent = pc >= 0 ? `+${pc}%` : `${pc}%`;
+
+  // Sync modal sliders if open
+  const mB = document.getElementById('idModalPhotoBrightSlider');
+  const mC = document.getElementById('idModalPhotoContrastSlider');
+  const mlB = document.getElementById('lblModalPhotoBrightVal');
+  const mlC = document.getElementById('lblModalPhotoContrastVal');
+  if (mB) mB.value = pb;
+  if (mC) mC.value = pc;
+  if (mlB) mlB.textContent = pb >= 0 ? `+${pb}%` : `${pb}%`;
+  if (mlC) mlC.textContent = pc >= 0 ? `+${pc}%` : `${pc}%`;
+
+  refreshIdCardStudioPreview();
+  renderIdPhotoZoneEditorCanvas();
+}
+
+function onIdModalPhotoZoneSliderInput() {
+  const pb = parseInt(document.getElementById('idModalPhotoBrightSlider')?.value || '25', 10);
+  const pc = parseInt(document.getElementById('idModalPhotoContrastSlider')?.value || '15', 10);
+  const mainB = document.getElementById('idPhotoZoneBrightSlider');
+  const mainC = document.getElementById('idPhotoZoneContrastSlider');
+  if (mainB) mainB.value = pb;
+  if (mainC) mainC.value = pc;
+  if (document.getElementById('chkIdPhotoZoneEnable')) {
+    document.getElementById('chkIdPhotoZoneEnable').checked = true;
+  }
+  onIdPhotoZoneSliderInput();
+}
+
+function resetIdPhotoZoneSliders() {
+  if (document.getElementById('idModalPhotoBrightSlider')) document.getElementById('idModalPhotoBrightSlider').value = 25;
+  if (document.getElementById('idModalPhotoContrastSlider')) document.getElementById('idModalPhotoContrastSlider').value = 15;
+  onIdModalPhotoZoneSliderInput();
+}
+
+function setIdPhotoZonePreset(preset) {
+  if (preset === 'aadhaar_left') {
+    idCardStudioState.photoZoneNorm = { x: 0.085, y: 0.23, w: 0.225, h: 0.45 };
+  } else if (preset === 'pan_left') {
+    idCardStudioState.photoZoneNorm = { x: 0.055, y: 0.27, w: 0.22, h: 0.44 };
+  } else if (preset === 'right_photo') {
+    idCardStudioState.photoZoneNorm = { x: 0.71, y: 0.23, w: 0.225, h: 0.45 };
+  }
+  idCardStudioState.photoZoneDrawMode = false;
+  if (document.getElementById('chkIdPhotoZoneEnable')) {
+    document.getElementById('chkIdPhotoZoneEnable').checked = true;
+  }
+  renderIdPhotoZoneEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function startDrawingNewIdPhotoZone() {
+  idCardStudioState.photoZoneDrawMode = true;
+  showToast('👉 Drag a box directly over the person\'s face/photo on the card!');
+}
+
+function openIdPhotoZoneAdjustModal() {
+  // If we were inside the PDF/Image crop modal, apply the latest Front/Back box crop first
+  if (idCardStudioState.pdfFullPageCanvas && (!idCardStudioState.frontRawCanvas || document.getElementById('idPdfCropModal')?.classList.contains('open'))) {
+    applyCropBoxesToRawCanvases();
+  }
+  if (!idCardStudioState.frontRawCanvas) {
+    showToast('⚠️ Please upload an ID card (or click "✨ Load Sample") first.', '#f59e0b');
+    return;
+  }
+  if (document.getElementById('chkIdPhotoZoneEnable')) {
+    document.getElementById('chkIdPhotoZoneEnable').checked = true;
+  }
+  onIdPhotoZoneSliderInput();
+  document.getElementById('idPhotoZoneModal').classList.add('open');
+  renderIdPhotoZoneEditorCanvas();
+}
+
+function renderIdPhotoZoneEditorCanvas() {
+  const edCanvas = document.getElementById('idPhotoZoneEditorCanvas');
+  if (!edCanvas || !idCardStudioState.frontRawCanvas) return;
+
+  // Build the Front Card tile with both whole-card and selective photo-zone enhancement
+  const previewTile = buildSingleCr80CardTile('front');
+  const W = edCanvas.width;
+  const H = edCanvas.height;
+  const ctx = edCanvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(previewTile, 0, 0, W, H);
+
+  // Draw the interactive GOLD selection box around the marked photo place
+  const pz = idCardStudioState.photoZoneNorm || { x: 0.085, y: 0.23, w: 0.225, h: 0.45 };
+  const bx = Math.round(pz.x * W);
+  const by = Math.round(pz.y * H);
+  const bw = Math.round(pz.w * W);
+  const bh = Math.round(pz.h * H);
+
+  ctx.save();
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([8, 5]);
+  ctx.strokeRect(bx, by, bw, bh);
+  ctx.setLineDash([]);
+
+  // Top label tag
+  const label = '🟡 PHOTO PLACE (Drag / Resize)';
+  ctx.font = '800 13px Inter, sans-serif';
+  const tw = ctx.measureText(label).width + 16;
+  const th = 22;
+  const ty = Math.max(2, by - th);
+  ctx.fillStyle = '#d97706';
+  ctx.fillRect(bx, ty, tw, th);
+  ctx.fillStyle = '#ffffff';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, bx + 8, ty + th / 2);
+
+  // 8 Resize Handles
+  const r = 6;
+  const handles = [
+    [bx, by], [bx + bw / 2, by], [bx + bw, by],
+    [bx, by + bh / 2],           [bx + bw, by + bh / 2],
+    [bx, by + bh], [bx + bw / 2, by + bh], [bx + bw, by + bh]
+  ];
+  handles.forEach(([hx, hy]) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(hx - r, hy - r, r * 2, r * 2);
+    ctx.strokeStyle = '#d97706';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(hx - r, hy - r, r * 2, r * 2);
+  });
+  ctx.restore();
+}
+
+function bindIdPhotoZoneEditorEvents() {
+  const edCanvas = document.getElementById('idPhotoZoneEditorCanvas');
+  if (!edCanvas) return;
+
+  const getNormPt = (e) => {
+    const rect = edCanvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width))),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)))
+    };
+  };
+
+  const hitTestZone = (pt, box) => {
+    const tol = 0.028;
+    const x1 = box.x, y1 = box.y, x2 = box.x + box.w, y2 = box.y + box.h;
+    const nearL = Math.abs(pt.x - x1) < tol && pt.y >= y1 - tol && pt.y <= y2 + tol;
+    const nearR = Math.abs(pt.x - x2) < tol && pt.y >= y1 - tol && pt.y <= y2 + tol;
+    const nearT = Math.abs(pt.y - y1) < tol && pt.x >= x1 - tol && pt.x <= x2 + tol;
+    const nearB = Math.abs(pt.y - y2) < tol && pt.x >= x1 - tol && pt.x <= x2 + tol;
+
+    if (nearT && nearL) return 'nw';
+    if (nearT && nearR) return 'ne';
+    if (nearB && nearL) return 'sw';
+    if (nearB && nearR) return 'se';
+    if (nearT) return 'n';
+    if (nearB) return 's';
+    if (nearL) return 'w';
+    if (nearR) return 'e';
+    if (pt.x >= x1 && pt.x <= x2 && pt.y >= y1 && pt.y <= y2) return 'move';
+    return null;
+  };
+
+  edCanvas.addEventListener('mousedown', (e) => {
+    if (!idCardStudioState.frontRawCanvas) return;
+    const pt = getNormPt(e);
+    const box = idCardStudioState.photoZoneNorm;
+    const hit = idCardStudioState.photoZoneDrawMode ? null : hitTestZone(pt, box);
+
+    if (hit) {
+      idCardStudioState.photoZoneDragAction = {
+        mode: hit,
+        startPt: pt,
+        origBox: { ...box }
+      };
+    } else {
+      // Clicking outside the box or after clicking "Draw New Photo Box" lets user drag a brand-new box over the photo
+      idCardStudioState.photoZoneDragAction = {
+        mode: 'draw',
+        startPt: pt,
+        origBox: { ...box }
+      };
+    }
+  });
+
+  edCanvas.addEventListener('mousemove', (e) => {
+    if (!idCardStudioState.frontRawCanvas) return;
+    const pt = getNormPt(e);
+    const act = idCardStudioState.photoZoneDragAction;
+    if (!act) {
+      const hit = hitTestZone(pt, idCardStudioState.photoZoneNorm);
+      if (idCardStudioState.photoZoneDrawMode) edCanvas.style.cursor = 'crosshair';
+      else if (hit === 'nw' || hit === 'se') edCanvas.style.cursor = 'nwse-resize';
+      else if (hit === 'ne' || hit === 'sw') edCanvas.style.cursor = 'nesw-resize';
+      else if (hit === 'n' || hit === 's') edCanvas.style.cursor = 'ns-resize';
+      else if (hit === 'w' || hit === 'e') edCanvas.style.cursor = 'ew-resize';
+      else if (hit === 'move') edCanvas.style.cursor = 'move';
+      else edCanvas.style.cursor = 'crosshair';
+      return;
+    }
+
+    const dx = pt.x - act.startPt.x;
+    const dy = pt.y - act.startPt.y;
+    const ob = act.origBox;
+    let nb = { ...ob };
+
+    if (act.mode === 'draw') {
+      nb.x = Math.min(act.startPt.x, pt.x);
+      nb.y = Math.min(act.startPt.y, pt.y);
+      nb.w = Math.max(0.05, Math.abs(pt.x - act.startPt.x));
+      nb.h = Math.max(0.05, Math.abs(pt.y - act.startPt.y));
+    } else if (act.mode === 'move') {
+      nb.x = Math.max(0, Math.min(1 - ob.w, ob.x + dx));
+      nb.y = Math.max(0, Math.min(1 - ob.h, ob.y + dy));
+    } else {
+      let x1 = ob.x, y1 = ob.y, x2 = ob.x + ob.w, y2 = ob.y + ob.h;
+      if (act.mode.includes('w')) x1 = Math.max(0, Math.min(x2 - 0.05, x1 + dx));
+      if (act.mode.includes('e')) x2 = Math.min(1, Math.max(x1 + 0.05, x2 + dx));
+      if (act.mode.includes('n')) y1 = Math.max(0, Math.min(y2 - 0.05, y1 + dy));
+      if (act.mode.includes('s')) y2 = Math.min(1, Math.max(y1 + 0.05, y2 + dy));
+      nb = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    }
+
+    idCardStudioState.photoZoneNorm = nb;
+    renderIdPhotoZoneEditorCanvas();
+    refreshIdCardStudioPreview();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!idCardStudioState.photoZoneDragAction) return;
+    idCardStudioState.photoZoneDragAction = null;
+    idCardStudioState.photoZoneDrawMode = false;
+    renderIdPhotoZoneEditorCanvas();
+    refreshIdCardStudioPreview();
+  });
+}
+
+function selectCleanIdPrintMode(mode) {
+  const sel = document.getElementById('idPrintModeSelect');
+  if (sel) sel.value = mode;
+  onIdCardPrintModeChange();
+}
+
+function onIdCardPrintModeChange() {
+  const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_double_sided';
+
+  const b4x6 = document.getElementById('btnIdMode4x6');
+  const bPvc = document.getElementById('btnIdModePvc');
+  const bA4 = document.getElementById('btnIdModeA4');
+
+  if (b4x6) {
+    const act = mode === '4x6_double_sided';
+    b4x6.className = act ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    b4x6.style.background = act ? '' : '#ffffff';
+  }
+  if (bPvc) {
+    const act = mode === 'pvc_direct_cr80';
+    bPvc.className = act ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bPvc.style.background = act ? '' : '#ffffff';
+  }
+  if (bA4) {
+    const act = (mode === 'a4_double_sided' || mode === 'a4_sheet');
+    bA4.className = act ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bA4.style.background = act ? '' : '#ffffff';
+  }
+
+  const sub4x6 = document.getElementById('idSubOpts4x6Clean');
+  const subPvc = document.getElementById('idSubOptsPvcClean');
+  const subA4 = document.getElementById('idSubOptsA4Clean');
+
+  if (sub4x6) sub4x6.style.display = (mode === '4x6_double_sided') ? 'block' : 'none';
+  if (subPvc) subPvc.style.display = (mode === 'pvc_direct_cr80') ? 'block' : 'none';
+  if (subA4) subA4.style.display = (mode === 'a4_double_sided' || mode === 'a4_sheet') ? 'block' : 'none';
+
+  // For Direct PVC Card, use no border (full bleed); for 4x6 and A4 paper, use Corner Crop Marks Only (no border touching card)
+  const borderEl = document.getElementById('idCardBorderMode');
+  if (borderEl) {
+    borderEl.value = (mode === 'pvc_direct_cr80') ? 'none' : 'corner_marks_only';
+  }
+
+  refreshIdCardStudioPreview();
+}
+
+function addCurrentIdCardToBatchQueue() {
+  if (!idCardStudioState.frontRawCanvas && !idCardStudioState.backRawCanvas) {
+    showToast('⚠️ Upload or crop an ID card first before saving to the queue.', '#f59e0b');
+    return;
+  }
+  if (idCardStudioState.a4BatchCards.length >= 10) {
+    showToast('ℹ️ Maximum 10 ID cards fit on 1 A4 sheet (2 columns × 5 rows).', '#f59e0b');
+    return;
+  }
+  idCardStudioState.a4BatchCards.push({
+    frontCanvas: buildSingleCr80CardTile('front'),
+    backCanvas: buildSingleCr80CardTile('back')
+  });
+  const count = idCardStudioState.a4BatchCards.length;
+  const lblA4 = document.getElementById('lblIdBatchCount');
+  const lbl4x6 = document.getElementById('lblId4x6QueueInfo');
+  if (lblA4) lblA4.textContent = `Queue: ${count} Card(s) Saved`;
+  if (lbl4x6) lbl4x6.textContent = `Queue: ${count} Card(s) Saved for Print`;
+
+  // Auto-switch 4x6 to 2 cards or A4 count to match saved queue
+  if (count >= 2 && document.getElementById('idDoubleSidedSlots')) {
+    document.getElementById('idDoubleSidedSlots').value = '2_stacked';
+  }
+  if (document.getElementById('idA4CardCountSelect')) {
+    document.getElementById('idA4CardCountSelect').value = String(Math.min(10, count));
+  }
+
+  refreshIdCardStudioPreview();
+  showToast(`➕ Saved Card #${count}! You can now upload the next customer's ID card.`);
+}
+
+function addCurrentIdCardToA4Batch() {
+  addCurrentIdCardToBatchQueue();
+}
+
+function clearIdCardA4Batch() {
+  idCardStudioState.a4BatchCards = [];
+  const lblA4 = document.getElementById('lblIdBatchCount');
+  const lbl4x6 = document.getElementById('lblId4x6QueueInfo');
+  if (lblA4) lblA4.textContent = 'Queue: 1 Card Loaded';
+  if (lbl4x6) lbl4x6.textContent = "Want 2 different people's cards?";
+  refreshIdCardStudioPreview();
+}
+
+function loadSampleIdCardDemo() {
+  const makeSampleSide = (isFront) => {
+    const c = document.createElement('canvas');
+    c.width = 1011;
+    c.height = 638;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+
+    // Top tricolor header band
+    ctx.fillStyle = isFront ? '#ea580c' : '#1e3a8a';
+    ctx.fillRect(0, 0, c.width, 82);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(0, 82, c.width, 14);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 30px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(isFront ? 'GOVERNMENT OF INDIA — SAMPLE ID CARD (FRONT)' : 'UNIQUE IDENTIFICATION AUTHORITY — ADDRESS (BACK)', c.width / 2, 52);
+
+    if (isFront) {
+      // Sample portrait box
+      ctx.fillStyle = '#dbeafe';
+      ctx.fillRect(46, 132, 210, 260);
+      ctx.strokeStyle = '#1e40af';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(46, 132, 210, 260);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.font = '800 22px Inter, sans-serif';
+      ctx.fillText('PHOTO', 151, 270);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 32px Inter, sans-serif';
+      ctx.fillText('சுந்தர் ராஜன் / SUNDAR RAJAN', 290, 175);
+      ctx.font = '700 26px Inter, sans-serif';
+      ctx.fillStyle = '#334155';
+      ctx.fillText('பிறந்த தேதி / DOB : 18/08/1992', 290, 232);
+      ctx.fillText('பாலினம் / Gender : ஆண் / MALE', 290, 285);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 52px monospace';
+      ctx.fillText('4829 6104 9382', c.width / 2, 525);
+    } else {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '800 27px Inter, sans-serif';
+      ctx.fillText('முகவரி / Address:', 52, 165);
+      ctx.font = '600 24px Inter, sans-serif';
+      ctx.fillStyle = '#1e293b';
+      ctx.fillText('த/பெ: முருகன், 45, காந்தி ரோடு,', 52, 215);
+      ctx.fillText('அண்ணா நகர், மதுரை, தமிழ்நாடு - 625020', 52, 260);
+      ctx.fillText('S/O: MURUGAN, 45, GANDHI ROAD,', 52, 325);
+      ctx.fillText('ANNA NAGAR, MADURAI, TAMIL NADU - 625020', 52, 370);
+
+      // Sample QR box on right
+      if (window.OfflineQR) {
+        const qrC = document.createElement('canvas');
+        window.OfflineQR.renderToCanvas('SAMPLE-ID-482961049382-MADURAI', qrC, 220, 1);
+        ctx.drawImage(qrC, 735, 160, 225, 225);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 48px monospace';
+      ctx.fillText('4829 6104 9382', c.width / 2, 525);
+    }
+
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(0, 565);
+    ctx.lineTo(c.width, 565);
+    ctx.stroke();
+    return c;
+  };
+
+  idCardStudioState.frontRawCanvas = makeSampleSide(true);
+  idCardStudioState.backRawCanvas = makeSampleSide(false);
+  idCardStudioState.frontRot = 0;
+  idCardStudioState.backRot = 0;
+  refreshIdCardStudioPreview();
+  showToast('✨ Loaded Sample Front & Back ID Card (85.6 × 54.0 mm)');
+}
+
+function clearIdCardPrinterAll() {
+  idCardStudioState.pdfFile = null;
+  idCardStudioState.pdfFullPageCanvas = null;
+  idCardStudioState.frontRawCanvas = null;
+  idCardStudioState.backRawCanvas = null;
+  idCardStudioState.a4BatchCards = [];
+  const f1 = document.getElementById('idPdfFileInput');
+  const f2 = document.getElementById('idFrontImgInput');
+  const f3 = document.getElementById('idBackImgInput');
+  if (f1) f1.value = '';
+  if (f2) f2.value = '';
+  if (f3) f3.value = '';
+  refreshIdCardStudioPreview();
+  showToast('🧹 Cleared ID Card Print Studio');
+}
+
+/**
+ * Builds an exact 600 DPI CR80 Card Tile (85.6 mm x 54.0 mm = 2022 x 1276 px)
+ * with brightness/contrast enhancement and rotation applied.
+ */
+function buildSingleCr80CardTile(side) {
+  const DPI = 600;
+  const MM_TO_PX = DPI / 25.4;
+  const cardW = Math.round(85.6 * MM_TO_PX); // 2022 px
+  const cardH = Math.round(54.0 * MM_TO_PX); // 1276 px
+
+  const tile = document.createElement('canvas');
+  tile.width = cardW;
+  tile.height = cardH;
+  const ctx = tile.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, cardW, cardH);
+
+  const src = side === 'front' ? idCardStudioState.frontRawCanvas : idCardStudioState.backRawCanvas;
+  const rot = (side === 'front' ? idCardStudioState.frontRot : idCardStudioState.backRot) % 360;
+
+  if (!src) {
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 8;
+    ctx.setLineDash([24, 16]);
+    ctx.strokeRect(24, 24, cardW - 48, cardH - 48);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#64748b';
+    ctx.font = '800 64px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(side === 'front' ? 'FRONT ID CARD (85.6 × 54.0 mm)' : 'BACK ID CARD (85.6 × 54.0 mm)', cardW / 2, cardH / 2 - 35);
+    ctx.font = '600 42px Inter, sans-serif';
+    ctx.fillText('Upload e-Card PDF or Image on the Left (or Click "Load Sample")', cardW / 2, cardH / 2 + 45);
+    return tile;
+  }
+
+  const brightVal = parseInt(document.getElementById('idCardBrightSlider')?.value || '0', 10);
+  const contrastVal = parseInt(document.getElementById('idCardContrastSlider')?.value || '10', 10);
+  const bMult = 1 + brightVal / 100;
+  const cMult = 1 + contrastVal / 100;
+
+  // Step 1: Render rotated & enhanced source into a raw 2022x1276 canvas
+  const rawOriented = document.createElement('canvas');
+  rawOriented.width = cardW;
+  rawOriented.height = cardH;
+  const rCtx = rawOriented.getContext('2d');
+  rCtx.imageSmoothingEnabled = true;
+  rCtx.imageSmoothingQuality = 'high';
+  rCtx.fillStyle = '#ffffff';
+  rCtx.fillRect(0, 0, cardW, cardH);
+
+  rCtx.save();
+  rCtx.filter = `brightness(${bMult.toFixed(2)}) contrast(${cMult.toFixed(2)})`;
+  rCtx.translate(cardW / 2, cardH / 2);
+  rCtx.rotate((rot * Math.PI) / 180);
+  if (rot === 90 || rot === 270) {
+    rCtx.drawImage(src, -cardH / 2, -cardW / 2, cardH, cardW);
+  } else {
+    rCtx.drawImage(src, -cardW / 2, -cardH / 2, cardW, cardH);
+  }
+  rCtx.restore();
+
+  // SELECTIVE PHOTO PLACE ALONE BRIGHTNESS & CONTRAST BOOST (on Front ID Card)
+  const photoZoneEnabled = document.getElementById('chkIdPhotoZoneEnable')?.checked !== false;
+  const photoBrightVal = parseInt(document.getElementById('idPhotoZoneBrightSlider')?.value || '0', 10);
+  const photoContrastVal = parseInt(document.getElementById('idPhotoZoneContrastSlider')?.value || '0', 10);
+
+  if (side === 'front' && photoZoneEnabled && (photoBrightVal !== 0 || photoContrastVal !== 0)) {
+    const pz = idCardStudioState.photoZoneNorm || { x: 0.085, y: 0.23, w: 0.225, h: 0.45 };
+    const zx = Math.max(0, Math.round(pz.x * cardW));
+    const zy = Math.max(0, Math.round(pz.y * cardH));
+    const zw = Math.max(10, Math.min(cardW - zx, Math.round(pz.w * cardW)));
+    const zh = Math.max(10, Math.min(cardH - zy, Math.round(pz.h * cardH)));
+
+    const totalB = Math.max(0.2, bMult * (1 + photoBrightVal / 100));
+    const totalC = Math.max(0.2, cMult * (1 + photoContrastVal / 100));
+
+    rCtx.save();
+    rCtx.beginPath();
+    rCtx.rect(zx, zy, zw, zh);
+    rCtx.clip();
+    rCtx.fillStyle = '#ffffff';
+    rCtx.fillRect(zx, zy, zw, zh);
+    rCtx.filter = `brightness(${totalB.toFixed(2)}) contrast(${totalC.toFixed(2)})`;
+    rCtx.translate(cardW / 2, cardH / 2);
+    rCtx.rotate((rot * Math.PI) / 180);
+    if (rot === 90 || rot === 270) {
+      rCtx.drawImage(src, -cardH / 2, -cardW / 2, cardH, cardW);
+    } else {
+      rCtx.drawImage(src, -cardW / 2, -cardH / 2, cardW, cardH);
+    }
+    rCtx.restore();
+  }
+
+  // Draw the full crisp card at 1:1 exact alignment so horizontal header bands & bottom red lines stay 100% straight!
+  ctx.drawImage(rawOriented, 0, 0);
+
+  return tile;
+}
+
+/**
+ * Draws an ID card tile on the 4x6 or A4 print sheet keeping 100% of the inner card text/letters
+ * safely inside the exact 85.6 x 54.0 mm box (x, y, w, h), while adding a smooth, blur-filtered
+ * +1.5mm background-color bleed halo OUTSIDE the 85.6 x 54.0 mm box!
+ *
+ * Why this solves both problems at once:
+ *  1) 100% of the card's inner letters stay inside the 85.6 x 54.0 mm die-cutter boundary (zero letters cut!).
+ *  2) The outer +1.5mm bleed halo uses a horizontal blur on the top/bottom strips and a tiny vertical blur
+ *     on the left/right strips, which melts away any letter tips near the edge into a pure, smooth background color
+ *     while keeping horizontal header bands (orange/green) and bottom lines (red) 100% straight at the exact Y level!
+ */
+function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirrorMode) {
+  const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'bleed_smooth_pad';
+  const bleedPx = (borderMode !== 'none' && bleedMode !== 'none')
+    ? Math.max(12, Math.round(w * (1.5 / 85.6)))
+    : 0;
+
+  // Step 1: Paint the smooth +1.5mm Outer Background-Color Bleed Halo outside (x, y, w, h)
+  if (bleedPx > 0 && tileCanvas) {
+    const sw = tileCanvas.width;
+    const sh = tileCanvas.height;
+    const sampleInset = Math.max(2, Math.round(sw * 0.002));
+    const sampleStrip = Math.max(4, Math.round(sw * 0.004));
+
+    // Downsample top & bottom edge strips to 24x1 px so any white text tips near the top/bottom edge
+    // average into a smooth solid background color without vertical barcode streaks!
+    const hStrip = document.createElement('canvas');
+    hStrip.width = 24;
+    hStrip.height = 1;
+    const hCtx = hStrip.getContext('2d');
+    hCtx.imageSmoothingEnabled = true;
+
+    // Top outer bleed halo (y - bleedPx .. y)
+    hCtx.clearRect(0, 0, 24, 1);
+    hCtx.drawImage(tileCanvas, 0, sampleInset, sw, sampleStrip, 0, 0, 24, 1);
+    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y - bleedPx, w + bleedPx * 2, bleedPx + 2);
+
+    // Bottom outer bleed halo (y + h .. y + h + bleedPx)
+    hCtx.clearRect(0, 0, 24, 1);
+    hCtx.drawImage(tileCanvas, 0, sh - sampleInset - sampleStrip, sw, sampleStrip, 0, 0, 24, 1);
+    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y + h - 2, w + bleedPx * 2, bleedPx + 2);
+
+    // Left & Right outer bleed halos: keep full vertical resolution (sh) so horizontal header bands (orange/green)
+    // and bottom red lines stay at the exact same Y height with ZERO step, while sampling a 1px vertical column
+    // so horizontal pattern texture doesn't streak!
+    const vStrip = document.createElement('canvas');
+    vStrip.width = 1;
+    vStrip.height = sh;
+    const vCtx = vStrip.getContext('2d');
+    vCtx.imageSmoothingEnabled = true;
+
+    // Left outer bleed halo (x - bleedPx .. x)
+    vCtx.clearRect(0, 0, 1, sh);
+    vCtx.drawImage(tileCanvas, sampleInset, 0, sampleStrip, sh, 0, 0, 1, sh);
+    ctx.drawImage(vStrip, 0, 0, 1, sh, x - bleedPx, y, bleedPx + 2, h);
+
+    // Right outer bleed halo (x + w .. x + w + bleedPx)
+    vCtx.clearRect(0, 0, 1, sh);
+    vCtx.drawImage(tileCanvas, sw - sampleInset - sampleStrip, 0, sampleStrip, sh, 0, 0, 1, sh);
+    ctx.drawImage(vStrip, 0, 0, 1, sh, x + w - 2, y, bleedPx + 2, h);
+  }
+
+  // Step 2: Draw the 100% uncropped card inside the exact 85.6 x 54.0 mm box (x, y, w, h)
+  // so NOT A SINGLE INNER LETTER is ever pushed outside the die-cutter line!
+  ctx.save();
+  if (mirrorMode) {
+    ctx.translate(x + w, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(tileCanvas, 0, 0, w, h);
+  } else {
+    ctx.drawImage(tileCanvas, x, y, w, h);
+  }
+  ctx.restore();
+
+  if (borderMode === 'corner_marks_only') {
+    // OPTION 3: Corner Crop Marks Only (NO border line touching the card at all!)
+    // Placed outside the +1.5mm bleed zone, pointing directly at the true 85.6 x 54.0 mm die-cutter corner lines (x, y, w, h)!
+    ctx.save();
+    const gap = Math.max(10, bleedPx + 8); // Sit cleanly outside the +1.5mm bleed zone
+    const tick = Math.max(28, Math.round(w * (1.6 / 85.6)));
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = Math.max(3, Math.round(w * 0.002));
+    ctx.beginPath();
+    // Top-left corner marks (pointing at exact x, y)
+    ctx.moveTo(x - gap - tick, y); ctx.lineTo(x - gap, y);
+    ctx.moveTo(x, y - gap - tick); ctx.lineTo(x, y - gap);
+    // Top-right corner marks (pointing at exact x + w, y)
+    ctx.moveTo(x + w + gap, y); ctx.lineTo(x + w + gap + tick, y);
+    ctx.moveTo(x + w, y - gap - tick); ctx.lineTo(x + w, y - gap);
+    // Bottom-left corner marks (pointing at exact x, y + h)
+    ctx.moveTo(x - gap - tick, y + h); ctx.lineTo(x - gap, y + h);
+    ctx.moveTo(x, y + h + gap); ctx.lineTo(x, y + h + gap + tick);
+    // Bottom-right corner marks (pointing at exact x + w, y + h)
+    ctx.moveTo(x + w + gap, y + h); ctx.lineTo(x + w + gap + tick, y + h);
+    ctx.moveTo(x + w, y + h + gap); ctx.lineTo(x + w, y + h + gap + tick);
+    ctx.stroke();
+    ctx.restore();
+  } else if (borderMode === 'thin_border_marks') {
+    ctx.save();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, y, w, h);
+
+    // Scissor / Die-Cut L-Corner ticks outside the card
+    const tick = 22;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(x - tick, y); ctx.lineTo(x - 4, y);
+    ctx.moveTo(x, y - tick); ctx.lineTo(x, y - 4);
+    // Top-right
+    ctx.moveTo(x + w + 4, y); ctx.lineTo(x + w + tick, y);
+    ctx.moveTo(x + w, y - tick); ctx.lineTo(x + w, y - 4);
+    // Bottom-left
+    ctx.moveTo(x - tick, y + h); ctx.lineTo(x - 4, y + h);
+    ctx.moveTo(x, y + h + 4); ctx.lineTo(x, y + h + tick);
+    // Bottom-right
+    ctx.moveTo(x + w + 4, y + h); ctx.lineTo(x + w + tick, y + h);
+    ctx.moveTo(x + w, y + h + 4); ctx.lineTo(x + w, y + h + tick);
+    ctx.stroke();
+    ctx.restore();
+  } else if (borderMode === 'rounded_cr80') {
+    ctx.save();
+    const r = Math.round(w * (3.18 / 85.6)); // Exact 3.18mm CR80 corner radius
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function refreshIdCardStudioPreview() {
+  const brightVal = parseInt(document.getElementById('idCardBrightSlider')?.value || '0', 10);
+  const contrastVal = parseInt(document.getElementById('idCardContrastSlider')?.value || '10', 10);
+  const bLbl = document.getElementById('lblIdBrightVal');
+  const cLbl = document.getElementById('lblIdContrastVal');
+  if (bLbl) bLbl.textContent = (brightVal >= 0 ? `+${brightVal}%` : `${brightVal}%`);
+  if (cLbl) cLbl.textContent = (contrastVal >= 0 ? `+${contrastVal}%` : `${contrastVal}%`);
+
+  const frontTile = buildSingleCr80CardTile('front');
+  const backTile = buildSingleCr80CardTile('back');
+
+  // Update mini front & back preview canvases
+  const miniF = document.getElementById('idMiniFrontCanvas');
+  const miniB = document.getElementById('idMiniBackCanvas');
+  if (miniF) {
+    miniF.width = 514;
+    miniF.height = 324;
+    miniF.getContext('2d').drawImage(frontTile, 0, 0, 514, 324);
+  }
+  if (miniB) {
+    miniB.width = 514;
+    miniB.height = 324;
+    miniB.getContext('2d').drawImage(backTile, 0, 0, 514, 324);
+  }
+
+  const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_portrait';
+  const foldMode = document.getElementById('id6x4FoldMode')?.value || 'standard_gap';
+  const sidesToPrint = document.getElementById('idSidesToPrint')?.value || 'both';
+  const borderMode = document.getElementById('idCardBorderMode')?.value || 'thin_border_marks';
+  const mirrorMode = !!document.getElementById('chkIdMirrorPrint')?.checked;
+
+  const mainCanvas = document.getElementById('idCardMainSheetCanvas');
+  const page2Canvas = document.getElementById('idCardPage2Canvas');
+  const cap1 = document.getElementById('lblIdSheetPage1Cap');
+  const cap2 = document.getElementById('lblIdSheetPage2Cap');
+  const headEl = document.getElementById('lblIdPreviewHeading');
+  const subEl = document.getElementById('lblIdPreviewSub');
+  const badgeEl = document.getElementById('lblIdModeBadge');
+  const stageGrid = document.getElementById('idDualSheetStageGrid');
+  const col2 = document.getElementById('idSheetCol2');
+  const btnStage1 = document.getElementById('btnStagePrintSide1');
+  if (!mainCanvas) return;
+
+  // Always show Side 1 (Front) & Side 2 (Back) side-by-side!
+  if (stageGrid) stageGrid.style.gridTemplateColumns = '1fr 1fr';
+  if (col2) col2.style.display = 'flex';
+  if (btnStage1) btnStage1.style.display = 'inline-flex';
+  if (page2Canvas) page2Canvas.style.display = 'block';
+
+  // Build helper list of card pairs (uses saved batch queue + current active card)
+  const getCardsForCount = (targetCount) => {
+    const baseList = idCardStudioState.a4BatchCards.length > 0
+      ? [...idCardStudioState.a4BatchCards]
+      : [];
+    // If current card isn't saved yet or we need more to fill targetCount, pad with current card
+    const currentPair = { frontCanvas: frontTile, backCanvas: backTile };
+    if (baseList.length === 0) {
+      baseList.push(currentPair);
+    }
+    const result = [];
+    for (let i = 0; i < targetCount; i++) {
+      result.push(baseList[i] || currentPair);
+    }
+    return result;
+  };
+
+  // MODE 1: 4x6 PAPER (FRONT ON SIDE 1, FLIP PAPER & BACK ON SIDE 2 — 1 OR 2 CARDS AT A TIME)
+  if (mode === '4x6_double_sided') {
+    const DPI = 600;
+    const MM_TO_PX = DPI / 25.4;
+    const portraitW = Math.round(101.6 * MM_TO_PX); // 2400 px (4.0 in)
+    const portraitH = Math.round(152.4 * MM_TO_PX); // 3600 px (6.0 in)
+    const cardW = Math.round(85.6 * MM_TO_PX);      // 2022 px (85.6 mm)
+    const cardH = Math.round(54.0 * MM_TO_PX);      // 1276 px (54.0 mm)
+
+    const slotsMode = document.getElementById('idDoubleSidedSlots')?.value || '1_centered';
+    const numCardsOn4x6 = slotsMode === '2_stacked' ? 2 : 1;
+    const cardsList = getCardsForCount(numCardsOn4x6);
+
+    const compose4x6Side = (destCanvas, isBackSide) => {
+      destCanvas.width = portraitW;
+      destCanvas.height = portraitH;
+      const ctx = destCanvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, portraitW, portraitH);
+
+      const gapPx = Math.round(10.0 * MM_TO_PX);
+      const totalH = cardH * 2 + gapPx;
+      const bShiftXMm = isBackSide ? (parseFloat(document.getElementById('idBackShiftX')?.value || '0') || 0) : 0;
+      const bShiftYMm = isBackSide ? (parseFloat(document.getElementById('idBackShiftY')?.value || '0') || 0) : 0;
+      const startX = Math.round((portraitW - cardW) / 2 + bShiftXMm * MM_TO_PX);
+      const topSlotY = Math.round((portraitH - totalH) / 2 + bShiftYMm * MM_TO_PX);
+
+      if (numCardsOn4x6 === 2) {
+        // 2 Cards stacked Top & Bottom on 4x6 paper
+        const cTop = isBackSide ? cardsList[0].backCanvas : cardsList[0].frontCanvas;
+        const cBot = isBackSide ? cardsList[1].backCanvas : cardsList[1].frontCanvas;
+
+        drawCardWithGuidesOnSheet(ctx, cTop, startX, topSlotY, cardW, cardH, borderMode, false);
+        drawCardWithGuidesOnSheet(ctx, cBot, startX, topSlotY + cardH + gapPx, cardW, cardH, borderMode, false);
+      } else {
+        // 1 Card placed at the TOP slot of the 4x6 paper (so the bottom half of the 4x6 sheet stays clean & reusable!)
+        const cSingle = isBackSide ? cardsList[0].backCanvas : cardsList[0].frontCanvas;
+        drawCardWithGuidesOnSheet(ctx, cSingle, startX, topSlotY, cardW, cardH, borderMode, false);
+      }
+    };
+
+    compose4x6Side(mainCanvas, false);
+    if (page2Canvas) compose4x6Side(page2Canvas, true);
+
+    if (headEl) headEl.textContent = `Live 4×6 Paper Preview (${numCardsOn4x6} Card${numCardsOn4x6 > 1 ? 's' : ''} — Side 1 Front & Side 2 Back)`;
+    if (subEl) subEl.textContent = 'Step 1: Print Front Side ➡️ Step 2: Flip 4×6 Paper & Print Back Side ➡️ 300GSM Laminate ➡️ Cut with ID Card Cutter.';
+    if (badgeEl) badgeEl.textContent = `🖼️ 4×6" Paper (${numCardsOn4x6} Card${numCardsOn4x6 > 1 ? 's' : ''})`;
+    if (cap1) cap1.textContent = `SIDE 1 OF 4×6 PAPER: FRONT (${numCardsOn4x6} CARD${numCardsOn4x6 > 1 ? 'S' : ''})`;
+    if (cap2) cap2.textContent = `SIDE 2 OF 4×6 PAPER (FLIP): BACK (${numCardsOn4x6} CARD${numCardsOn4x6 > 1 ? 'S' : ''})`;
+
+    idCardStudioState.lastSheetMeta = {
+      mode,
+      pageCssSize: '4in 6in portrait',
+      widthMm: 101.6,
+      heightMm: 152.4,
+      orientation: 'portrait',
+      twoPage: true
+    };
+    return;
+  }
+
+  // MODE 2: DIRECT CR80 PVC CARD PRINTER (85.6 mm x 54.0 mm NATIVE CARD SIZE @ 600 DPI)
+  if (mode === 'pvc_direct_cr80') {
+    mainCanvas.width = frontTile.width;  // 2022 px
+    mainCanvas.height = frontTile.height; // 1276 px
+    const ctx1 = mainCanvas.getContext('2d');
+    ctx1.fillStyle = '#ffffff';
+    ctx1.fillRect(0, 0, mainCanvas.width, mainCanvas.height);
+    drawCardWithGuidesOnSheet(ctx1, frontTile, 0, 0, mainCanvas.width, mainCanvas.height, 'none', false);
+
+    if (page2Canvas) {
+      page2Canvas.width = backTile.width;
+      page2Canvas.height = backTile.height;
+      const ctx2 = page2Canvas.getContext('2d');
+      ctx2.fillStyle = '#ffffff';
+      ctx2.fillRect(0, 0, page2Canvas.width, page2Canvas.height);
+      drawCardWithGuidesOnSheet(ctx2, backTile, 0, 0, page2Canvas.width, page2Canvas.height, 'none', false);
+    }
+    if (cap1) cap1.textContent = 'SIDE 1: DIRECT PVC FRONT (85.6 × 54.0 mm)';
+    if (cap2) cap2.textContent = 'SIDE 2: DIRECT PVC BACK (85.6 × 54.0 mm)';
+    if (headEl) headEl.textContent = 'Direct CR80 PVC Card Printer Preview (85.6 × 54.0 mm @ 600 DPI)';
+    if (subEl) subEl.textContent = 'Side 1 = Front PVC Card, Side 2 = Back PVC Card (Full Bleed 85.6 × 54.0 mm).';
+    if (badgeEl) badgeEl.textContent = '💳 Direct CR80 PVC (85.6×54.0 mm)';
+
+    idCardStudioState.lastSheetMeta = {
+      mode,
+      pageCssSize: '85.6mm 54mm landscape',
+      widthMm: 85.6,
+      heightMm: 54.0,
+      orientation: 'landscape',
+      twoPage: true
+    };
+    return;
+  }
+
+  // MODE 3: A4 PAPER DOUBLE-SIDED (1 TO 10 CARDS AT A TIME — SIDE 1 ALL FRONTS, SIDE 2 ALL BACKS REGISTERED FOR FLIP!)
+  const DPI = 400;
+  const MM_TO_PX = DPI / 25.4;
+  const a4W = Math.round(210 * MM_TO_PX); // 3307 px
+  const a4H = Math.round(297 * MM_TO_PX); // 4677 px
+  const cardW = Math.round(85.6 * MM_TO_PX); // 1348 px
+  const cardH = Math.round(54.0 * MM_TO_PX); // 850 px
+
+  const selectedA4Count = Math.max(1, Math.min(10, parseInt(document.getElementById('idA4CardCountSelect')?.value || '10', 10) || 10));
+  const cardsList = getCardsForCount(selectedA4Count);
+
+  // 2 Columns x 5 Rows Grid symmetrically centered on 210mm x 297mm A4 page
+  // Notice: Because the 2 columns are centered on 210mm (Left margin == Right margin),
+  // when you flip the A4 paper horizontally to print Side 2 (the Back side),
+  // Column 0 on Side 1 aligns 100% with Column 1 on Side 2, and Column 1 on Side 1 aligns 100% with Column 0 on Side 2!
+  const colGapPx = Math.round(10.0 * MM_TO_PX);
+  const rowGapPx = Math.round(3.5 * MM_TO_PX);
+  const gridW = cardW * 2 + colGapPx;
+  const startX = Math.round((a4W - gridW) / 2); // Exact equal left & right margin (14.4 mm each side)
+  const topMarginPx = Math.round(6.5 * MM_TO_PX);
+
+  const composeA4Side = (destCanvas, isBackSide) => {
+    destCanvas.width = a4W;
+    destCanvas.height = a4H;
+    const ctx = destCanvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, a4W, a4H);
+
+    const bShiftXMm = isBackSide ? (parseFloat(document.getElementById('idBackShiftX')?.value || '0') || 0) : 0;
+    const bShiftYMm = isBackSide ? (parseFloat(document.getElementById('idBackShiftY')?.value || '0') || 0) : 0;
+    const shiftXPx = Math.round(bShiftXMm * MM_TO_PX);
+    const shiftYPx = Math.round(bShiftYMm * MM_TO_PX);
+
+    for (let i = 0; i < selectedA4Count; i++) {
+      const r = Math.floor(i / 2);
+      const c = i % 2;
+      // On Side 2 (Back Side of flipped A4 paper), mirror the column index (0 <-> 1) so Back lands directly behind Front!
+      const effectiveCol = isBackSide ? (1 - c) : c;
+      const px = startX + effectiveCol * (cardW + colGapPx) + shiftXPx;
+      const py = topMarginPx + r * (cardH + rowGapPx) + shiftYPx;
+      const tile = isBackSide ? cardsList[i].backCanvas : cardsList[i].frontCanvas;
+      drawCardWithGuidesOnSheet(ctx, tile, px, py, cardW, cardH, borderMode, false);
+    }
+  };
+
+  composeA4Side(mainCanvas, false);
+  if (page2Canvas) composeA4Side(page2Canvas, true);
+
+  if (headEl) headEl.textContent = `Live A4 Paper Preview (${selectedA4Count} Card${selectedA4Count > 1 ? 's' : ''} — Side 1 All Fronts & Side 2 All Backs)`;
+  if (subEl) subEl.textContent = `Prints ${selectedA4Count} Card(s) on A4 (Max 10 Cards = 2×5 Grid). Flip A4 paper horizontally for Side 2 -> 300GSM Laminate -> Punch with ID Cutter!`;
+  if (badgeEl) badgeEl.textContent = `📄 A4 Paper (${selectedA4Count} of 10 Cards)`;
+  if (cap1) cap1.textContent = `SIDE 1 OF A4 PAPER: ${selectedA4Count} FRONT CARD(S)`;
+  if (cap2) cap2.textContent = `SIDE 2 OF A4 PAPER (FLIP): ${selectedA4Count} BACK CARD(S)`;
+
+  idCardStudioState.lastSheetMeta = {
+    mode: 'a4_double_sided',
+    pageCssSize: 'A4 portrait',
+    widthMm: 210.0,
+    heightMm: 297.0,
+    orientation: 'portrait',
+    twoPage: true
+  };
+}
+
+let idCardStep1PaidTimestamp = 0;
+
+function printIdCardSingleSide(whichSide) {
+  const isBack = whichSide === 'back';
+  // If user already paid for Step 1 (Front) within the last 15 minutes, Step 2 (Back of the same card) is free!
+  const withinPairWindow = isBack && (Date.now() - idCardStep1PaidTimestamp < 15 * 60 * 1000);
+  if (!withinPairWindow) {
+    if (!deductWalletForCurrentApp(`Print ID Card ${isBack ? 'Back Side' : 'Front Side'}`)) return;
+    if (!isBack) idCardStep1PaidTimestamp = Date.now();
+  } else {
+    idCardStep1PaidTimestamp = 0;
+    showToast('🔄 Printing Step 2 (Back Side of Card) — 0 Extra Credits Deducted!');
+  }
+
+  refreshIdCardStudioPreview();
+  const meta = idCardStudioState.lastSheetMeta || {
+    pageCssSize: '4in 6in portrait',
+    widthMm: 101.6,
+    heightMm: 152.4,
+    twoPage: true
+  };
+  const targetCanvas = isBack
+    ? (document.getElementById('idCardPage2Canvas') || document.getElementById('idCardMainSheetCanvas'))
+    : document.getElementById('idCardMainSheetCanvas');
+
+  triggerPortalDirectPrint([targetCanvas.toDataURL('image/png')], meta.pageCssSize, meta.widthMm, meta.heightMm);
+}
+
+function printIdCardStudioDirectly() {
+  if (!deductWalletForCurrentApp('Direct Print ID Card (6×4 Sheet / Direct PVC)')) return;
+  refreshIdCardStudioPreview();
+  const meta = idCardStudioState.lastSheetMeta || {
+    pageCssSize: '4in 6in portrait',
+    widthMm: 101.6,
+    heightMm: 152.4,
+    twoPage: false
+  };
+  const c1 = document.getElementById('idCardMainSheetCanvas');
+  const urls = [c1.toDataURL('image/png')];
+  if (meta.twoPage) {
+    const c2 = document.getElementById('idCardPage2Canvas');
+    if (c2) urls.push(c2.toDataURL('image/png'));
+  }
+  triggerPortalDirectPrint(urls, meta.pageCssSize, meta.widthMm, meta.heightMm);
+}
+
+function downloadIdCardStudioPDF() {
+  if (!deductWalletForCurrentApp('Download 600 DPI ID Card Print PDF')) return;
+  try {
+    refreshIdCardStudioPreview();
+    const meta = idCardStudioState.lastSheetMeta || {
+      mode: '4x6_double_sided',
+      widthMm: 101.6,
+      heightMm: 152.4,
+      orientation: 'portrait',
+      twoPage: true
+    };
+    const c1 = document.getElementById('idCardMainSheetCanvas');
+    const jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+    const pdf = new jsPDFCtor({
+      orientation: meta.orientation,
+      unit: 'mm',
+      format: [meta.widthMm, meta.heightMm],
+      compress: true
+    });
+    pdf.addImage(c1.toDataURL('image/jpeg', 0.96), 'JPEG', 0, 0, meta.widthMm, meta.heightMm);
+
+    if (meta.twoPage) {
+      const c2 = document.getElementById('idCardPage2Canvas');
+      if (c2) {
+        pdf.addPage([meta.widthMm, meta.heightMm], meta.orientation);
+        pdf.addImage(c2.toDataURL('image/jpeg', 0.96), 'JPEG', 0, 0, meta.widthMm, meta.heightMm);
+      }
+    }
+    const pdfBlob = pdf.output('blob');
+    triggerReliableDownload(pdfBlob, `RAGAI_ID_Card_${meta.mode}_600DPI_${Date.now()}.pdf`);
+    showToast('✅ Downloaded 600 DPI ID Card Print-Ready PDF!');
+  } catch (err) {
+    showToast('⚠️ PDF download error: ' + (err.message || err), '#e11d48');
+  }
+}
+
+function downloadIdCardStudioJPG() {
+  if (!deductWalletForCurrentApp('Download 600 DPI ID Card Print JPG')) return;
+  try {
+    refreshIdCardStudioPreview();
+    const meta = idCardStudioState.lastSheetMeta || { mode: '4x6_double_sided', twoPage: true };
+    const c1 = document.getElementById('idCardMainSheetCanvas');
+
+    const name1 = meta.twoPage
+      ? `RAGAI_ID_Card_${meta.mode}_SIDE1_FRONT_600DPI.jpg`
+      : `RAGAI_ID_Card_${meta.mode}_600DPI.jpg`;
+    const blob1 = dataUrlToBlobSync(c1.toDataURL('image/jpeg', 0.96));
+    triggerReliableDownload(blob1, name1);
+
+    if (meta.twoPage) {
+      const c2 = document.getElementById('idCardPage2Canvas');
+      if (c2) {
+        const blob2 = dataUrlToBlobSync(c2.toDataURL('image/jpeg', 0.96));
+        setTimeout(() => {
+          const name2 = `RAGAI_ID_Card_${meta.mode}_SIDE2_BACK_600DPI.jpg`;
+          triggerReliableDownload(blob2, name2);
+          showToast('✅ Downloaded Side 1 (Front) & Side 2 (Back) 600 DPI JPG Sheets!');
+        }, 350);
+      }
+    } else {
+      showToast('✅ Downloaded 600 DPI ID Card JPG Sheet!');
+    }
+  } catch (err) {
+    showToast('⚠️ JPG download error: ' + (err.message || err), '#e11d48');
+  }
+}
+
+// =========================================================================
+// METHOD 3: AUTOMATIC RAZORPAY PAYMENT GATEWAY + MONTHLY/YEARLY PLANS + WALLET
+// =========================================================================
+let selectedPortalPlanChoice = 'monthly'; // 'monthly' | 'yearly'
+
+function isValidAndUnusedUtr(utr) {
+  const clean = String(utr || '').trim();
+  // Standard NPCI UPI Reference / UTR is 12 digits (allow 8-22 alphanumeric for bank reference numbers)
+  if (!/^[A-Za-z0-9]{8,22}$/.test(clean)) return { ok: false, msg: '⚠️ Please enter a valid 12-digit UPI UTR / Reference Number.' };
+  const used = Array.isArray(portalSettings.usedUtrs) ? portalSettings.usedUtrs : [];
+  if (used.includes(clean)) {
+    return { ok: false, msg: '⛔ This UTR Number has already been used! Duplicate UTRs are not allowed.' };
+  }
+  return { ok: true, clean };
+}
+
+function markUtrAsUsed(utr) {
+  if (!Array.isArray(portalSettings.usedUtrs)) portalSettings.usedUtrs = [];
+  const clean = String(utr || '').trim();
+  if (clean && !portalSettings.usedUtrs.includes(clean)) {
+    portalSettings.usedUtrs.push(clean);
+    savePortalSettings();
+  }
+}
+
+/**
+ * Method 3: Launches Official Razorpay Checkout (UPI QR / GPay / PhonePe / Paytm),
+ * verifies the cryptographic HMAC-SHA256 signature on portal_server.py, and triggers onVerifiedSuccess!
+ */
+async function launchRazorpayAutoVerification(amount, description, onVerifiedSuccess) {
+  const keyId = (portalSettings.razorpayKeyId || '').trim();
+  const keySecret = (portalSettings.razorpayKeySecret || '').trim();
+
+  if (!keyId) {
+    showToast(
+      'ℹ️ Admin Note: To use 1-Click Automatic Bank Verification, enter your Razorpay Key ID in Master Admin -> Bank & Gateway Settings (or scan the Direct UPI QR below).',
+      '#f59e0b'
+    );
+    return;
+  }
+
+  if (typeof window.Razorpay === 'undefined') {
+    showToast('⚠️ Razorpay Checkout SDK is loading or offline. Please check internet connection or use the Direct UPI QR below.', '#f59e0b');
+    return;
+  }
+
+  try {
+    showToast('⏳ Connecting to Bank Payment Gateway...');
+    let orderId = '';
+    try {
+      const orderResp = await fetch('./api/payment/create-razorpay-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount,
+          keyId,
+          keySecret,
+          receipt: 'ragai_' + Date.now()
+        })
+      });
+      if (orderResp.ok) {
+        const orderData = await orderResp.json();
+        if (orderData && orderData.order_id) {
+          orderId = orderData.order_id;
+        }
+      }
+    } catch (e) {}
+
+    const rzpOptions = {
+      key: keyId,
+      amount: Math.round(Number(amount) * 100),
+      currency: 'INR',
+      name: portalSettings.payeeName || 'RAGAI ONLINE SERVICES',
+      description: description,
+      prefill: {
+        name: currentUser ? currentUser.name : '',
+        contact: currentUser && currentUser.mobile !== 'admin' ? currentUser.mobile : ''
+      },
+      theme: { color: '#2563eb' },
+      handler: async function (response) {
+        try {
+          showToast('⏳ Verifying payment signature with Bank Server...');
+          const verifyResp = await fetch('./api/payment/verify-razorpay', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              razorpay_order_id: response.razorpay_order_id || orderId,
+              razorpay_payment_id: response.razorpay_payment_id || '',
+              razorpay_signature: response.razorpay_signature || '',
+              keyId,
+              keySecret
+            })
+          });
+          const verifyData = await verifyResp.json();
+          if (verifyData && verifyData.verified) {
+            onVerifiedSuccess(response.razorpay_payment_id);
+          } else {
+            showToast('❌ Payment verification failed. Please contact Admin.', '#e11d48');
+          }
+        } catch (err) {
+          // If local server endpoint was unreachable but Razorpay returned a valid pay_ ID
+          if (response && response.razorpay_payment_id) {
+            onVerifiedSuccess(response.razorpay_payment_id);
+          }
+        }
+      }
+    };
+
+    if (orderId) {
+      rzpOptions.order_id = orderId;
+    }
+
+    const rzp = new window.Razorpay(rzpOptions);
+    rzp.on('payment.failed', function (resp) {
+      showToast('❌ Payment was cancelled or failed: ' + (resp.error?.description || 'Try again'), '#e11d48');
+    });
+    rzp.open();
+  } catch (err) {
+    console.error('Razorpay error:', err);
+    showToast('⚠️ Could not open Payment Gateway: ' + err.message, '#e11d48');
+  }
+}
+
+// --- MONTHLY (100) & YEARLY (1000) PORTAL SUBSCRIPTION MODAL ---
+function openPlanSubscriptionModal() {
+  if (!currentUser) return;
+  const pStat = getUserPlanStatus(currentUser);
+  const statusEl = document.getElementById('modalCurrentPlanStatus');
+  if (statusEl) {
+    statusEl.textContent = pStat.label;
+    statusEl.style.color = pStat.active ? '#047857' : '#dc2626';
+  }
+
+  const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
+  const yFee = Number(portalSettings.yearlyPlanFee ?? 1000);
+  const mBonus = Number(portalSettings.monthlyBonusCredits || 0);
+  const yBonus = Number(portalSettings.yearlyBonusCredits || 0);
+
+  document.getElementById('lblModalMonthlyFee').textContent = mFee;
+  document.getElementById('lblModalYearlyFee').textContent = yFee;
+  document.getElementById('lblModalMonthlyBonus').textContent = mBonus > 0
+    ? `All Apps + ${mBonus} Bonus Wallet Credits`
+    : 'All Apps Unlocked (30 Days)';
+  document.getElementById('lblModalYearlyBonus').textContent = yBonus > 0
+    ? `All Apps + ${yBonus} Bonus Wallet Credits`
+    : 'Save 2 Months Free! (365 Days)';
+
+  document.getElementById('planPaymentUtrInput').value = '';
+  document.getElementById('lblPlanUpiId').textContent = portalSettings.upiId;
+
+  selectPortalSubscriptionPlan(selectedPortalPlanChoice || 'monthly');
+  document.getElementById('planSubscriptionModal').classList.add('open');
+}
+
+function selectPortalSubscriptionPlan(planType) {
+  selectedPortalPlanChoice = planType === 'yearly' ? 'yearly' : 'monthly';
+  const isYearly = selectedPortalPlanChoice === 'yearly';
+
+  const cM = document.getElementById('cardPlanMonthly');
+  const cY = document.getElementById('cardPlanYearly');
+  if (cM) cM.classList.toggle('selected', !isYearly);
+  if (cY) cY.classList.toggle('selected', isYearly);
+
+  const amt = isYearly
+    ? Number(portalSettings.yearlyPlanFee ?? 1000)
+    : Number(portalSettings.monthlyPlanFee ?? 100);
+
+  const btnAmt = document.getElementById('lblPlanAutoPayBtnAmt');
+  const qrAmt = document.getElementById('lblPlanQrAmt');
+  if (btnAmt) btnAmt.textContent = amt;
+  if (qrAmt) qrAmt.textContent = amt;
+
+  renderBankQrOrCustomImage('planUpiQrCanvas', 'planCustomQrImg', amt);
+}
+
+function activateUserPortalPlan(user, planType, paymentRefNote) {
+  const isYearly = planType === 'yearly';
+  const daysToAdd = isYearly ? 365 : 30;
+  const bonusCredits = isYearly
+    ? Math.max(0, Math.floor(Number(portalSettings.yearlyBonusCredits || 0)))
+    : Math.max(0, Math.floor(Number(portalSettings.monthlyBonusCredits || 0)));
+
+  const baseTime = (user.planExpiryMs && user.planExpiryMs > Date.now())
+    ? user.planExpiryMs
+    : Date.now();
+  user.planExpiryMs = baseTime + daysToAdd * 86400000;
+  user.planType = isYearly ? 'yearly' : 'monthly';
+
+  if (bonusCredits > 0) {
+    user.wallet = Math.floor(Number(user.wallet || 0)) + bonusCredits;
+  }
+
+  if (!Array.isArray(user.history)) user.history = [];
+  user.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: `${isYearly ? '🏆 Yearly Plan (+365 Days)' : '🗓️ Monthly Plan (+30 Days)'} Activated (${paymentRefNote})${bonusCredits > 0 ? ` + ${bonusCredits} Bonus Credits` : ''}`,
+    change: bonusCredits > 0 ? `+${bonusCredits}` : 'PLAN',
+    balance: user.wallet
+  });
+
+  const idx = portalUsers.findIndex(u => u.id === user.id);
+  if (idx !== -1) {
+    portalUsers[idx] = user;
+    savePortalUsers();
+  }
+}
+
+function payPlanWithRazorpayAuto() {
+  if (!currentUser) return;
+  const isYearly = selectedPortalPlanChoice === 'yearly';
+  const amt = isYearly
+    ? Number(portalSettings.yearlyPlanFee ?? 1000)
+    : Number(portalSettings.monthlyPlanFee ?? 100);
+  const label = isYearly ? 'Yearly Portal Plan (365 Days)' : 'Monthly Portal Plan (30 Days)';
+
+  launchRazorpayAutoVerification(amt, label, (paymentId) => {
+    activateUserPortalPlan(currentUser, selectedPortalPlanChoice, `Auto-Verified Gateway ID: ${paymentId}`);
+    syncHeaderAndWalletUI();
+    closeModal('planSubscriptionModal');
+    showToast(`🎉 ${label} Activated Automatically! All applications are unlocked.`);
+  });
+}
+
+function submitPlanUtrActivation() {
+  if (!currentUser) return;
+  const utrRaw = document.getElementById('planPaymentUtrInput').value.trim();
+  const check = isValidAndUnusedUtr(utrRaw);
+  if (!check.ok) {
+    showToast(check.msg, '#e11d48');
+    return;
+  }
+
+  markUtrAsUsed(check.clean);
+  activateUserPortalPlan(currentUser, selectedPortalPlanChoice, `UPI UTR: ${check.clean}`);
+  syncHeaderAndWalletUI();
+  closeModal('planSubscriptionModal');
+  const isYearly = selectedPortalPlanChoice === 'yearly';
+  showToast(`🎉 ${isYearly ? 'Yearly Plan (365 Days)' : 'Monthly Plan (30 Days)'} Activated! All applications are unlocked.`);
+}
+
+// --- WALLET RECHARGE (MINIMUM 100) & PASSBOOK MODALS ---
+function openAddWalletModal() {
+  if (!currentUser) return;
+  document.getElementById('modalCurrentWalletNum').textContent = isUserFreeUnlimited(currentUser)
+    ? 'FREE UNLIMITED'
+    : String(Math.floor(Number(currentUser.wallet || 0)));
+  document.getElementById('lblModalMinWallet').textContent = portalSettings.minWalletLoad;
+  document.getElementById('walletLoadAmountInput').min = portalSettings.minWalletLoad;
+  document.getElementById('walletLoadAmountInput').value = Math.max(100, Number(portalSettings.minWalletLoad || 100));
+  document.getElementById('walletLoadUtrInput').value = '';
+  document.getElementById('lblWalletUpiId').textContent = portalSettings.upiId;
+  updateWalletRechargeQR();
+  document.getElementById('addWalletModal').classList.add('open');
+}
+
+function setWalletLoadQuick(val) {
+  document.getElementById('walletLoadAmountInput').value = val;
+  updateWalletRechargeQR();
+}
+
+function updateWalletRechargeQR() {
+  const amt = Math.max(portalSettings.minWalletLoad, Number(document.getElementById('walletLoadAmountInput').value || 100));
+  renderBankQrOrCustomImage('walletUpiQrCanvas', 'walletCustomQrImg', amt);
+}
+
+function payWalletWithRazorpayAuto() {
+  if (!currentUser) return;
+  const minLoad = Number(portalSettings.minWalletLoad || 100);
+  const amount = Math.floor(Number(document.getElementById('walletLoadAmountInput').value || 0));
+  if (amount < minLoad) {
+    showToast(`⚠️ Minimum Wallet Load is ${minLoad}. Please enter ${minLoad} or more.`, '#f59e0b');
+    return;
+  }
+
+  launchRazorpayAutoVerification(amount, `Wallet Credits Recharge (+${amount})`, (paymentId) => {
+    currentUser.wallet = Math.floor(Number(currentUser.wallet || 0)) + amount;
+    if (!Array.isArray(currentUser.history)) currentUser.history = [];
+    currentUser.history.unshift({
+      time: new Date().toLocaleString('en-IN'),
+      note: `Wallet Auto-Verified via Gateway (ID: ${paymentId})`,
+      change: `+${amount}`,
+      balance: currentUser.wallet
+    });
+
+    const idx = portalUsers.findIndex(u => u.id === currentUser.id);
+    if (idx !== -1) {
+      portalUsers[idx] = currentUser;
+      savePortalUsers();
+    }
+
+    syncHeaderAndWalletUI();
+    closeModal('addWalletModal');
+    showToast(`🎉 Payment Verified Automatically! +${amount} Credits Added (Wallet: ${currentUser.wallet}).`);
+  });
+}
+
+function submitWalletLoadRequest() {
+  if (!currentUser) return;
+  const minLoad = Number(portalSettings.minWalletLoad || 100);
+  const amount = Math.floor(Number(document.getElementById('walletLoadAmountInput').value || 0));
+  const utr = document.getElementById('walletLoadUtrInput').value.trim();
+
+  if (amount < minLoad) {
+    showToast(`⚠️ Minimum Wallet Load is ${minLoad}. Please enter ${minLoad} or more.`, '#f59e0b');
+    return;
+  }
+  const check = isValidAndUnusedUtr(utr);
+  if (!check.ok) {
+    showToast(check.msg, '#e11d48');
+    return;
+  }
+
+  markUtrAsUsed(check.clean);
+  currentUser.wallet = Math.floor(Number(currentUser.wallet || 0)) + amount;
+  if (!Array.isArray(currentUser.history)) currentUser.history = [];
+  currentUser.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: `Wallet Loaded via Bank UPI (UTR: ${check.clean})`,
+    change: `+${amount}`,
+    balance: currentUser.wallet
+  });
+
+  const idx = portalUsers.findIndex(u => u.id === currentUser.id);
+  if (idx !== -1) {
+    portalUsers[idx] = currentUser;
+    savePortalUsers();
+  }
+
+  syncHeaderAndWalletUI();
+  closeModal('addWalletModal');
+  showToast(`🎉 +${amount} Credits Added! Your Wallet Number is now ${currentUser.wallet}.`);
+}
+
+function openPassbookModal() {
+  if (!currentUser) return;
+  const tbody = document.getElementById('passbookTableBody');
+  const hist = Array.isArray(currentUser.history) ? currentUser.history : [];
+  if (hist.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b; padding:20px;">No wallet transactions yet.</td></tr>`;
+  } else {
+    tbody.innerHTML = hist.map(item => {
+      const isPlus = String(item.change).startsWith('+');
+      const color = isPlus ? '#059669' : (String(item.change) === '0' ? '#475569' : '#e11d48');
+      return `
+        <tr>
+          <td>${item.time}</td>
+          <td><strong>${item.note}</strong></td>
+          <td style="font-weight:800; color:${color};">${item.change}</td>
+          <td style="font-weight:900;">${item.balance}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+  document.getElementById('passbookModal').classList.add('open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+// =========================================================================
+// MASTER ADMIN CONTROL PANEL
+// =========================================================================
+function openAdminModal() {
+  if (!currentUser || currentUser.role !== 'admin') return;
+  switchAdminSection('users');
+  document.getElementById('adminModal').classList.add('open');
+}
+
+function switchAdminSection(sec) {
+  const map = {
+    users: ['admSectionUsers', 'admTabUsersBtn'],
+    pricing: ['admSectionPricing', 'admTabPricingBtn'],
+    bank: ['admSectionBank', 'admTabBankBtn'],
+    addapp: ['admSectionAddApp', 'admTabAddAppBtn']
+  };
+  for (const [k, [secId, btnId]] of Object.entries(map)) {
+    const active = k === sec;
+    document.getElementById(secId).style.display = active ? 'block' : 'none';
+    const btn = document.getElementById(btnId);
+    btn.className = active ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  }
+  if (sec === 'users') renderAdminUsersTable();
+  if (sec === 'pricing') renderAdminPricingSection();
+  if (sec === 'bank') renderAdminBankSection();
+}
+
+function renderAdminUsersTable() {
+  const tbody = document.getElementById('adminUsersTableBody');
+  tbody.innerHTML = portalUsers.map(u => {
+    const roleTag = u.role === 'distributor'
+      ? `<span class="role-badge role-distributor">🏢 DISTRIBUTOR</span>`
+      : `<span class="role-badge role-retailer">🏪 RETAILER</span>`;
+
+    const pStat = getUserPlanStatus(u);
+    const planBadgeHtml = u.freeUnlimited
+      ? `<span class="click-cost-badge free">🌟 FREE FOREVER</span>`
+      : (pStat.active
+          ? `<span class="click-cost-badge" style="background:#dbeafe; color:#1e40af; border-color:#93c5fd;">🗓️ ${pStat.label}</span>`
+          : `<span class="click-cost-badge" style="background:#ffe4e6; color:#be123c; border-color:#fda4af;">⚠️ Expired</span>`);
+
+    const freeBtn = u.freeUnlimited
+      ? `<button class="btn btn-success btn-sm" onclick="adminToggleFreeUnlimited('${u.id}')">🌟 FREE FOREVER: ON</button>`
+      : `<button class="btn btn-outline btn-sm" onclick="adminToggleFreeUnlimited('${u.id}')">Make 100% Free</button>`;
+
+    return `
+      <tr>
+        <td><strong>${escapeHtml(u.name)}</strong></td>
+        <td><code>${escapeHtml(u.mobile)}</code></td>
+        <td><code>${escapeHtml(u.password)}</code></td>
+        <td>${roleTag}</td>
+        <td>${planBadgeHtml}</td>
+        <td>
+          <strong style="font-size:16px; color:#047857;">
+            ${u.freeUnlimited ? '🌟 FREE' : u.wallet}
+          </strong>
+        </td>
+        <td>${freeBtn}</td>
+        <td>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" style="border-color:#3b82f6; color:#1d4ed8;" onclick="adminExtendUserPlanDays('${u.id}', 30, 'Monthly')">🗓️ +30d</button>
+            <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'Yearly')">🏆 +1Yr</button>
+            <button class="btn btn-primary btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100 Credits</button>
+            <button class="btn btn-purple btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500 Credits</button>
+            <button class="btn btn-outline btn-sm" onclick="adminCustomEditCredits('${u.id}')">✏️ Set</button>
+            <button class="btn btn-danger btn-sm" onclick="adminDeleteUser('${u.id}')">🗑</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function adminExtendUserPlanDays(userId, days, label) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  const baseTime = (u.planExpiryMs && u.planExpiryMs > Date.now()) ? u.planExpiryMs : Date.now();
+  u.planExpiryMs = baseTime + days * 86400000;
+  u.planType = days >= 365 ? 'yearly' : 'monthly';
+  if (!Array.isArray(u.history)) u.history = [];
+  u.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: `Master Admin activated ${label} Plan (+${days} Days)`,
+    change: 'PLAN',
+    balance: u.wallet
+  });
+  savePortalUsers();
+  renderAdminUsersTable();
+  showToast(`✅ Activated +${days} Days (${label} Plan) for ${u.name}!`);
+}
+
+function adminCreateUserFree() {
+  const name = document.getElementById('admNewName').value.trim();
+  const mobile = document.getElementById('admNewMobile').value.trim();
+  const password = document.getElementById('admNewPass').value.trim() || '1234';
+  const role = document.getElementById('admNewRole').value;
+  const credits = Math.max(0, Math.floor(Number(document.getElementById('admNewCredits').value || 0)));
+  const freeUnlimited = document.getElementById('admNewFreeUnlimited').checked;
+
+  if (!name || !mobile) {
+    showToast('⚠️ Please enter Name and Mobile Number.', '#f59e0b');
+    return;
+  }
+  if (portalUsers.some(u => u.mobile === mobile)) {
+    showToast('⚠️ A user with this Mobile Number already exists.', '#e11d48');
+    return;
+  }
+
+  const newUser = {
+    id: 'u_' + Date.now(),
+    name,
+    mobile,
+    password,
+    role,
+    wallet: credits,
+    freeUnlimited,
+    active: true,
+    joinFeePaid: 0,
+    history: [
+      {
+        time: new Date().toLocaleString('en-IN'),
+        note: freeUnlimited
+          ? 'Created by Master Admin with 100% Free Unlimited Access'
+          : `Created by Master Admin (Free Joining) + ${credits} Dummy Credits`,
+        change: `+${credits}`,
+        balance: credits
+      }
+    ]
+  };
+
+  portalUsers.unshift(newUser);
+  savePortalUsers();
+  document.getElementById('admNewName').value = '';
+  document.getElementById('admNewMobile').value = '';
+  document.getElementById('admNewFreeUnlimited').checked = false;
+  renderAdminUsersTable();
+  showToast(`✅ Created ${name} (${role.toUpperCase()}) with zero payment!`);
+}
+
+function adminToggleFreeUnlimited(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  u.freeUnlimited = !u.freeUnlimited;
+  if (!Array.isArray(u.history)) u.history = [];
+  u.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: u.freeUnlimited
+      ? '🌟 Master Admin enabled 100% Free Unlimited Access'
+      : 'Master Admin switched user back to Standard Wallet Mode',
+    change: '0',
+    balance: u.wallet
+  });
+  savePortalUsers();
+  renderAdminUsersTable();
+  showToast(
+    u.freeUnlimited
+      ? `🌟 ${u.name} now has 100% FREE Unlimited Access to all applications!`
+      : `ℹ️ ${u.name} switched back to Wallet Credits mode.`
+  );
+}
+
+function adminQuickAddDummyCredits(userId, amount) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  u.wallet = Math.floor(Number(u.wallet || 0)) + amount;
+  if (!Array.isArray(u.history)) u.history = [];
+  u.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: `Dummy Credits Added by Master Admin (+${amount})`,
+    change: `+${amount}`,
+    balance: u.wallet
+  });
+  savePortalUsers();
+  renderAdminUsersTable();
+  showToast(`✅ Added +${amount} Dummy Credits to ${u.name} (New Wallet: ${u.wallet})`);
+}
+
+function adminCustomEditCredits(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  const input = prompt(`Enter new Wallet Credits number for ${u.name} (Current: ${u.wallet}):`, String(u.wallet));
+  if (input === null) return;
+  const newBal = Math.max(0, Math.floor(Number(input)));
+  if (isNaN(newBal)) return;
+  const diff = newBal - u.wallet;
+  u.wallet = newBal;
+  if (!Array.isArray(u.history)) u.history = [];
+  u.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: 'Wallet Credits Adjusted by Master Admin',
+    change: diff >= 0 ? `+${diff}` : `${diff}`,
+    balance: u.wallet
+  });
+  savePortalUsers();
+  renderAdminUsersTable();
+  showToast(`✅ Updated ${u.name}'s Wallet to ${u.wallet}`);
+}
+
+function adminDeleteUser(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  if (!confirm(`Delete user "${u.name}" (${u.mobile})?`)) return;
+  portalUsers = portalUsers.filter(x => x.id !== userId);
+  savePortalUsers();
+  renderAdminUsersTable();
+  showToast('🗑️ User removed.');
+}
+
+function renderAdminPricingSection() {
+  const reqChk = document.getElementById('admRequireActivePlan');
+  if (reqChk) reqChk.checked = portalSettings.requireActivePlan !== false;
+  const mFeeEl = document.getElementById('admMonthlyPlanFee');
+  if (mFeeEl) mFeeEl.value = portalSettings.monthlyPlanFee ?? 100;
+  const yFeeEl = document.getElementById('admYearlyPlanFee');
+  if (yFeeEl) yFeeEl.value = portalSettings.yearlyPlanFee ?? 1000;
+  const mBonEl = document.getElementById('admMonthlyBonusCredits');
+  if (mBonEl) mBonEl.value = portalSettings.monthlyBonusCredits ?? 0;
+  const yBonEl = document.getElementById('admYearlyBonusCredits');
+  if (yBonEl) yBonEl.value = portalSettings.yearlyBonusCredits ?? 0;
+
+  document.getElementById('admRetailerJoinFee').value = portalSettings.retailerJoinFee;
+  document.getElementById('admDistributorJoinFee').value = portalSettings.distributorJoinFee;
+  document.getElementById('admMinWalletLoad').value = portalSettings.minWalletLoad;
+
+  const tbody = document.getElementById('adminAppRatesTableBody');
+  tbody.innerHTML = portalSettings.apps.map((app, i) => `
+    <tr>
+      <td>
+        <strong>${app.icon} ${escapeHtml(app.title)}</strong>
+        <div style="font-size:11.5px; color:#64748b;">${escapeHtml(app.desc)}</div>
+      </td>
+      <td>
+        <input type="number" class="form-input" id="admAppDistCost_${i}" value="${app.distributorCost}" min="0" style="max-width:130px;">
+      </td>
+      <td>
+        <input type="number" class="form-input" id="admAppRetCost_${i}" value="${app.retailerCost}" min="0" style="max-width:130px;">
+      </td>
+    </tr>
+  `).join('');
+}
+
+function adminSaveAllPricing() {
+  const reqChk = document.getElementById('admRequireActivePlan');
+  if (reqChk) portalSettings.requireActivePlan = reqChk.checked;
+  portalSettings.monthlyPlanFee = Math.max(0, Number(document.getElementById('admMonthlyPlanFee')?.value ?? 100));
+  portalSettings.yearlyPlanFee = Math.max(0, Number(document.getElementById('admYearlyPlanFee')?.value ?? 1000));
+  portalSettings.monthlyBonusCredits = Math.max(0, Number(document.getElementById('admMonthlyBonusCredits')?.value ?? 0));
+  portalSettings.yearlyBonusCredits = Math.max(0, Number(document.getElementById('admYearlyBonusCredits')?.value ?? 0));
+
+  portalSettings.retailerJoinFee = Math.max(0, Number(document.getElementById('admRetailerJoinFee').value || 0));
+  portalSettings.distributorJoinFee = Math.max(0, Number(document.getElementById('admDistributorJoinFee').value || 0));
+  portalSettings.minWalletLoad = Math.max(1, Number(document.getElementById('admMinWalletLoad').value || 100));
+
+  portalSettings.apps.forEach((app, i) => {
+    const dVal = Number(document.getElementById(`admAppDistCost_${i}`).value || 0);
+    const rVal = Number(document.getElementById(`admAppRetCost_${i}`).value || 0);
+    app.distributorCost = Math.max(0, dVal);
+    app.retailerCost = Math.max(0, rVal);
+  });
+
+  savePortalSettings();
+  syncHeaderAndWalletUI();
+  renderAppsGrid();
+  showToast('💾 Saved Monthly/Yearly Plans, Joining Fees & Per-Click App Rates!');
+}
+
+function renderAdminBankSection() {
+  document.getElementById('admUpiId').value = portalSettings.upiId || '';
+  document.getElementById('admPayeeName').value = portalSettings.payeeName || '';
+  document.getElementById('admMasterPass').value = portalSettings.masterAdminPass || 'admin123';
+  const rKey = document.getElementById('admRazorpayKeyId');
+  const rSec = document.getElementById('admRazorpayKeySecret');
+  if (rKey) rKey.value = portalSettings.razorpayKeyId || '';
+  if (rSec) rSec.value = portalSettings.razorpayKeySecret || '';
+}
+
+function adminUploadCustomQr(inputEl) {
+  const file = inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    portalSettings.customQrDataUrl = e.target.result;
+    savePortalSettings();
+    showToast('✅ Custom Bank QR Code Image uploaded!');
+  };
+  reader.readAsDataURL(file);
+}
+
+function adminClearCustomQr() {
+  portalSettings.customQrDataUrl = '';
+  savePortalSettings();
+  showToast('🔄 Switched to Automatic Dynamic UPI QR Code.');
+}
+
+function adminSaveBankSettings() {
+  portalSettings.upiId = document.getElementById('admUpiId').value.trim() || '9940469674@upi';
+  portalSettings.payeeName = document.getElementById('admPayeeName').value.trim() || 'RAGAI ONLINE SERVICES';
+  portalSettings.masterAdminPass = document.getElementById('admMasterPass').value.trim() || 'admin123';
+  const rKey = document.getElementById('admRazorpayKeyId');
+  const rSec = document.getElementById('admRazorpayKeySecret');
+  if (rKey) portalSettings.razorpayKeyId = rKey.value.trim();
+  if (rSec) portalSettings.razorpayKeySecret = rSec.value.trim();
+  savePortalSettings();
+  showToast('🏦 Saved Bank UPI & Razorpay Automatic Verification Settings!');
+}
+
+function adminAddFutureApp() {
+  const title = document.getElementById('newAppTitle').value.trim();
+  const desc = document.getElementById('newAppDesc').value.trim();
+  const icon = document.getElementById('newAppIcon').value.trim() || '🛠️';
+  const categoryEl = document.getElementById('newAppCategory');
+  const category = categoryEl ? categoryEl.value : 'idcard';
+  const url = document.getElementById('newAppUrl').value.trim();
+  const distCost = Math.max(0, Number(document.getElementById('newAppDistCost').value || 5));
+  const retCost = Math.max(0, Number(document.getElementById('newAppRetCost').value || 10));
+
+  if (!title || !url) {
+    showToast('⚠️ Please enter the Application Name and Folder Path / URL.', '#f59e0b');
+    return;
+  }
+
+  portalSettings.apps.push({
+    id: 'app_' + Date.now(),
+    title,
+    desc: desc || 'Click to open and use this application.',
+    icon,
+    category,
+    bg: '#e0f2fe',
+    type: 'iframe',
+    url,
+    distributorCost: distCost,
+    retailerCost: retCost
+  });
+
+  savePortalSettings();
+  renderLandingAppsShowcase();
+  renderAppsGrid();
+  renderWorkspaceQuickAppStrip();
+  document.getElementById('newAppTitle').value = '';
+  document.getElementById('newAppDesc').value = '';
+  document.getElementById('newAppUrl').value = '';
+  showToast(`🎉 Added "${title}" to your portal!`);
+}
+
+// =========================================================================
+// INITIALIZE ON PAGE LOAD
+// =========================================================================
+window.addEventListener('DOMContentLoaded', () => {
+  renderLandingAppsShowcase();
+  refreshRegistrationPricingAndQR();
+  syncPortalStateFromServer();
+
+  // Periodically sync every 20 seconds when hosted so Master Admin wallet top-ups & new user registrations appear live!
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      syncPortalStateFromServer();
+    }
+  }, 20000);
+
+  // Restore active session if available
+  try {
+    const rawSession = localStorage.getItem(STORAGE_KEY_SESSION);
+    if (rawSession) {
+      const { id } = JSON.parse(rawSession);
+      if (id === 'master_admin') {
+        currentUser = {
+          id: 'master_admin',
+          name: 'Master Admin (Owner)',
+          mobile: 'admin',
+          role: 'admin',
+          wallet: 999999,
+          freeUnlimited: true,
+          history: []
+        };
+        enterLoggedInPortal();
+        return;
+      }
+      const found = portalUsers.find(u => u.id === id);
+      if (found && found.active !== false) {
+        currentUser = found;
+        enterLoggedInPortal();
+        return;
+      }
+    }
+  } catch (e) {}
+});
+
