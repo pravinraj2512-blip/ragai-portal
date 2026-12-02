@@ -61,8 +61,180 @@ LAYOUT_JSON_PATH = os.path.join(
     BASE_DIR, "FamilyCardIDGenerator_V15_9_FIXED", "assets", "layout.json"
 )
 PORTAL_DB_PATH = os.path.join(BASE_DIR, "portal_database.json")
+LOCAL_GH_TOKEN_PATH = os.path.join(BASE_DIR, ".github_token")
+GITHUB_DB_REPO = os.environ.get("GITHUB_DB_REPO", "pravinraj2512-blip/ragai-portal-db").strip()
+GITHUB_DB_FILE = os.environ.get("GITHUB_DB_FILE", "portal_database.json").strip()
+
 DB_LOCK = threading.Lock()
+CLOUD_DB_LOCK = threading.Lock()
 DOWNLOAD_CACHE = {}
+
+CLOUD_DB_STATE = {
+    "enabled": False,
+    "repo": GITHUB_DB_REPO,
+    "file": GITHUB_DB_FILE,
+    "sha": "",
+    "lastSyncTime": "",
+    "lastSyncOk": False,
+    "lastError": "",
+    "pendingTimer": None,
+}
+
+
+def get_cloud_db_token():
+    tok = os.environ.get("GITHUB_DB_TOKEN", "").strip()
+    if tok:
+        return tok
+    if os.path.isfile(LOCAL_GH_TOKEN_PATH):
+        try:
+            with open(LOCAL_GH_TOKEN_PATH, "r", encoding="utf-8") as f:
+                tok = f.read().strip()
+                if tok:
+                    return tok
+        except Exception:
+            pass
+    return ""
+
+
+def _github_db_api(method, path, token, payload=None):
+    url = f"https://api.github.com{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "User-Agent": "RAGAI-Cloud-DB-Sync",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            body = resp.read().decode("utf-8")
+            return resp.status, (json.loads(body) if body else {})
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        try:
+            return e.code, json.loads(body)
+        except Exception:
+            return e.code, {"message": body}
+
+
+def load_db_from_github_cloud():
+    token = get_cloud_db_token()
+    CLOUD_DB_STATE["enabled"] = bool(token and GITHUB_DB_REPO)
+    if not CLOUD_DB_STATE["enabled"]:
+        CLOUD_DB_STATE["lastError"] = "GITHUB_DB_TOKEN not configured on server"
+        return False
+
+    with CLOUD_DB_LOCK:
+        try:
+            st, res = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}", token)
+            if st == 200 and isinstance(res, dict) and res.get("content"):
+                raw_bytes = base64.b64decode(res["content"])
+                parsed = json.loads(raw_bytes.decode("utf-8"))
+                if isinstance(parsed, dict):
+                    CLOUD_DB_STATE["sha"] = res.get("sha", "")
+                    # Write restored DB locally if it has real users/settings or local file does not exist
+                    has_cloud_data = bool(parsed.get("users") or parsed.get("settings"))
+                    if has_cloud_data or not os.path.isfile(PORTAL_DB_PATH):
+                        with DB_LOCK:
+                            tmp_path = PORTAL_DB_PATH + ".cloud_tmp"
+                            with open(tmp_path, "w", encoding="utf-8") as wf:
+                                json.dump(parsed, wf, indent=2, ensure_ascii=False)
+                            os.replace(tmp_path, PORTAL_DB_PATH)
+                    CLOUD_DB_STATE["lastSyncOk"] = True
+                    CLOUD_DB_STATE["lastSyncTime"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+                    CLOUD_DB_STATE["lastError"] = ""
+                    print(f"[Cloud DB] Restored database from private repo {GITHUB_DB_REPO}")
+                    return True
+            CLOUD_DB_STATE["lastError"] = f"HTTP {st}"
+        except Exception as e:
+            CLOUD_DB_STATE["lastError"] = str(e)
+            print(f"[Cloud DB] Startup restore warning: {e}")
+    return False
+
+
+def push_db_to_github_cloud():
+    token = get_cloud_db_token()
+    CLOUD_DB_STATE["enabled"] = bool(token and GITHUB_DB_REPO)
+    if not CLOUD_DB_STATE["enabled"]:
+        CLOUD_DB_STATE["lastError"] = "GITHUB_DB_TOKEN not configured on server"
+        return False
+
+    with DB_LOCK:
+        if not os.path.isfile(PORTAL_DB_PATH):
+            return False
+        with open(PORTAL_DB_PATH, "rb") as f:
+            raw_bytes = f.read()
+
+    b64_content = base64.b64encode(raw_bytes).decode("ascii")
+
+    with CLOUD_DB_LOCK:
+        for attempt in range(2):
+            try:
+                sha = CLOUD_DB_STATE.get("sha", "")
+                if not sha or attempt > 0:
+                    st_g, ex = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}", token)
+                    if st_g == 200 and isinstance(ex, dict) and ex.get("sha"):
+                        sha = ex["sha"]
+                        CLOUD_DB_STATE["sha"] = sha
+
+                payload = {
+                    "message": f"Auto-backup portal_database.json ({time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())})",
+                    "content": b64_content,
+                }
+                if sha:
+                    payload["sha"] = sha
+
+                st_p, res_p = _github_db_api("PUT", f"/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}", token, payload)
+                if st_p in (200, 201):
+                    if isinstance(res_p, dict) and isinstance(res_p.get("content"), dict):
+                        CLOUD_DB_STATE["sha"] = res_p["content"].get("sha", sha)
+                    CLOUD_DB_STATE["lastSyncOk"] = True
+                    CLOUD_DB_STATE["lastSyncTime"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+                    CLOUD_DB_STATE["lastError"] = ""
+                    return True
+                if st_p == 409 and attempt == 0:
+                    CLOUD_DB_STATE["sha"] = ""
+                    continue
+                CLOUD_DB_STATE["lastSyncOk"] = False
+                CLOUD_DB_STATE["lastError"] = f"HTTP {st_p}: {res_p.get('message', '') if isinstance(res_p, dict) else res_p}"
+                return False
+            except Exception as e:
+                CLOUD_DB_STATE["lastSyncOk"] = False
+                CLOUD_DB_STATE["lastError"] = str(e)
+                return False
+    return False
+
+
+def schedule_cloud_db_push():
+    if not get_cloud_db_token():
+        CLOUD_DB_STATE["enabled"] = False
+        return
+    CLOUD_DB_STATE["enabled"] = True
+    prev = CLOUD_DB_STATE.get("pendingTimer")
+    if prev:
+        try:
+            prev.cancel()
+        except Exception:
+            pass
+    timer = threading.Timer(1.5, push_db_to_github_cloud)
+    timer.daemon = True
+    CLOUD_DB_STATE["pendingTimer"] = timer
+    timer.start()
+
+
+def get_cloud_db_public_status():
+    enabled = bool(get_cloud_db_token() and GITHUB_DB_REPO)
+    CLOUD_DB_STATE["enabled"] = enabled
+    return {
+        "enabled": enabled,
+        "repo": GITHUB_DB_REPO,
+        "lastSyncOk": bool(CLOUD_DB_STATE.get("lastSyncOk")),
+        "lastSyncTime": CLOUD_DB_STATE.get("lastSyncTime", ""),
+        "lastError": CLOUD_DB_STATE.get("lastError", ""),
+    }
 
 
 def read_portal_db():
@@ -97,7 +269,8 @@ def write_portal_db(settings=None, users=None):
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(current, f, indent=2, ensure_ascii=False)
         os.replace(tmp_path, PORTAL_DB_PATH)
-        return current
+    schedule_cloud_db_push()
+    return current
 
 
 class PortalRequestHandler(SimpleHTTPRequestHandler):
@@ -138,7 +311,14 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.end_headers()
-            self.wfile.write(json.dumps({"ok": True, **db_data}, ensure_ascii=False).encode("utf-8"))
+            self.wfile.write(json.dumps({"ok": True, "cloudDb": get_cloud_db_public_status(), **db_data}, ensure_ascii=False).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/cloud-db/status":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True, **get_cloud_db_public_status()}, ensure_ascii=False).encode("utf-8"))
             return
 
         if parsed.path == "/api/smartcard/layout":
@@ -160,6 +340,14 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urlparse(self.path)
+
+        if parsed.path == "/api/cloud-db/backup-now":
+            ok = push_db_to_github_cloud()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": ok, **get_cloud_db_public_status()}, ensure_ascii=False).encode("utf-8"))
+            return
 
         # 0. CENTRAL MULTI-DEVICE PORTAL DATABASE SYNC (USERS, WALLETS, SUBSCRIPTIONS, SETTINGS)
         if parsed.path == "/api/portal/state":
@@ -405,6 +593,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    load_db_from_github_cloud()
     start_cloud_github_autosync()
     port = int(os.environ.get("PORT", "8090"))
     server = ThreadingHTTPServer(("0.0.0.0", port), PortalRequestHandler)
