@@ -965,8 +965,7 @@ function openPortalApplication(appId) {
 
   if (app.type === 'iframe') {
     document.getElementById('iframeAppContainer').style.display = 'block';
-    frame.src = app.url;
-    frame.onload = () => attachIframePerClickHook(frame);
+    loadIframeAppReliably(frame, app);
   } else if (app.type === 'builtin-passport') {
     document.getElementById('passportAppContainer').style.display = 'grid';
     initPassportMakerApp();
@@ -989,6 +988,56 @@ function openPortalApplication(appId) {
     if (idCardStudioEl) idCardStudioEl.style.display = 'grid';
     initIdCardStudioApp();
   }
+}
+
+async function loadIframeAppReliably(frame, app) {
+  frame.removeAttribute('srcdoc');
+  frame.onload = () => attachIframePerClickHook(frame);
+
+  // Try loading directly from local/Render server first
+  try {
+    if (window.location.protocol.startsWith('http') && app.url && app.url.startsWith('./')) {
+      const checkResp = await fetch(app.url, { method: 'HEAD', cache: 'no-store' });
+      if (checkResp.ok) {
+        frame.src = app.url;
+        return;
+      }
+
+      // If Render has not been redeployed yet and returns 404, seamlessly hydrate from GitHub raw with same-origin <base>
+      const relPath = app.url.replace(/^\.\//, '');
+      const folder = relPath.split('/')[0];
+      const ghBase = 'https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main';
+      const htmlResp = await fetch(`${ghBase}/${relPath}?t=${Date.now()}`);
+      if (htmlResp.ok) {
+        let html = await htmlResp.text();
+        const originBase = new URL(`./${folder}/`, window.location.href).href;
+        html = html.replace(/<head([^>]*)>/i, `<head$1><base href="${originBase}">`);
+
+        if (folder === 'a4-photo-collage-studio') {
+          const [cssText, expJs, appJs] = await Promise.all([
+            fetch(`${ghBase}/a4-photo-collage-studio/style.css?t=${Date.now()}`).then(r => r.ok ? r.text() : ''),
+            fetch(`${ghBase}/a4-photo-collage-studio/export.js?t=${Date.now()}`).then(r => r.ok ? r.text() : ''),
+            fetch(`${ghBase}/a4-photo-collage-studio/app.js?t=${Date.now()}`).then(r => r.ok ? r.text() : '')
+          ]);
+          if (cssText) {
+            html = html.replace(/<link[^>]*href=["']style\.css[^"']*["'][^>]*>/i, `<style>${cssText}</style>`);
+          }
+          if (expJs) {
+            html = html.replace(/<script[^>]*src=["']export\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${expJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+          }
+          if (appJs) {
+            html = html.replace(/<script[^>]*src=["']app\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${appJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+          }
+        }
+
+        frame.srcdoc = html;
+        return;
+      }
+    }
+  } catch (e) {
+    console.warn('Iframe fallback loader notice:', e);
+  }
+  frame.src = app.url;
 }
 
 // Hook into A4 Photo Sheet Maker & Clear Xerox Document Cleaner buttons inside iframe
