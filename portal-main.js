@@ -379,6 +379,44 @@ function getPlanMeta(planType) {
   return { key: 'payperuse', fee: 0, days: 0, roleUpgrade: null, label: 'Pay-Per-Use (Wallet Mode)' };
 }
 
+function isRazorpayActive() {
+  return Boolean(portalSettings && (portalSettings.razorpayKeyId || '').trim().length > 5);
+}
+
+function updateAdminRazorpayBadge() {
+  const badge = document.getElementById('admRazorpayModeBadge');
+  if (!badge) return;
+  const key = (portalSettings.razorpayKeyId || '').trim();
+  if (key.startsWith('rzp_live_')) {
+    badge.textContent = '🟢 LIVE RAZORPAY ACTIVE (Manual QR Hidden)';
+    badge.style.background = '#dcfce7';
+    badge.style.color = '#166534';
+  } else if (key.length > 5) {
+    badge.textContent = '🟡 TEST RAZORPAY ACTIVE (Manual QR Hidden)';
+    badge.style.background = '#fef9c3';
+    badge.style.color = '#854d0e';
+  } else {
+    badge.textContent = '⚪ Manual Direct Bank UPI QR Mode';
+    badge.style.background = '#f1f5f9';
+    badge.style.color = '#475569';
+  }
+}
+
+function syncPaymentModeVisibility() {
+  const rzpOn = isRazorpayActive();
+  const wRzp = document.getElementById('walletRazorpayAutoBox');
+  const wMan = document.getElementById('walletManualUpiSection');
+  if (wRzp) wRzp.style.display = rzpOn ? 'block' : 'none';
+  if (wMan) wMan.style.display = rzpOn ? 'none' : 'block';
+
+  const pRzp = document.getElementById('planRazorpayAutoBox');
+  const pMan = document.getElementById('planManualUpiSection');
+  if (pRzp) pRzp.style.display = rzpOn ? 'block' : 'none';
+  if (pMan) pMan.style.display = rzpOn ? 'none' : 'block';
+
+  updateAdminRazorpayBadge();
+}
+
 function refreshRegistrationPricingAndQR() {
   const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
   const qFee = Number(portalSettings.quarterlyPlanFee ?? 250);
@@ -396,17 +434,36 @@ function refreshRegistrationPricingAndQR() {
 
   const meta = getPlanMeta(selectedRegPlan);
   const payBox = document.getElementById('regPaymentSectionBox');
+  const rzpBox = document.getElementById('regRazorpayAutoBox');
   const ppuInfo = document.getElementById('regPayPerUseInfoBox');
   const submitBtn = document.getElementById('btnRegSubmitAccount');
+  const rzpOn = isRazorpayActive();
 
   if (meta.key === 'payperuse' || meta.fee <= 0) {
     if (payBox) payBox.style.display = 'none';
+    if (rzpBox) rzpBox.style.display = 'none';
     if (ppuInfo) ppuInfo.style.display = 'block';
-    if (submitBtn) submitBtn.textContent = '✅ Create Free Pay-Per-Use Account';
+    if (submitBtn) {
+      submitBtn.style.display = 'inline-flex';
+      submitBtn.textContent = '✅ Create Free Pay-Per-Use Account';
+    }
+  } else if (rzpOn) {
+    if (payBox) payBox.style.display = 'none';
+    if (ppuInfo) ppuInfo.style.display = 'none';
+    if (rzpBox) rzpBox.style.display = 'block';
+    if (submitBtn) submitBtn.style.display = 'none';
+    const rAmt = document.getElementById('lblRegRzpAmt');
+    const rName = document.getElementById('lblRegRzpPlanName');
+    if (rAmt) rAmt.textContent = meta.fee;
+    if (rName) rName.textContent = meta.label;
   } else {
+    if (rzpBox) rzpBox.style.display = 'none';
     if (payBox) payBox.style.display = 'block';
     if (ppuInfo) ppuInfo.style.display = 'none';
-    if (submitBtn) submitBtn.textContent = `✅ I Have Paid ₹${meta.fee} — Activate ${meta.label}`;
+    if (submitBtn) {
+      submitBtn.style.display = 'inline-flex';
+      submitBtn.textContent = `✅ I Have Paid ₹${meta.fee} — Activate ${meta.label}`;
+    }
     const amtEl = document.getElementById('lblRegPayAmount');
     const lblEl = document.getElementById('lblRegPlanLabel');
     const upiEl = document.getElementById('lblRegUpiId');
@@ -415,6 +472,68 @@ function refreshRegistrationPricingAndQR() {
     if (upiEl) upiEl.textContent = portalSettings.upiId;
     renderBankQrOrCustomImage('regUpiQrCanvas', 'regCustomQrImg', meta.fee);
   }
+  syncPaymentModeVisibility();
+}
+
+function payRegistrationWithRazorpayAuto() {
+  const name = document.getElementById('regName').value.trim();
+  const mobile = document.getElementById('regMobile').value.trim();
+  const password = document.getElementById('regPassword').value.trim();
+  const recoveryPinEl = document.getElementById('regRecoveryPin');
+  const recoveryPin = recoveryPinEl ? recoveryPinEl.value.trim() : '';
+
+  if (!name || !mobile || !password) {
+    showToast('⚠️ Please enter your Name, Mobile Number, and Password first.', '#f59e0b');
+    return;
+  }
+  if (mobile.length < 10) {
+    showToast('⚠️ Please enter a valid 10-digit Mobile Number.', '#f59e0b');
+    return;
+  }
+  if (portalUsers.some(u => u.mobile === mobile)) {
+    showToast('⚠️ This Mobile Number is already registered! Please login instead.', '#f59e0b');
+    switchAuthTab('login');
+    document.getElementById('loginMobile').value = mobile;
+    return;
+  }
+
+  const meta = getPlanMeta(selectedRegPlan);
+  launchRazorpayAutoVerification(meta.fee, `${meta.label} Registration`, (paymentId) => {
+    const nowStr = new Date().toLocaleString('en-IN');
+    const assignedRole = meta.roleUpgrade === 'distributor' ? 'distributor' : 'retailer';
+    const expiryMs = meta.days > 0 ? (Date.now() + meta.days * 86400000) : 0;
+
+    const newUser = {
+      id: 'u_' + Date.now(),
+      name,
+      mobile,
+      password,
+      recoveryPin,
+      role: assignedRole,
+      wallet: 0,
+      freeUnlimited: false,
+      active: true,
+      planType: meta.key,
+      planExpiryMs: expiryMs,
+      joinFeePaid: meta.fee,
+      joinUtr: `RAZORPAY:${paymentId}`,
+      history: [
+        {
+          time: nowStr,
+          note: `Registered with ${meta.label} (Razorpay Auto-Verified ID: ${paymentId}) — All Apps FREE!`,
+          change: 'PLAN',
+          balance: 0
+        }
+      ]
+    };
+
+    portalUsers.push(newUser);
+    savePortalUsers();
+    currentUser = newUser;
+    localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
+    enterLoggedInPortal();
+    showToast(`🎉 Payment Verified! Welcome ${name} — ${meta.label} is ACTIVE!`);
+  }, { name, contact: mobile });
 }
 
 function handlePortalLogin() {
@@ -7221,7 +7340,7 @@ function markUtrAsUsed(utr) {
  * Method 3: Launches Official Razorpay Checkout (UPI QR / GPay / PhonePe / Paytm),
  * verifies the cryptographic HMAC-SHA256 signature on portal_server.py, and triggers onVerifiedSuccess!
  */
-async function launchRazorpayAutoVerification(amount, description, onVerifiedSuccess) {
+async function launchRazorpayAutoVerification(amount, description, onVerifiedSuccess, customPrefill = null) {
   const keyId = (portalSettings.razorpayKeyId || '').trim();
   const keySecret = (portalSettings.razorpayKeySecret || '').trim();
 
@@ -7267,8 +7386,8 @@ async function launchRazorpayAutoVerification(amount, description, onVerifiedSuc
       name: portalSettings.payeeName || 'RAGAI ONLINE SERVICES',
       description: description,
       prefill: {
-        name: currentUser ? currentUser.name : '',
-        contact: currentUser && currentUser.mobile !== 'admin' ? currentUser.mobile : ''
+        name: (customPrefill && customPrefill.name) || (currentUser ? currentUser.name : ''),
+        contact: (customPrefill && customPrefill.contact) || (currentUser && currentUser.mobile !== 'admin' ? currentUser.mobile : '')
       },
       theme: { color: '#2563eb' },
       handler: async function (response) {
@@ -7347,6 +7466,7 @@ function openPlanSubscriptionModal() {
   document.getElementById('lblPlanUpiId').textContent = portalSettings.upiId;
 
   selectPortalSubscriptionPlan(selectedPortalPlanChoice || 'monthly');
+  syncPaymentModeVisibility();
   document.getElementById('planSubscriptionModal').classList.add('open');
 }
 
@@ -7472,6 +7592,9 @@ function setWalletLoadQuick(val) {
 
 function updateWalletRechargeQR() {
   const amt = Math.max(portalSettings.minWalletLoad, Number(document.getElementById('walletLoadAmountInput').value || 100));
+  const btnAmt = document.getElementById('lblWalletRzpBtnAmt');
+  if (btnAmt) btnAmt.textContent = amt;
+  syncPaymentModeVisibility();
   renderBankQrOrCustomImage('walletUpiQrCanvas', 'walletCustomQrImg', amt);
 }
 
@@ -8093,6 +8216,7 @@ function renderAdminBankSection() {
   const rSec = document.getElementById('admRazorpayKeySecret');
   if (rKey) rKey.value = portalSettings.razorpayKeyId || '';
   if (rSec) rSec.value = portalSettings.razorpayKeySecret || '';
+  updateAdminRazorpayBadge();
 }
 
 function adminUploadCustomQr(inputEl) {
@@ -8124,7 +8248,13 @@ function adminSaveBankSettings() {
   if (rKey) portalSettings.razorpayKeyId = rKey.value.trim();
   if (rSec) portalSettings.razorpayKeySecret = rSec.value.trim();
   savePortalSettings();
-  showToast('🏦 Saved Bank UPI & Razorpay Automatic Verification Settings!');
+  refreshRegistrationPricingAndQR();
+  syncPaymentModeVisibility();
+  if (isRazorpayActive()) {
+    showToast('⚡ Razorpay Automatic Payment Mode is NOW ACTIVE across Registration, Plans & Wallet! (Manual UPI QR hidden)');
+  } else {
+    showToast('🏦 Saved! Direct Bank UPI QR Mode is active.');
+  }
 }
 
 function adminAddFutureApp() {
