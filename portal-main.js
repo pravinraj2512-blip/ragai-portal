@@ -1003,24 +1003,37 @@ async function loadIframeAppReliably(frame, app) {
         return;
       }
 
-      // If Render has not been redeployed yet and returns 404, seamlessly hydrate from GitHub raw with same-origin <base>
+      // If Render has not been redeployed yet and returns 404, seamlessly hydrate from jsDelivr CDN (fast & unblocked on Jio/Airtel/India) with GitHub Raw backup
       const relPath = app.url.replace(/^\.\//, '');
       const folder = relPath.split('/')[0];
-      const ghBase = 'https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main';
-      const htmlResp = await fetch(`${ghBase}/${relPath}?t=${Date.now()}`);
-      if (htmlResp.ok) {
-        let html = await htmlResp.text();
+      const cdnBases = [
+        'https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main',
+        'https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main'
+      ];
+
+      async function fetchFromCdn(subPath) {
+        for (const base of cdnBases) {
+          try {
+            const r = await fetch(`${base}/${subPath}`);
+            if (r.ok) return await r.text();
+          } catch (err) {}
+        }
+        return '';
+      }
+
+      let html = await fetchFromCdn(relPath);
+      if (html) {
         const originBase = new URL(`./${folder}/`, window.location.href).href;
-        html = html.replace(/<head([^>]*)>/i, `<head$1><base href="${originBase}">`);
+        html = html.replace(/<head([^>]*)>/i, (_, attrs) => `<head${attrs}><base href="${originBase}">`);
 
         if (folder === 'a4-photo-collage-studio') {
           const [cssText, expJs, appJs] = await Promise.all([
-            fetch(`${ghBase}/a4-photo-collage-studio/style.css?t=${Date.now()}`).then(r => r.ok ? r.text() : ''),
-            fetch(`${ghBase}/a4-photo-collage-studio/export.js?t=${Date.now()}`).then(r => r.ok ? r.text() : ''),
-            fetch(`${ghBase}/a4-photo-collage-studio/app.js?t=${Date.now()}`).then(r => r.ok ? r.text() : '')
+            fetchFromCdn('a4-photo-collage-studio/style.css'),
+            fetchFromCdn('a4-photo-collage-studio/export.js'),
+            fetchFromCdn('a4-photo-collage-studio/app.js')
           ]);
           if (cssText) {
-            html = html.replace(/<link[^>]*href=["']style\.css[^"']*["'][^>]*>/i, `<style>${cssText}</style>`);
+            html = html.replace(/<link[^>]*href=["']style\.css[^"']*["'][^>]*>/i, () => `<style>${cssText}</style>`);
           }
           if (expJs) {
             html = html.replace(/<script[^>]*src=["']export\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${expJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
