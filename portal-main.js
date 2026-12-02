@@ -15,9 +15,10 @@ const DEFAULT_SETTINGS = {
   retailerJoinFee: 500,
   distributorJoinFee: 1000,
   minWalletLoad: 100,
-  requireActivePlan: true,
+  requireActivePlan: false,
   enableDemoPreview: true,
   monthlyPlanFee: 100,
+  quarterlyPlanFee: 250,
   yearlyPlanFee: 1000,
   monthlyBonusCredits: 0,
   yearlyBonusCredits: 0,
@@ -313,11 +314,28 @@ function switchAuthTab(tab) {
   }
 }
 
-function selectRegistrationRole(role) {
-  selectedRegRole = role;
-  document.getElementById('regRoleRetailerCard').classList.toggle('selected', role === 'retailer');
-  document.getElementById('regRoleDistributorCard').classList.toggle('selected', role === 'distributor');
+let selectedRegPlan = 'payperuse';
+
+function selectRegistrationPlan(planKey) {
+  selectedRegPlan = ['payperuse', 'monthly', 'quarterly', 'yearly'].includes(planKey) ? planKey : 'payperuse';
+  selectedRegRole = selectedRegPlan === 'yearly' ? 'distributor' : 'retailer';
+
+  const cardMap = {
+    payperuse: 'regPlanPayPerUseCard',
+    monthly: 'regPlanMonthlyCard',
+    quarterly: 'regPlanQuarterlyCard',
+    yearly: 'regPlanYearlyCard'
+  };
+  Object.entries(cardMap).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('selected', k === selectedRegPlan);
+  });
+
   refreshRegistrationPricingAndQR();
+}
+
+function selectRegistrationRole(role) {
+  selectRegistrationPlan(role === 'distributor' ? 'yearly' : 'payperuse');
 }
 
 function buildUpiUrl(amount) {
@@ -330,6 +348,7 @@ function buildUpiUrl(amount) {
 function renderBankQrOrCustomImage(canvasId, imgId, amount) {
   const canvas = document.getElementById(canvasId);
   const img = document.getElementById(imgId);
+  if (!canvas || !img) return;
   if (portalSettings.customQrDataUrl) {
     canvas.style.display = 'none';
     img.src = portalSettings.customQrDataUrl;
@@ -344,13 +363,58 @@ function renderBankQrOrCustomImage(canvasId, imgId, amount) {
   }
 }
 
+function getPlanMeta(planType) {
+  const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
+  const qFee = Number(portalSettings.quarterlyPlanFee ?? 250);
+  const yFee = Number(portalSettings.yearlyPlanFee ?? 1000);
+  if (planType === 'yearly') {
+    return { key: 'yearly', fee: yFee, days: 365, roleUpgrade: 'distributor', label: 'Distributor Yearly Unlimited (365 Days)' };
+  }
+  if (planType === 'quarterly') {
+    return { key: 'quarterly', fee: qFee, days: 90, roleUpgrade: null, label: '3-Month Quarterly Unlimited (90 Days)' };
+  }
+  if (planType === 'monthly') {
+    return { key: 'monthly', fee: mFee, days: 30, roleUpgrade: null, label: 'Monthly Unlimited (30 Days)' };
+  }
+  return { key: 'payperuse', fee: 0, days: 0, roleUpgrade: null, label: 'Pay-Per-Use (Wallet Mode)' };
+}
+
 function refreshRegistrationPricingAndQR() {
-  document.getElementById('lblRegRetailerFee').textContent = portalSettings.retailerJoinFee;
-  document.getElementById('lblRegDistributorFee').textContent = portalSettings.distributorJoinFee;
-  const amount = selectedRegRole === 'distributor' ? portalSettings.distributorJoinFee : portalSettings.retailerJoinFee;
-  document.getElementById('lblRegPayAmount').textContent = amount;
-  document.getElementById('lblRegUpiId').textContent = portalSettings.upiId;
-  renderBankQrOrCustomImage('regUpiQrCanvas', 'regCustomQrImg', amount);
+  const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
+  const qFee = Number(portalSettings.quarterlyPlanFee ?? 250);
+  const yFee = Number(portalSettings.yearlyPlanFee ?? 1000);
+  const minW = Number(portalSettings.minWalletLoad ?? 100);
+
+  const elM = document.getElementById('lblRegMonthlyFee');
+  const elQ = document.getElementById('lblRegQuarterlyFee');
+  const elY = document.getElementById('lblRegYearlyFee');
+  const elW = document.getElementById('lblRegMinWallet');
+  if (elM) elM.textContent = mFee;
+  if (elQ) elQ.textContent = qFee;
+  if (elY) elY.textContent = yFee;
+  if (elW) elW.textContent = minW;
+
+  const meta = getPlanMeta(selectedRegPlan);
+  const payBox = document.getElementById('regPaymentSectionBox');
+  const ppuInfo = document.getElementById('regPayPerUseInfoBox');
+  const submitBtn = document.getElementById('btnRegSubmitAccount');
+
+  if (meta.key === 'payperuse' || meta.fee <= 0) {
+    if (payBox) payBox.style.display = 'none';
+    if (ppuInfo) ppuInfo.style.display = 'block';
+    if (submitBtn) submitBtn.textContent = '✅ Create Free Pay-Per-Use Account';
+  } else {
+    if (payBox) payBox.style.display = 'block';
+    if (ppuInfo) ppuInfo.style.display = 'none';
+    if (submitBtn) submitBtn.textContent = `✅ I Have Paid ₹${meta.fee} — Activate ${meta.label}`;
+    const amtEl = document.getElementById('lblRegPayAmount');
+    const lblEl = document.getElementById('lblRegPlanLabel');
+    const upiEl = document.getElementById('lblRegUpiId');
+    if (amtEl) amtEl.textContent = meta.fee;
+    if (lblEl) lblEl.textContent = meta.label;
+    if (upiEl) upiEl.textContent = portalSettings.upiId;
+    renderBankQrOrCustomImage('regUpiQrCanvas', 'regCustomQrImg', meta.fee);
+  }
 }
 
 function handlePortalLogin() {
@@ -424,32 +488,42 @@ function handleNewUserRegistration() {
     document.getElementById('loginMobile').value = mobile;
     return;
   }
-  if (!utr || utr.length < 6) {
-    showToast('⚠️ Please complete the One-Time Joining Payment via UPI QR and enter your UPI Reference / UTR Number.', '#f59e0b');
-    return;
+  const meta = getPlanMeta(selectedRegPlan);
+  const needsPayment = meta.key !== 'payperuse' && meta.fee > 0;
+  if (needsPayment) {
+    const check = isValidAndUnusedUtr(utr);
+    if (!check.ok) {
+      showToast(check.msg || '⚠️ Please complete the plan payment via UPI QR and enter your 12-digit UPI UTR Number.', '#f59e0b');
+      return;
+    }
+    markUtrAsUsed(check.clean);
   }
 
-  const fee = selectedRegRole === 'distributor' ? portalSettings.distributorJoinFee : portalSettings.retailerJoinFee;
   const nowStr = new Date().toLocaleString('en-IN');
+  const assignedRole = meta.roleUpgrade === 'distributor' ? 'distributor' : 'retailer';
+  const expiryMs = meta.days > 0 ? (Date.now() + meta.days * 86400000) : 0;
 
-  // Rule: First payment is a ONE-TIME payment that unlocks all apps; Wallet starts at 0!
   const newUser = {
     id: 'u_' + Date.now(),
     name,
     mobile,
     password,
     recoveryPin,
-    role: selectedRegRole,
-    wallet: 0, // Starts at 0 as required!
+    role: assignedRole,
+    wallet: 0,
     freeUnlimited: false,
     active: true,
-    joinFeePaid: fee,
-    joinUtr: utr,
+    planType: meta.key,
+    planExpiryMs: expiryMs,
+    joinFeePaid: meta.fee,
+    joinUtr: needsPayment ? utr : 'FREE_SIGNUP',
     history: [
       {
         time: nowStr,
-        note: `One-Time ${selectedRegRole.toUpperCase()} Registration Paid (UTR: ${utr}) — Wallet starts at 0`,
-        change: '0',
+        note: needsPayment
+          ? `Registered with ${meta.label} (Paid ₹${meta.fee}, UTR: ${utr}) — All Apps FREE!`
+          : `Registered in Pay-Per-Use (Wallet Mode) — Zero Monthly Fee`,
+        change: needsPayment ? 'PLAN' : '0',
         balance: 0
       }
     ]
@@ -461,7 +535,11 @@ function handleNewUserRegistration() {
   currentUser = newUser;
   localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
   enterLoggedInPortal();
-  showToast('🎉 Account Created! All applications are unlocked. Load Wallet Credits (Min 100) to start.');
+  if (needsPayment) {
+    showToast(`🎉 Welcome ${name}! ${meta.label} is ACTIVE — Use ALL 9+ Apps 100% FREE!`);
+  } else {
+    showToast(`🎉 Account Created! Load Wallet Credits (Min ${portalSettings.minWalletLoad || 100}) or upgrade to Monthly Unlimited (${portalSettings.monthlyPlanFee || 100}) anytime.`);
+  }
 }
 
 function isDemoPreviewUser(user) {
@@ -533,38 +611,44 @@ function isUserFreeUnlimited(user) {
   return user.role === 'admin' || user.freeUnlimited === true;
 }
 
+function isUserUnlimitedPlanActive(user) {
+  if (!user || isDemoPreviewUser(user)) return false;
+  if (isUserFreeUnlimited(user)) return true;
+  if (user.planType === 'payperuse') return false;
+  return Number(user.planExpiryMs || 0) > Date.now();
+}
+
 function getUserPlanStatus(user) {
-  if (!user) return { active: false, daysLeft: 0, label: 'Not Logged In' };
+  if (!user) return { active: false, isUnlimited: false, mode: 'none', daysLeft: 0, label: 'Not Logged In' };
   if (isDemoPreviewUser(user)) {
-    return { active: true, daysLeft: 999, label: '👀 DEMO PREVIEW' };
+    return { active: true, isUnlimited: false, mode: 'demo', daysLeft: 999, label: '👀 DEMO PREVIEW' };
   }
   if (isUserFreeUnlimited(user)) {
-    return { active: true, daysLeft: 9999, label: '🌟 FREE FOREVER' };
-  }
-  if (portalSettings.requireActivePlan === false) {
-    return { active: true, daysLeft: 999, label: 'Active (No Monthly Fee)' };
-  }
-
-  // Ensure existing demo users have an initial 30-day validity if planExpiryMs was not set yet
-  if (user.planExpiryMs === undefined || user.planExpiryMs === null) {
-    user.planExpiryMs = Date.now() + 30 * 86400000;
-    user.planType = 'monthly';
+    return { active: true, isUnlimited: true, mode: 'free', daysLeft: 9999, label: '🌟 FREE FOREVER' };
   }
 
   const diffMs = Number(user.planExpiryMs || 0) - Date.now();
   const daysLeft = Math.ceil(diffMs / 86400000);
-  if (daysLeft > 0) {
-    const pTag = user.planType === 'yearly' ? 'Yearly' : 'Monthly';
+  if (daysLeft > 0 && user.planType && user.planType !== 'payperuse') {
+    const pTag = user.planType === 'yearly'
+      ? '🏢 Dist. Yearly'
+      : (user.planType === 'quarterly' ? '📅 3-Month Unlimited' : '🗓️ Monthly Unlimited');
     return {
       active: true,
+      isUnlimited: true,
+      mode: user.planType,
       daysLeft,
       label: `${pTag} (${daysLeft}d Left)`
     };
   }
+
+  // Pay-Per-Use (Wallet Mode) — Zero monthly fee, pay per app using Wallet Credits!
   return {
-    active: false,
+    active: true,
+    isUnlimited: false,
+    mode: 'payperuse',
     daysLeft: 0,
-    label: `⚠️ Expired — Renew ${portalSettings.monthlyPlanFee || 100}`
+    label: `💳 Pay-Per-Use (Wallet)`
   };
 }
 
@@ -573,7 +657,7 @@ function isUserPlanActive(user) {
 }
 
 function getAppClickCostForUser(app, user) {
-  if (!user || isUserFreeUnlimited(user)) return 0;
+  if (!user || isUserFreeUnlimited(user) || isUserUnlimitedPlanActive(user)) return 0;
   return user.role === 'distributor' ? Number(app.distributorCost || 0) : Number(app.retailerCost || 0);
 }
 
@@ -613,14 +697,14 @@ function syncHeaderAndWalletUI() {
       planPill.style.display = 'inline-flex';
       const pStat = getUserPlanStatus(currentUser);
       planTxt.textContent = pStat.label;
-      if (pStat.active) {
-        planPill.style.background = '#1e3a8a';
-        planPill.style.borderColor = '#60a5fa';
+      if (pStat.isUnlimited) {
+        planPill.style.background = '#065f46';
+        planPill.style.borderColor = '#34d399';
         planTxt.style.color = '#fde047';
       } else {
-        planPill.style.background = '#881337';
-        planPill.style.borderColor = '#fb7185';
-        planTxt.style.color = '#fecdd3';
+        planPill.style.background = '#1e3a8a';
+        planPill.style.borderColor = '#60a5fa';
+        planTxt.style.color = '#e0f2fe';
       }
     }
   }
@@ -1198,18 +1282,19 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
     return true;
   }
 
-  // Check Monthly / Yearly Plan Validity first
-  if (!isUserPlanActive(currentUser)) {
-    showToast(`⚠️ Your Monthly / Yearly Portal Plan has expired! Please renew (${portalSettings.monthlyPlanFee || 100} Monthly or ${portalSettings.yearlyPlanFee || 1000} Yearly) to continue.`, '#e11d48');
-    openPlanSubscriptionModal();
-    return false;
+  // Monthly / 3-Month / Distributor Yearly Unlimited Subscriber -> ALL APPS 100% FREE (0 Credits Deducted)!
+  if (isUserUnlimitedPlanActive(currentUser)) {
+    const pStat = getUserPlanStatus(currentUser);
+    showToast(`🌟 Included FREE in ${pStat.label} — 0 Credits Deducted!`);
+    return true;
   }
 
+  // Pay-Per-Use (Wallet Mode) -> Deduct only this app's per-click credits from Wallet
   const cost = getAppClickCostForUser(activeAppObj, currentUser);
   const currentBal = Math.floor(Number(currentUser.wallet || 0));
 
   if (currentBal < cost) {
-    showToast(`⚠️ Low Wallet Credits! You need ${cost} credits (Your Wallet: ${currentBal}). Please add credits (Min ${portalSettings.minWalletLoad}).`, '#e11d48');
+    showToast(`⚠️ Low Wallet (${currentBal}/${cost})! Load Wallet (Min ${portalSettings.minWalletLoad || 100}) OR Upgrade to Monthly Unlimited (${portalSettings.monthlyPlanFee || 100}) for FREE unlimited use!`, '#e11d48');
     openAddWalletModal();
     return false;
   }
@@ -7228,29 +7313,33 @@ async function launchRazorpayAutoVerification(amount, description, onVerifiedSuc
   }
 }
 
-// --- MONTHLY (100) & YEARLY (1000) PORTAL SUBSCRIPTION MODAL ---
+// --- MONTHLY (100), 3-MONTH QUARTERLY (250) & DISTRIBUTOR YEARLY (1000) UNLIMITED PLANS MODAL ---
 function openPlanSubscriptionModal() {
   if (!currentUser) return;
+  if (isDemoPreviewUser(currentUser)) {
+    openDemoUnlockModal('View & Activate Unlimited Plans');
+    return;
+  }
   const pStat = getUserPlanStatus(currentUser);
   const statusEl = document.getElementById('modalCurrentPlanStatus');
   if (statusEl) {
     statusEl.textContent = pStat.label;
-    statusEl.style.color = pStat.active ? '#047857' : '#dc2626';
+    statusEl.style.color = pStat.isUnlimited ? '#047857' : '#1d4ed8';
   }
 
   const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
+  const qFee = Number(portalSettings.quarterlyPlanFee ?? 250);
   const yFee = Number(portalSettings.yearlyPlanFee ?? 1000);
-  const mBonus = Number(portalSettings.monthlyBonusCredits || 0);
-  const yBonus = Number(portalSettings.yearlyBonusCredits || 0);
 
-  document.getElementById('lblModalMonthlyFee').textContent = mFee;
-  document.getElementById('lblModalYearlyFee').textContent = yFee;
-  document.getElementById('lblModalMonthlyBonus').textContent = mBonus > 0
-    ? `All Apps + ${mBonus} Bonus Wallet Credits`
-    : 'All Apps Unlocked (30 Days)';
-  document.getElementById('lblModalYearlyBonus').textContent = yBonus > 0
-    ? `All Apps + ${yBonus} Bonus Wallet Credits`
-    : 'Save 2 Months Free! (365 Days)';
+  const elM = document.getElementById('lblModalMonthlyFee');
+  const elQ = document.getElementById('lblModalQuarterlyFee');
+  const elY = document.getElementById('lblModalYearlyFee');
+  if (elM) elM.textContent = mFee;
+  if (elQ) elQ.textContent = qFee;
+  if (elY) elY.textContent = yFee;
+
+  const wAvail = document.getElementById('lblPlanWalletAvail');
+  if (wAvail) wAvail.textContent = String(Math.floor(Number(currentUser.wallet || 0)));
 
   document.getElementById('planPaymentUtrInput').value = '';
   document.getElementById('lblPlanUpiId').textContent = portalSettings.upiId;
@@ -7260,48 +7349,46 @@ function openPlanSubscriptionModal() {
 }
 
 function selectPortalSubscriptionPlan(planType) {
-  selectedPortalPlanChoice = planType === 'yearly' ? 'yearly' : 'monthly';
-  const isYearly = selectedPortalPlanChoice === 'yearly';
+  selectedPortalPlanChoice = ['monthly', 'quarterly', 'yearly'].includes(planType) ? planType : 'monthly';
+  const meta = getPlanMeta(selectedPortalPlanChoice);
 
   const cM = document.getElementById('cardPlanMonthly');
+  const cQ = document.getElementById('cardPlanQuarterly');
   const cY = document.getElementById('cardPlanYearly');
-  if (cM) cM.classList.toggle('selected', !isYearly);
-  if (cY) cY.classList.toggle('selected', isYearly);
-
-  const amt = isYearly
-    ? Number(portalSettings.yearlyPlanFee ?? 1000)
-    : Number(portalSettings.monthlyPlanFee ?? 100);
+  if (cM) cM.classList.toggle('selected', selectedPortalPlanChoice === 'monthly');
+  if (cQ) cQ.classList.toggle('selected', selectedPortalPlanChoice === 'quarterly');
+  if (cY) cY.classList.toggle('selected', selectedPortalPlanChoice === 'yearly');
 
   const btnAmt = document.getElementById('lblPlanAutoPayBtnAmt');
   const qrAmt = document.getElementById('lblPlanQrAmt');
-  if (btnAmt) btnAmt.textContent = amt;
-  if (qrAmt) qrAmt.textContent = amt;
+  const wDedAmt = document.getElementById('lblPlanWalletDeductAmt');
+  if (btnAmt) btnAmt.textContent = meta.fee;
+  if (qrAmt) qrAmt.textContent = meta.fee;
+  if (wDedAmt) wDedAmt.textContent = meta.fee;
 
-  renderBankQrOrCustomImage('planUpiQrCanvas', 'planCustomQrImg', amt);
+  renderBankQrOrCustomImage('planUpiQrCanvas', 'planCustomQrImg', meta.fee);
 }
 
 function activateUserPortalPlan(user, planType, paymentRefNote) {
-  const isYearly = planType === 'yearly';
-  const daysToAdd = isYearly ? 365 : 30;
-  const bonusCredits = isYearly
-    ? Math.max(0, Math.floor(Number(portalSettings.yearlyBonusCredits || 0)))
-    : Math.max(0, Math.floor(Number(portalSettings.monthlyBonusCredits || 0)));
+  const meta = getPlanMeta(planType);
+  const daysToAdd = meta.days || 30;
 
-  const baseTime = (user.planExpiryMs && user.planExpiryMs > Date.now())
+  const baseTime = (user.planExpiryMs && user.planExpiryMs > Date.now() && user.planType !== 'payperuse')
     ? user.planExpiryMs
     : Date.now();
   user.planExpiryMs = baseTime + daysToAdd * 86400000;
-  user.planType = isYearly ? 'yearly' : 'monthly';
+  user.planType = meta.key;
 
-  if (bonusCredits > 0) {
-    user.wallet = Math.floor(Number(user.wallet || 0)) + bonusCredits;
+  // Distributor Yearly Plan upgrades user to Distributor role automatically!
+  if (meta.roleUpgrade === 'distributor') {
+    user.role = 'distributor';
   }
 
   if (!Array.isArray(user.history)) user.history = [];
   user.history.unshift({
     time: new Date().toLocaleString('en-IN'),
-    note: `${isYearly ? '🏆 Yearly Plan (+365 Days)' : '🗓️ Monthly Plan (+30 Days)'} Activated (${paymentRefNote})${bonusCredits > 0 ? ` + ${bonusCredits} Bonus Credits` : ''}`,
-    change: bonusCredits > 0 ? `+${bonusCredits}` : 'PLAN',
+    note: `🌟 ${meta.label} Activated (${paymentRefNote}) — All Apps 100% FREE!`,
+    change: 'PLAN',
     balance: user.wallet
   });
 
@@ -7312,19 +7399,34 @@ function activateUserPortalPlan(user, planType, paymentRefNote) {
   }
 }
 
+function payPlanUsingWalletBalance() {
+  if (!currentUser || isDemoPreviewUser(currentUser)) return;
+  const meta = getPlanMeta(selectedPortalPlanChoice);
+  const bal = Math.floor(Number(currentUser.wallet || 0));
+  if (bal < meta.fee) {
+    showToast(`⚠️ Insufficient Wallet Balance! You have ${bal}, need ${meta.fee} for ${meta.label}. Load Wallet or pay via UPI/Razorpay below.`, '#f59e0b');
+    return;
+  }
+  if (!confirm(`Deduct ${meta.fee} from your Wallet (Current: ${bal}) to activate ${meta.label} (All Apps 100% FREE)?`)) return;
+
+  currentUser.wallet = bal - meta.fee;
+  activateUserPortalPlan(currentUser, meta.key, `Paid -${meta.fee} from Wallet`);
+  syncHeaderAndWalletUI();
+  renderAppsGrid();
+  closeModal('planSubscriptionModal');
+  showToast(`🎉 ${meta.label} Activated using Wallet! All apps are now 100% FREE (0 Credits Per Click).`);
+}
+
 function payPlanWithRazorpayAuto() {
   if (!currentUser) return;
-  const isYearly = selectedPortalPlanChoice === 'yearly';
-  const amt = isYearly
-    ? Number(portalSettings.yearlyPlanFee ?? 1000)
-    : Number(portalSettings.monthlyPlanFee ?? 100);
-  const label = isYearly ? 'Yearly Portal Plan (365 Days)' : 'Monthly Portal Plan (30 Days)';
+  const meta = getPlanMeta(selectedPortalPlanChoice);
 
-  launchRazorpayAutoVerification(amt, label, (paymentId) => {
-    activateUserPortalPlan(currentUser, selectedPortalPlanChoice, `Auto-Verified Gateway ID: ${paymentId}`);
+  launchRazorpayAutoVerification(meta.fee, meta.label, (paymentId) => {
+    activateUserPortalPlan(currentUser, meta.key, `Auto-Verified Gateway ID: ${paymentId}`);
     syncHeaderAndWalletUI();
+    renderAppsGrid();
     closeModal('planSubscriptionModal');
-    showToast(`🎉 ${label} Activated Automatically! All applications are unlocked.`);
+    showToast(`🎉 ${meta.label} Activated Automatically! All applications are now 100% FREE.`);
   });
 }
 
@@ -7338,11 +7440,12 @@ function submitPlanUtrActivation() {
   }
 
   markUtrAsUsed(check.clean);
-  activateUserPortalPlan(currentUser, selectedPortalPlanChoice, `UPI UTR: ${check.clean}`);
+  const meta = getPlanMeta(selectedPortalPlanChoice);
+  activateUserPortalPlan(currentUser, meta.key, `UPI UTR: ${check.clean}`);
   syncHeaderAndWalletUI();
+  renderAppsGrid();
   closeModal('planSubscriptionModal');
-  const isYearly = selectedPortalPlanChoice === 'yearly';
-  showToast(`🎉 ${isYearly ? 'Yearly Plan (365 Days)' : 'Monthly Plan (30 Days)'} Activated! All applications are unlocked.`);
+  showToast(`🎉 ${meta.label} Activated! All applications are now 100% FREE.`);
 }
 
 // --- WALLET RECHARGE (MINIMUM 100) & PASSBOOK MODALS ---
@@ -7554,9 +7657,9 @@ function renderAdminUsersTable() {
     const pStat = getUserPlanStatus(u);
     const planBadgeHtml = u.freeUnlimited
       ? `<span class="click-cost-badge free">🌟 FREE FOREVER</span>`
-      : (pStat.active
-          ? `<span class="click-cost-badge" style="background:#dbeafe; color:#1e40af; border-color:#93c5fd;">🗓️ ${pStat.label}</span>`
-          : `<span class="click-cost-badge" style="background:#ffe4e6; color:#be123c; border-color:#fda4af;">⚠️ Expired</span>`);
+      : (pStat.isUnlimited
+          ? `<span class="click-cost-badge free">🌟 ${pStat.label}</span>`
+          : `<span class="click-cost-badge" style="background:#eff6ff; color:#1d4ed8; border-color:#93c5fd;">💳 Pay-Per-Use (Wallet)</span>`);
 
     const freeBtn = u.freeUnlimited
       ? `<button class="btn btn-success btn-sm" onclick="adminToggleFreeUnlimited('${u.id}')">🌟 FREE FOREVER: ON</button>`
@@ -7577,10 +7680,12 @@ function renderAdminUsersTable() {
         <td>${freeBtn}</td>
         <td>
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" style="border-color:#3b82f6; color:#1d4ed8;" onclick="adminExtendUserPlanDays('${u.id}', 30, 'Monthly')">🗓️ +30d</button>
-            <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'Yearly')">🏆 +1Yr</button>
-            <button class="btn btn-primary btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100 Credits</button>
-            <button class="btn btn-purple btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500 Credits</button>
+            <button class="btn btn-outline btn-sm" style="border-color:#3b82f6; color:#1d4ed8;" onclick="adminExtendUserPlanDays('${u.id}', 30, 'monthly')">🗓️ +30d</button>
+            <button class="btn btn-outline btn-sm" style="border-color:#0284c7; color:#0369a1;" onclick="adminExtendUserPlanDays('${u.id}', 90, 'quarterly')">📅 +90d</button>
+            <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'yearly')">🏢 +1Yr Dist</button>
+            <button class="btn btn-outline btn-sm" style="border-color:#64748b; color:#334155;" onclick="adminSetUserPayPerUse('${u.id}')" title="Switch user to Pay-Per-Use Wallet Mode">💳 Wallet Mode</button>
+            <button class="btn btn-primary btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100</button>
+            <button class="btn btn-purple btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500</button>
             <button class="btn btn-outline btn-sm" onclick="adminCustomEditCredits('${u.id}')">✏️ Set</button>
             <button class="btn btn-amber btn-sm" onclick="adminChangeUserPassword('${u.id}')" title="Change or Reset This User's Password">🔑 Pass</button>
             <button class="btn btn-danger btn-sm" onclick="adminDeleteUser('${u.id}')">🗑</button>
@@ -7591,22 +7696,42 @@ function renderAdminUsersTable() {
   }).join('');
 }
 
-function adminExtendUserPlanDays(userId, days, label) {
+function adminExtendUserPlanDays(userId, days, planKey) {
   const u = portalUsers.find(x => x.id === userId);
   if (!u) return;
-  const baseTime = (u.planExpiryMs && u.planExpiryMs > Date.now()) ? u.planExpiryMs : Date.now();
+  const key = ['monthly', 'quarterly', 'yearly'].includes(planKey) ? planKey : (days >= 365 ? 'yearly' : (days >= 90 ? 'quarterly' : 'monthly'));
+  const baseTime = (u.planExpiryMs && u.planExpiryMs > Date.now() && u.planType !== 'payperuse') ? u.planExpiryMs : Date.now();
   u.planExpiryMs = baseTime + days * 86400000;
-  u.planType = days >= 365 ? 'yearly' : 'monthly';
+  u.planType = key;
+  if (key === 'yearly') u.role = 'distributor';
+  const label = key === 'yearly' ? 'Distributor Yearly' : (key === 'quarterly' ? '3-Month Unlimited' : 'Monthly Unlimited');
   if (!Array.isArray(u.history)) u.history = [];
   u.history.unshift({
     time: new Date().toLocaleString('en-IN'),
-    note: `Master Admin activated ${label} Plan (+${days} Days)`,
+    note: `Master Admin activated ${label} (+${days} Days — All Apps FREE)`,
     change: 'PLAN',
     balance: u.wallet
   });
   savePortalUsers();
   renderAdminUsersTable();
-  showToast(`✅ Activated +${days} Days (${label} Plan) for ${u.name}!`);
+  showToast(`✅ Activated +${days} Days (${label}) for ${u.name}!`);
+}
+
+function adminSetUserPayPerUse(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  u.planType = 'payperuse';
+  u.planExpiryMs = 0;
+  if (!Array.isArray(u.history)) u.history = [];
+  u.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: 'Master Admin switched account to Pay-Per-Use (Wallet Mode)',
+    change: 'PLAN',
+    balance: u.wallet
+  });
+  savePortalUsers();
+  renderAdminUsersTable();
+  showToast(`💳 Switched ${u.name} to Pay-Per-Use (Wallet Mode).`);
 }
 
 function adminCreateUserFree() {
@@ -7733,6 +7858,8 @@ function renderAdminPricingSection() {
   if (demoChk) demoChk.checked = portalSettings.enableDemoPreview !== false;
   const mFeeEl = document.getElementById('admMonthlyPlanFee');
   if (mFeeEl) mFeeEl.value = portalSettings.monthlyPlanFee ?? 100;
+  const qFeeEl = document.getElementById('admQuarterlyPlanFee');
+  if (qFeeEl) qFeeEl.value = portalSettings.quarterlyPlanFee ?? 250;
   const yFeeEl = document.getElementById('admYearlyPlanFee');
   if (yFeeEl) yFeeEl.value = portalSettings.yearlyPlanFee ?? 1000;
   const mBonEl = document.getElementById('admMonthlyBonusCredits');
@@ -7767,6 +7894,7 @@ function adminSaveAllPricing() {
   const demoChk = document.getElementById('admEnableDemoPreview');
   if (demoChk) portalSettings.enableDemoPreview = demoChk.checked;
   portalSettings.monthlyPlanFee = Math.max(0, Number(document.getElementById('admMonthlyPlanFee')?.value ?? 100));
+  portalSettings.quarterlyPlanFee = Math.max(0, Number(document.getElementById('admQuarterlyPlanFee')?.value ?? 250));
   portalSettings.yearlyPlanFee = Math.max(0, Number(document.getElementById('admYearlyPlanFee')?.value ?? 1000));
   portalSettings.monthlyBonusCredits = Math.max(0, Number(document.getElementById('admMonthlyBonusCredits')?.value ?? 0));
   portalSettings.yearlyBonusCredits = Math.max(0, Number(document.getElementById('admYearlyBonusCredits')?.value ?? 0));
