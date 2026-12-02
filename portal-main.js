@@ -715,6 +715,311 @@ function getAppCategoryInfo(app) {
   return { key: cat, label: labels[cat] || '🛠️ Online Service' };
 }
 
+function getAppVisualIllustrationSvg(app) {
+  const id = (app && app.id) || '';
+  const type = (app && app.type) || '';
+
+  // 1. A4 PHOTO SHEET MAKER — Royal Blue gradient + A4 paper with 2x2 colorful photos & dashed scissor cut lines
+  if (id === 'a4-collage') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gA4" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e3a8a"/><stop offset="55%" stop-color="#2563eb"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gA4)"/>
+      <circle cx="315" cy="25" r="55" fill="rgba(255,255,255,0.08)"/>
+      <circle cx="42" cy="135" r="48" fill="rgba(255,255,255,0.07)"/>
+      <!-- White A4 Sheet -->
+      <rect x="115" y="14" width="130" height="122" rx="8" fill="#ffffff" filter="drop-shadow(0 6px 10px rgba(15,23,42,0.35))"/>
+      <!-- 2x2 Photo Grid -->
+      <rect x="125" y="24" width="51" height="46" rx="4" fill="#38bdf8"/>
+      <circle cx="140" cy="37" r="6" fill="#fde047"/>
+      <polygon points="125,70 144,48 160,60 176,44 176,70" fill="#0369a1"/>
+      <rect x="184" y="24" width="51" height="46" rx="4" fill="#fb7185"/>
+      <circle cx="209" cy="40" r="8" fill="#ffe4e6"/>
+      <path d="M196,70 C196,55 222,55 222,70" fill="#be123c"/>
+      <rect x="125" y="78" width="51" height="46" rx="4" fill="#34d399"/>
+      <circle cx="150" cy="94" r="8" fill="#ecfdf5"/>
+      <path d="M137,124 C137,109 163,109 163,124" fill="#047857"/>
+      <rect x="184" y="78" width="51" height="46" rx="4" fill="#a78bfa"/>
+      <circle cx="198" cy="91" r="5" fill="#fef08a"/>
+      <polygon points="184,124 202,102 218,113 235,96 235,124" fill="#5b21b6"/>
+      <!-- Dashed Cutting Guides -->
+      <line x1="180" y1="18" x2="180" y2="132" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <line x1="120" y1="74" x2="240" y2="74" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="4 3"/>
+      <!-- Floating Info Chips -->
+      <rect x="256" y="54" width="84" height="24" rx="12" fill="rgba(15,23,42,0.55)" stroke="rgba(255,255,255,0.35)"/>
+      <text x="298" y="70" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="11" font-weight="800">✂️ A4 SHEET</text>
+      <rect x="256" y="84" width="84" height="22" rx="11" fill="rgba(253,224,71,0.92)"/>
+      <text x="298" y="99" text-anchor="middle" fill="#0f172a" font-family="Arial,sans-serif" font-size="10.5" font-weight="900">1 to 30 Photos</text>
+    </svg>`;
+  }
+
+  // 2. PASSPORT SIZE PHOTO MAKER — Emerald gradient + 6x4 Sheet with 8 Blue-BG Passport Portraits
+  if (id === 'passport-photo' || type === 'builtin-passport') {
+    const slots = [0, 1, 2, 3, 4, 5, 6, 7].map(i => {
+      const col = i % 4;
+      const row = Math.floor(i / 4);
+      const x = 86 + col * 47;
+      const y = 26 + row * 51;
+      const shirt = col < 2 ? '#1e3a8a' : '#7c2d12';
+      return `
+        <rect x="${x}" y="${y}" width="42" height="46" rx="3" fill="#38bdf8" stroke="#cbd5e1" stroke-width="1"/>
+        <circle cx="${x + 21}" cy="${y + 16}" r="7.5" fill="#fed7aa"/>
+        <path d="M${x + 13},${y + 13} Q${x + 21},${y + 5} ${x + 29},${y + 13} Z" fill="#1e293b"/>
+        <path d="M${x + 7},${y + 46} C${x + 7},${y + 30} ${x + 35},${y + 30} ${x + 35},${y + 46} Z" fill="${shirt}"/>
+      `;
+    }).join('');
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gPass" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#064e3b"/><stop offset="55%" stop-color="#059669"/><stop offset="100%" stop-color="#34d399"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gPass)"/>
+      <circle cx="38" cy="30" r="45" fill="rgba(255,255,255,0.08)"/>
+      <circle cx="330" cy="128" r="55" fill="rgba(255,255,255,0.09)"/>
+      <!-- 6x4 Photo Paper -->
+      <rect x="76" y="18" width="208" height="114" rx="8" fill="#ffffff" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.32))"/>
+      ${slots}
+      <rect x="292" y="108" width="58" height="22" rx="11" fill="#fde047"/>
+      <text x="321" y="123" text-anchor="middle" fill="#0f172a" font-family="Arial,sans-serif" font-size="10.5" font-weight="900">8 PCS</text>
+    </svg>`;
+  }
+
+  // 3. SMART RATION CARD (FAMILY CARD) — Warm Gold/Amber + TN Green Header Smart Family Card Front & Back
+  if (id === 'smart-card' || type === 'builtin-smartcard') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gRation" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#78350f"/><stop offset="55%" stop-color="#d97706"/><stop offset="100%" stop-color="#fbbf24"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gRation)"/>
+      <circle cx="325" cy="25" r="52" fill="rgba(255,255,255,0.1)"/>
+      <!-- Back Card Peeking -->
+      <g transform="rotate(6 250 85)">
+        <rect x="188" y="34" width="132" height="84" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5" filter="drop-shadow(0 5px 10px rgba(0,0,0,0.28))"/>
+        <rect x="188" y="34" width="132" height="16" rx="8" fill="#15803d"/>
+        <rect x="278" y="57" width="32" height="32" rx="3" fill="#0f172a"/>
+        <rect x="282" y="61" width="10" height="10" fill="#fff"/>
+        <rect x="296" y="61" width="10" height="10" fill="#fff"/>
+        <rect x="282" y="75" width="10" height="10" fill="#fff"/>
+        <rect x="198" y="58" width="68" height="6" rx="3" fill="#94a3b8"/>
+        <rect x="198" y="69" width="56" height="5" rx="2.5" fill="#cbd5e1"/>
+        <rect x="198" y="79" width="62" height="5" rx="2.5" fill="#cbd5e1"/>
+        <rect x="198" y="96" width="112" height="11" rx="2" fill="#334155"/>
+      </g>
+      <!-- Front Smart Card -->
+      <rect x="44" y="24" width="166" height="104" rx="9" fill="#ffffff" stroke="#fde68a" stroke-width="2" filter="drop-shadow(0 8px 14px rgba(0,0,0,0.35))"/>
+      <rect x="44" y="24" width="166" height="24" rx="8" fill="#166534"/>
+      <circle cx="127" cy="36" r="7" fill="#fde047"/>
+      <text x="127" y="40" text-anchor="middle" fill="#166534" font-family="Arial,sans-serif" font-size="9" font-weight="900">TN</text>
+      <!-- Family Head Photo -->
+      <rect x="54" y="56" width="40" height="50" rx="4" fill="#bae6fd" stroke="#0284c7" stroke-width="1"/>
+      <circle cx="74" cy="72" r="9" fill="#fed7aa"/>
+      <path d="M59,106 C59,88 89,88 89,106 Z" fill="#b45309"/>
+      <!-- Tamil Details Lines -->
+      <rect x="102" y="58" width="94" height="8" rx="4" fill="#0f172a"/>
+      <rect x="102" y="72" width="76" height="6" rx="3" fill="#475569"/>
+      <rect x="102" y="84" width="88" height="6" rx="3" fill="#64748b"/>
+      <rect x="102" y="96" width="66" height="7" rx="3" fill="#16a34a"/>
+      <text x="127" y="121" text-anchor="middle" fill="#166534" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">SMART FAMILY CARD</text>
+    </svg>`;
+  }
+
+  // 4. TAMIL JATHAGAM (HOROSCOPE) — Royal Maroon/Gold + Authentic South Indian 12-House Rasi Chart
+  if (id === 'tamil-jathagam' || type === 'builtin-jathagam') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gJat" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#831843"/><stop offset="55%" stop-color="#be185d"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gJat)"/>
+      <circle cx="52" cy="75" r="46" fill="rgba(253,224,71,0.12)"/>
+      <circle cx="308" cy="75" r="46" fill="rgba(253,224,71,0.12)"/>
+      <!-- Parchment Horoscope Sheet -->
+      <rect x="78" y="14" width="204" height="122" rx="9" fill="#fffbeb" stroke="#f59e0b" stroke-width="2.5" filter="drop-shadow(0 6px 14px rgba(0,0,0,0.35))"/>
+      <!-- Left Rasi Chart (4x4 South Indian Grid) -->
+      <g transform="translate(94, 29)">
+        <rect width="78" height="78" fill="#fef3c7" stroke="#991b1b" stroke-width="2"/>
+        <line x1="19.5" y1="0" x2="19.5" y2="78" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="58.5" y1="0" x2="58.5" y2="78" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="0" y1="19.5" x2="78" y2="19.5" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="0" y1="58.5" x2="78" y2="58.5" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="39" y1="0" x2="39" y2="19.5" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="39" y1="58.5" x2="39" y2="78" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="0" y1="39" x2="19.5" y2="39" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="58.5" y1="39" x2="78" y2="39" stroke="#991b1b" stroke-width="1.3"/>
+        <rect x="19.5" y="19.5" width="39" height="39" fill="#fff7ed" stroke="#991b1b" stroke-width="1.3"/>
+        <text x="39" y="42" text-anchor="middle" fill="#991b1b" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">ராசி</text>
+      </g>
+      <!-- Right Navamsa Chart -->
+      <g transform="translate(188, 29)">
+        <rect width="78" height="78" fill="#fef3c7" stroke="#991b1b" stroke-width="2"/>
+        <line x1="19.5" y1="0" x2="19.5" y2="78" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="58.5" y1="0" x2="58.5" y2="78" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="0" y1="19.5" x2="78" y2="19.5" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="0" y1="58.5" x2="78" y2="58.5" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="39" y1="0" x2="39" y2="19.5" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="39" y1="58.5" x2="39" y2="78" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="0" y1="39" x2="19.5" y2="39" stroke="#991b1b" stroke-width="1.3"/>
+        <line x1="58.5" y1="39" x2="78" y2="39" stroke="#991b1b" stroke-width="1.3"/>
+        <rect x="19.5" y="19.5" width="39" height="39" fill="#fff7ed" stroke="#991b1b" stroke-width="1.3"/>
+        <text x="39" y="42" text-anchor="middle" fill="#991b1b" font-family="Arial,sans-serif" font-size="8" font-weight="900">நவாம்சம்</text>
+      </g>
+      <text x="180" y="126" text-anchor="middle" fill="#881337" font-family="Arial,sans-serif" font-size="10.5" font-weight="900">✨ 2-PAGE TAMIL JATHAGAM PDF</text>
+    </svg>`;
+  }
+
+  // 5. CLEAR XEROX & DOCUMENT CLEANER — Indigo/Violet + Before (Dark Shadow) vs After (Crisp White) Scan Beam
+  if (id === 'doc-scanner') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gScan" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#312e81"/><stop offset="55%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gScan)"/>
+      <!-- Document Split Box -->
+      <rect x="92" y="18" width="176" height="114" rx="8" fill="#ffffff" filter="drop-shadow(0 8px 14px rgba(0,0,0,0.38))"/>
+      <!-- Left Dark/Faded Half -->
+      <path d="M100,18 H180 V132 H100 A8,8 0 0 1 92,124 V26 A8,8 0 0 1 100,18 Z" fill="#94a3b8"/>
+      <rect x="106" y="34" width="64" height="8" rx="3" fill="#475569"/>
+      <rect x="106" y="50" width="58" height="6" rx="3" fill="#64748b"/>
+      <rect x="106" y="64" width="66" height="6" rx="3" fill="#64748b"/>
+      <rect x="106" y="78" width="52" height="6" rx="3" fill="#64748b"/>
+      <text x="136" y="118" text-anchor="middle" fill="#1e293b" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">DARK PHOTO</text>
+      <!-- Right Clean Snow-White Half -->
+      <rect x="190" y="34" width="64" height="8" rx="3" fill="#0f172a"/>
+      <rect x="190" y="50" width="60" height="6" rx="3" fill="#1e293b"/>
+      <rect x="190" y="64" width="64" height="6" rx="3" fill="#1e293b"/>
+      <rect x="190" y="78" width="48" height="6" rx="3" fill="#2563eb"/>
+      <text x="224" y="118" text-anchor="middle" fill="#059669" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">✓ CLEAR HD</text>
+      <!-- Glowing Cyan Scan Line -->
+      <rect x="178" y="12" width="4" height="126" rx="2" fill="#22d3ee"/>
+      <circle cx="180" cy="75" r="11" fill="#06b6d4" stroke="#ffffff" stroke-width="2.5"/>
+      <text x="180" y="79" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="11" font-weight="900">✨</text>
+    </svg>`;
+  }
+
+  // 6. PDF SIZE REDUCER (KB / MB COMPRESSOR) — Deep Teal + 4.8 MB PDF >>> 98 KB Compact PDF
+  if (id === 'pdf-compressor' || type === 'builtin-pdf-compressor') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gComp" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#134e4a"/><stop offset="55%" stop-color="#0d9488"/><stop offset="100%" stop-color="#2dd4bf"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gComp)"/>
+      <!-- Big Heavy PDF -->
+      <rect x="46" y="22" width="88" height="106" rx="10" fill="#ffffff" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.3))"/>
+      <rect x="46" y="22" width="88" height="30" rx="10" fill="#dc2626"/>
+      <text x="90" y="42" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="14" font-weight="900">PDF</text>
+      <text x="90" y="78" text-anchor="middle" fill="#dc2626" font-family="Arial,sans-serif" font-size="17" font-weight="900">4.8 MB</text>
+      <text x="90" y="98" text-anchor="middle" fill="#64748b" font-family="Arial,sans-serif" font-size="10" font-weight="700">Too Large ❌</text>
+      <!-- Compression Arrows -->
+      <text x="182" y="82" text-anchor="middle" fill="#fde047" font-family="Arial,sans-serif" font-size="28" font-weight="900">» »</text>
+      <!-- Small Compressed PDF -->
+      <rect x="232" y="34" width="80" height="86" rx="10" fill="#ffffff" stroke="#fde047" stroke-width="2.5" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.3))"/>
+      <rect x="232" y="34" width="80" height="26" rx="9" fill="#16a34a"/>
+      <text x="272" y="51" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="12" font-weight="900">PDF ✓</text>
+      <text x="272" y="84" text-anchor="middle" fill="#15803d" font-family="Arial,sans-serif" font-size="18" font-weight="900">98 KB</text>
+      <text x="272" y="103" text-anchor="middle" fill="#0f766e" font-family="Arial,sans-serif" font-size="9.5" font-weight="800">Portal Ready</text>
+    </svg>`;
+  }
+
+  // 7. PDF <-> JPG CONVERTER — Purple/Fuchsia + PDF Card <-> Swap Arrows <-> JPG Photo Card
+  if (id === 'pdf-jpg-converter' || type === 'builtin-pdf-jpg-converter') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gConv" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#581c87"/><stop offset="55%" stop-color="#9333ea"/><stop offset="100%" stop-color="#ec4899"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gConv)"/>
+      <!-- PDF Card -->
+      <rect x="48" y="28" width="84" height="94" rx="10" fill="#ffffff" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.3))"/>
+      <rect x="48" y="28" width="84" height="30" rx="10" fill="#e11d48"/>
+      <text x="90" y="48" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="15" font-weight="900">PDF</text>
+      <rect x="62" y="72" width="56" height="7" rx="3.5" fill="#94a3b8"/>
+      <rect x="62" y="86" width="44" height="7" rx="3.5" fill="#cbd5e1"/>
+      <rect x="62" y="100" width="50" height="7" rx="3.5" fill="#cbd5e1"/>
+      <!-- Center Swap Circle -->
+      <circle cx="180" cy="75" r="24" fill="#fde047" filter="drop-shadow(0 4px 10px rgba(0,0,0,0.28))"/>
+      <text x="180" y="83" text-anchor="middle" fill="#581c87" font-family="Arial,sans-serif" font-size="24" font-weight="900">⇄</text>
+      <!-- JPG Photo Card -->
+      <rect x="228" y="28" width="84" height="94" rx="10" fill="#ffffff" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.3))"/>
+      <rect x="228" y="28" width="84" height="30" rx="10" fill="#0284c7"/>
+      <text x="270" y="48" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="15" font-weight="900">JPG</text>
+      <rect x="240" y="66" width="60" height="44" rx="5" fill="#bae6fd"/>
+      <circle cx="255" cy="78" r="6" fill="#f59e0b"/>
+      <polygon points="240,110 262,86 278,98 292,82 300,110" fill="#0369a1"/>
+    </svg>`;
+  }
+
+  // 8. UTI & NSDL PAN PHOTO & SIGNATURE RESIZER — Ocean Blue + 213x213 Photo + 400x200 Signature Box
+  if (id === 'pan-photo-sign-resizer' || type === 'builtin-pan-resizer') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gPan" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0c4a6e"/><stop offset="55%" stop-color="#0284c7"/><stop offset="100%" stop-color="#38bdf8"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gPan)"/>
+      <!-- Left PAN Photo Box -->
+      <rect x="46" y="24" width="90" height="102" rx="9" fill="#ffffff" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.3))"/>
+      <rect x="55" y="33" width="72" height="68" rx="5" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.5"/>
+      <circle cx="91" cy="56" r="14" fill="#fed7aa"/>
+      <path d="M77,51 Q91,37 105,51 Z" fill="#1e293b"/>
+      <path d="M67,101 C67,78 115,78 115,101 Z" fill="#0369a1"/>
+      <text x="91" y="118" text-anchor="middle" fill="#0369a1" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">213×213 PHOTO</text>
+      <!-- Right PAN Signature Box -->
+      <rect x="154" y="28" width="160" height="94" rx="9" fill="#ffffff" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.3))"/>
+      <rect x="166" y="42" width="136" height="48" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="4 3"/>
+      <path d="M180,74 C192,48 202,84 214,62 C224,46 232,78 248,64 C260,54 274,72 290,60" fill="none" stroke="#1e3a8a" stroke-width="3.2" stroke-linecap="round"/>
+      <rect x="172" y="98" width="56" height="17" rx="8.5" fill="#0284c7"/>
+      <text x="200" y="110" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">UTI 600DPI</text>
+      <rect x="234" y="98" width="64" height="17" rx="8.5" fill="#059669"/>
+      <text x="266" y="110" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">NSDL 200DPI</text>
+    </svg>`;
+  }
+
+  // 9. ID CARD PRINT STUDIO (6x4 & DIRECT PVC) — Sunset Orange/Crimson + Dual-Sided PVC ID Cards + Corner Crop Marks
+  if (id === 'id-card-print-studio' || type === 'builtin-idcard-studio') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gId" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#9a3412"/><stop offset="55%" stop-color="#ea580c"/><stop offset="100%" stop-color="#fb923c"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gId)"/>
+      <!-- White 4x6 Print Tray -->
+      <rect x="36" y="20" width="288" height="110" rx="10" fill="#f8fafc" filter="drop-shadow(0 8px 14px rgba(0,0,0,0.34))"/>
+      <!-- Corner Crop Marks -->
+      <path d="M46,36 V28 H54 M306,28 H314 V36 M46,114 V122 H54 M306,122 H314 V114" fill="none" stroke="#0f172a" stroke-width="2"/>
+      <!-- Front PVC Card -->
+      <rect x="54" y="34" width="120" height="78" rx="7" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <rect x="54" y="34" width="120" height="10" rx="6" fill="#f97316"/>
+      <rect x="54" y="44" width="120" height="5" fill="#16a34a"/>
+      <rect x="62" y="55" width="28" height="36" rx="3" fill="#dbeafe"/>
+      <circle cx="76" cy="67" r="6.5" fill="#fed7aa"/>
+      <path d="M66,91 C66,79 86,79 86,91 Z" fill="#1d4ed8"/>
+      <rect x="97" y="57" width="66" height="6" rx="3" fill="#0f172a"/>
+      <rect x="97" y="68" width="50" height="5" rx="2.5" fill="#64748b"/>
+      <rect x="97" y="78" width="58" height="5" rx="2.5" fill="#64748b"/>
+      <text x="114" y="104" text-anchor="middle" fill="#dc2626" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">FRONT PVC</text>
+      <!-- Back PVC Card -->
+      <rect x="186" y="34" width="120" height="78" rx="7" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+      <rect x="186" y="34" width="120" height="10" rx="6" fill="#1e3a8a"/>
+      <rect x="195" y="53" width="58" height="5" rx="2.5" fill="#475569"/>
+      <rect x="195" y="63" width="52" height="5" rx="2.5" fill="#94a3b8"/>
+      <rect x="195" y="73" width="46" height="5" rx="2.5" fill="#94a3b8"/>
+      <!-- QR Code on Back -->
+      <rect x="262" y="52" width="34" height="34" rx="3" fill="#0f172a"/>
+      <rect x="266" y="56" width="10" height="10" fill="#fff"/>
+      <rect x="282" y="56" width="10" height="10" fill="#fff"/>
+      <rect x="266" y="72" width="10" height="10" fill="#fff"/>
+      <rect x="282" y="72" width="5" height="5" fill="#fff"/>
+      <text x="246" y="104" text-anchor="middle" fill="#1e3a8a" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">BACK + QR</text>
+    </svg>`;
+  }
+
+  // Fallback for any Future Custom App added by Master Admin
+  return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="gDef" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#3b82f6"/></linearGradient>
+    </defs>
+    <rect width="360" height="150" fill="url(#gDef)"/>
+    <circle cx="180" cy="75" r="42" fill="rgba(255,255,255,0.14)"/>
+    <text x="180" y="88" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="40">${app.icon || '🛠️'}</text>
+  </svg>`;
+}
+
 function renderLandingAppsShowcase() {
   const badgeEl = document.getElementById('lblLandingAppCountBadge');
   const listEl = document.getElementById('landingAppsShowcase');
@@ -727,7 +1032,7 @@ function renderLandingAppsShowcase() {
 
   listEl.innerHTML = apps.map((app, idx) => `
     <div class="hero-app-item">
-      <div class="icon">${app.icon || '🛠️'}</div>
+      <div class="hero-app-thumb">${getAppVisualIllustrationSvg(app)}</div>
       <div>
         <h4>${idx + 1}. ${escapeHtml(app.title)}</h4>
         <span>${escapeHtml(app.desc)}</span>
@@ -826,17 +1131,23 @@ function renderAppsGrid() {
   grid.innerHTML = filtered.map(({ app, index }) => {
     const cost = getAppClickCostForUser(app, currentUser);
     const catInfo = getAppCategoryInfo(app);
-    const costBadgeHtml = cost === 0
-      ? `<span class="click-cost-badge free">🌟 FREE (0 Credits)</span>`
-      : `<span class="click-cost-badge">Per Click: <strong>${cost}</strong> Credits</span>`;
+    const isDemo = isDemoPreviewUser(currentUser);
+    const costBadgeHtml = isDemo
+      ? `<span class="click-cost-badge" style="background:#e0f2fe; color:#0369a1; border-color:#7dd3fc;">👀 Free Live Demo</span>`
+      : (cost === 0
+          ? `<span class="click-cost-badge free">🌟 FREE (0 Credits)</span>`
+          : `<span class="click-cost-badge">Per Click: <strong>${cost}</strong> Credits</span>`);
 
     return `
       <div class="app-card">
-        <div>
-          <div class="app-card-meta-row">
+        <div class="app-card-visual-banner" onclick="openPortalApplication('${app.id}')" title="Click to Open ${escapeHtml(app.title)}">
+          ${getAppVisualIllustrationSvg(app)}
+          <div class="app-banner-overlay-tags">
             <span class="app-num-tag">SERVICE #${index + 1}</span>
             <span class="app-cat-tag">${catInfo.label}</span>
           </div>
+        </div>
+        <div class="app-card-body">
           <div class="app-card-top">
             <div class="app-icon-badge" style="background:${app.bg || '#e0f2fe'};">${app.icon || '🛠️'}</div>
             <div>
@@ -844,12 +1155,12 @@ function renderAppsGrid() {
               <p class="desc">${escapeHtml(app.desc)}</p>
             </div>
           </div>
-        </div>
-        <div class="app-card-footer">
-          ${costBadgeHtml}
-          <button class="btn btn-primary" onclick="openPortalApplication('${app.id}')">
-            Open Service ➡️
-          </button>
+          <div class="app-card-footer">
+            ${costBadgeHtml}
+            <button class="btn btn-primary" onclick="openPortalApplication('${app.id}')">
+              Open Service ➡️
+            </button>
+          </div>
         </div>
       </div>
     `;
