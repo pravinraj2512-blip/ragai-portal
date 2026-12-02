@@ -1320,6 +1320,81 @@ body {
     page-break-after: auto;
     break-after: auto;
   }
+
+  /* HARD PRINT BLOCK IN DEMO PREVIEW MODE */
+  body.demo-preview-mode > * {
+    display: none !important;
+  }
+
+  body.demo-preview-mode::after {
+    content: "DEMO PREVIEW MODE — PRINTING IS LOCKED. PLEASE REGISTER YOUR ACCOUNT AT RAGAI PORTAL TO UNLOCK FULL HD PRINT & DOWNLOAD.";
+    display: block !important;
+    padding: 40mm 16mm;
+    text-align: center;
+    font-size: 20pt;
+    font-weight: 800;
+    color: #991b1b;
+    font-family: Inter, Arial, sans-serif;
+  }
 }
+
+/* ===================================================================== */
+/* FREE LIVE DEMO PREVIEW MODE (OPTION 1A + CHOICE 2 WATERMARK ENGINE)   */
+/* ===================================================================== */
+.role-badge.role-demo {
+  background: #0284c7;
+  color: #ffffff;
+  border: 1px solid #38bdf8;
+}
+
+#demoPreviewStickyBar {
+  display: none;
+  background: linear-gradient(90deg, #0c4a6e, #0369a1, #1d4ed8);
+  color: #ffffff;
+  padding: 8px 20px;
+  font-size: 13px;
+  font-weight: 700;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 2px solid #38bdf8;
+  position: sticky;
+  top: 0;
+  z-index: 140;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.25);
+}
+
+body.demo-preview-mode #demoPreviewStickyBar {
+  display: flex;
+}
+
+body.demo-preview-mode .preview-dark-stage,
+body.demo-preview-mode .pan-demo-wm-wrap,
+body.demo-preview-mode #iframeAppContainer {
+  position: relative !important;
+}
+
+body.demo-preview-mode .preview-dark-stage::after,
+body.demo-preview-mode .pan-demo-wm-wrap::after,
+body.demo-preview-mode #iframeAppContainer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  border-radius: inherit;
+  background-repeat: repeat;
+  background-size: 300px 180px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'%3E%3Cg transform='rotate(-26 150 90)'%3E%3Ctext x='150' y='72' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='22' fill='rgba(220,38,38,0.34)' stroke='rgba(255,255,255,0.45)' stroke-width='0.8'%3EDEMO PREVIEW%3C/text%3E%3Ctext x='150' y='98' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='13' fill='rgba(15,23,42,0.34)' stroke='rgba(255,255,255,0.45)' stroke-width='0.5'%3ERAGAI PORTAL • NOT FOR PRINT%3C/text%3E%3C/g%3E%3C/svg%3E");
+}
+
+body.demo-preview-mode .preview-dark-stage canvas,
+body.demo-preview-mode .pan-demo-wm-wrap canvas {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 
 
