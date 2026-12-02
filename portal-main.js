@@ -9,6 +9,7 @@ const STORAGE_KEY_SESSION = 'ragai_portal_session_v1';
 const DEFAULT_SETTINGS = {
   upiId: '9940469674@upi',
   payeeName: 'RAGAI ONLINE SERVICES',
+  adminWhatsapp: '9445242542',
   customQrDataUrl: '',
   masterAdminPass: 'admin123',
   retailerJoinFee: 500,
@@ -405,6 +406,8 @@ function handleNewUserRegistration() {
   const name = document.getElementById('regName').value.trim();
   const mobile = document.getElementById('regMobile').value.trim();
   const password = document.getElementById('regPassword').value.trim();
+  const recoveryPinEl = document.getElementById('regRecoveryPin');
+  const recoveryPin = recoveryPinEl ? recoveryPinEl.value.trim() : '';
   const utr = document.getElementById('regUtrNumber').value.trim();
 
   if (!name || !mobile || !password) {
@@ -435,6 +438,7 @@ function handleNewUserRegistration() {
     name,
     mobile,
     password,
+    recoveryPin,
     role: selectedRegRole,
     wallet: 0, // Starts at 0 as required!
     freeUnlimited: false,
@@ -626,6 +630,7 @@ function syncHeaderAndWalletUI() {
   const walletNumEl = document.getElementById('headerWalletNumber');
   const addWalletBtn = document.getElementById('btnOpenAddWallet');
   const passbookBtn = document.getElementById('btnOpenPassbook');
+  const chgPassBtn = document.getElementById('btnChangeOwnPassword');
   const demoRegBtn = document.getElementById('btnDemoRegisterHeader');
   const logoutBtn = document.getElementById('btnHeaderLogout');
 
@@ -633,12 +638,14 @@ function syncHeaderAndWalletUI() {
     if (walletPill) walletPill.style.display = 'none';
     if (addWalletBtn) addWalletBtn.style.display = 'none';
     if (passbookBtn) passbookBtn.style.display = 'none';
+    if (chgPassBtn) chgPassBtn.style.display = 'none';
     if (demoRegBtn) demoRegBtn.style.display = 'inline-flex';
     if (logoutBtn) logoutBtn.textContent = '🚪 Exit Demo';
   } else {
     if (walletPill) walletPill.style.display = 'inline-flex';
     if (addWalletBtn) addWalletBtn.style.display = 'inline-flex';
     if (passbookBtn) passbookBtn.style.display = 'inline-flex';
+    if (chgPassBtn) chgPassBtn.style.display = 'inline-flex';
     if (demoRegBtn) demoRegBtn.style.display = 'none';
     if (logoutBtn) logoutBtn.textContent = '🚪 Logout';
 
@@ -7575,6 +7582,7 @@ function renderAdminUsersTable() {
             <button class="btn btn-primary btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100 Credits</button>
             <button class="btn btn-purple btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500 Credits</button>
             <button class="btn btn-outline btn-sm" onclick="adminCustomEditCredits('${u.id}')">✏️ Set</button>
+            <button class="btn btn-amber btn-sm" onclick="adminChangeUserPassword('${u.id}')" title="Change or Reset This User's Password">🔑 Pass</button>
             <button class="btn btn-danger btn-sm" onclick="adminDeleteUser('${u.id}')">🗑</button>
           </div>
         </td>
@@ -7781,9 +7789,175 @@ function adminSaveAllPricing() {
   showToast('💾 Saved Monthly/Yearly Plans, Joining Fees & Per-Click App Rates!');
 }
 
+function adminChangeUserPassword(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  const newPass = prompt(`Enter NEW Password for "${u.name}" (${u.mobile}):\nCurrent Password: ${u.password}`, u.password || '');
+  if (newPass === null) return;
+  const trimmed = newPass.trim();
+  if (trimmed.length < 4) {
+    showToast('⚠️ Password must be at least 4 characters.', '#f59e0b');
+    return;
+  }
+  u.password = trimmed;
+  if (!Array.isArray(u.history)) u.history = [];
+  u.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: 'Password reset by Master Admin',
+    change: 'PASS',
+    balance: u.wallet
+  });
+  savePortalUsers();
+  renderAdminUsersTable();
+  showToast(`🔑 Updated password for ${u.name} (${u.mobile})!`);
+}
+
+function openChangePasswordModal() {
+  if (!currentUser || isDemoPreviewUser(currentUser)) return;
+  document.getElementById('chgPassCurrent').value = '';
+  document.getElementById('chgPassNew').value = '';
+  document.getElementById('chgPassConfirm').value = '';
+  const pinGroup = document.getElementById('chgPassRecoveryPinGroup');
+  const pinInp = document.getElementById('chgPassRecoveryPin');
+  const sub = document.getElementById('chgPassSubText');
+  if (currentUser.role === 'admin') {
+    if (pinGroup) pinGroup.style.display = 'none';
+    if (sub) sub.textContent = 'Updating Master Admin login password.';
+  } else {
+    if (pinGroup) pinGroup.style.display = 'block';
+    if (pinInp) pinInp.value = currentUser.recoveryPin || '';
+    if (sub) sub.textContent = `Account: ${currentUser.name} (${currentUser.mobile})`;
+  }
+  document.getElementById('changePasswordModal').classList.add('open');
+}
+
+function submitChangeOwnPassword() {
+  if (!currentUser || isDemoPreviewUser(currentUser)) return;
+  const curPass = document.getElementById('chgPassCurrent').value.trim();
+  const newPass = document.getElementById('chgPassNew').value.trim();
+  const confPass = document.getElementById('chgPassConfirm').value.trim();
+
+  if (!curPass || !newPass || !confPass) {
+    showToast('⚠️ Please fill in Current Password, New Password, and Confirm Password.', '#f59e0b');
+    return;
+  }
+  if (newPass.length < 4) {
+    showToast('⚠️ New Password must be at least 4 characters.', '#f59e0b');
+    return;
+  }
+  if (newPass !== confPass) {
+    showToast('❌ New Password and Confirm Password do not match!', '#e11d48');
+    return;
+  }
+
+  if (currentUser.role === 'admin') {
+    const actualAdminPass = portalSettings.masterAdminPass || 'admin123';
+    if (curPass !== actualAdminPass) {
+      showToast('❌ Current Master Admin Password is incorrect!', '#e11d48');
+      return;
+    }
+    portalSettings.masterAdminPass = newPass;
+    savePortalSettings();
+    closeModal('changePasswordModal');
+    showToast('✅ Master Admin Password updated successfully!');
+    return;
+  }
+
+  if (curPass !== currentUser.password) {
+    showToast('❌ Current Password is incorrect!', '#e11d48');
+    return;
+  }
+
+  const pinInp = document.getElementById('chgPassRecoveryPin');
+  const newPin = pinInp ? pinInp.value.trim() : (currentUser.recoveryPin || '');
+
+  currentUser.password = newPass;
+  currentUser.recoveryPin = newPin;
+  const idx = portalUsers.findIndex(u => u.id === currentUser.id);
+  if (idx !== -1) {
+    portalUsers[idx] = currentUser;
+    savePortalUsers();
+  }
+  closeModal('changePasswordModal');
+  showToast('✅ Your Password & Recovery PIN have been updated!');
+}
+
+function openForgotPasswordModal() {
+  const loginMob = document.getElementById('loginMobile');
+  const fMob = document.getElementById('forgotMobileInput');
+  if (fMob && loginMob) {
+    const v = loginMob.value.trim();
+    fMob.value = /^\d{10}$/.test(v) ? v : '';
+  }
+  const fPin = document.getElementById('forgotPinInput');
+  const fNew = document.getElementById('forgotNewPassInput');
+  if (fPin) fPin.value = '';
+  if (fNew) fNew.value = '';
+  const waLbl = document.getElementById('lblForgotAdminWa');
+  if (waLbl) waLbl.textContent = portalSettings.adminWhatsapp || '9445242542';
+  document.getElementById('forgotPasswordModal').classList.add('open');
+}
+
+function submitSelfPasswordReset() {
+  const mobile = document.getElementById('forgotMobileInput').value.trim();
+  const pin = document.getElementById('forgotPinInput').value.trim();
+  const newPass = document.getElementById('forgotNewPassInput').value.trim();
+
+  if (!mobile || mobile.length < 10) {
+    showToast('⚠️ Please enter your registered 10-digit Mobile Number.', '#f59e0b');
+    return;
+  }
+  if (!pin) {
+    showToast('⚠️ Please enter your Secret Recovery PIN (or use Option 2: WhatsApp Reset).', '#f59e0b');
+    return;
+  }
+  if (!newPass || newPass.length < 4) {
+    showToast('⚠️ Please enter a New Password (at least 4 characters).', '#f59e0b');
+    return;
+  }
+
+  const found = portalUsers.find(u => u.mobile === mobile);
+  if (!found) {
+    showToast('❌ No account found with this Mobile Number.', '#e11d48');
+    return;
+  }
+  if (!found.recoveryPin || found.recoveryPin !== pin) {
+    showToast('❌ Secret Recovery PIN does not match! Please use Option 2 (WhatsApp Reset to Admin).', '#e11d48');
+    return;
+  }
+
+  found.password = newPass;
+  if (!Array.isArray(found.history)) found.history = [];
+  found.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: 'Self Password Reset verified via Secret Recovery PIN',
+    change: 'PASS',
+    balance: found.wallet
+  });
+  savePortalUsers();
+  closeModal('forgotPasswordModal');
+  const lm = document.getElementById('loginMobile');
+  const lp = document.getElementById('loginPassword');
+  if (lm) lm.value = mobile;
+  if (lp) lp.value = '';
+  showToast('✅ Password Reset Successful! You can now log in with your new password.');
+}
+
+function requestPasswordResetViaWhatsApp() {
+  const mobile = (document.getElementById('forgotMobileInput')?.value || '').trim();
+  const rawAdminWa = (portalSettings.adminWhatsapp || '9445242542').replace(/\D/g, '');
+  const fullWa = rawAdminWa.length === 10 ? ('91' + rawAdminWa) : rawAdminWa;
+  const userPart = mobile ? `My Registered Mobile Number: ${mobile}` : 'My Registered Mobile Number: (enter here)';
+  const msg = encodeURIComponent(`Hi RAGAI Portal Admin, I forgot my login password.\n${userPart}\nPlease reset my password.`);
+  window.open(`https://wa.me/${fullWa}?text=${msg}`, '_blank');
+  showToast(`💬 Opening WhatsApp to RAGAI Admin (${portalSettings.adminWhatsapp || '9445242542'})...`);
+}
+
 function renderAdminBankSection() {
   document.getElementById('admUpiId').value = portalSettings.upiId || '';
   document.getElementById('admPayeeName').value = portalSettings.payeeName || '';
+  const waInp = document.getElementById('admAdminWhatsapp');
+  if (waInp) waInp.value = portalSettings.adminWhatsapp || '9445242542';
   document.getElementById('admMasterPass').value = portalSettings.masterAdminPass || 'admin123';
   const rKey = document.getElementById('admRazorpayKeyId');
   const rSec = document.getElementById('admRazorpayKeySecret');
@@ -7812,6 +7986,8 @@ function adminClearCustomQr() {
 function adminSaveBankSettings() {
   portalSettings.upiId = document.getElementById('admUpiId').value.trim() || '9940469674@upi';
   portalSettings.payeeName = document.getElementById('admPayeeName').value.trim() || 'RAGAI ONLINE SERVICES';
+  const waInp = document.getElementById('admAdminWhatsapp');
+  if (waInp) portalSettings.adminWhatsapp = waInp.value.trim() || '9445242542';
   portalSettings.masterAdminPass = document.getElementById('admMasterPass').value.trim() || 'admin123';
   const rKey = document.getElementById('admRazorpayKeyId');
   const rSec = document.getElementById('admRazorpayKeySecret');
