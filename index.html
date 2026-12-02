@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAGAI All-in-One Online Service Center</title>
-  <link rel="stylesheet" href="./portal-style.css?v=52">
+  <link rel="stylesheet" href="./portal-style.css?v=53">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -13,11 +13,11 @@
   <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
   <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
   <!-- Bundled Offline QR Generator -->
-  <script src="./qrcode-gen.js?v=52"></script>
+  <script src="./qrcode-gen.js?v=53"></script>
   <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=52"></script>
+  <script src="./embedded-assets.js?v=53"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=52"></script>
+  <script src="./apps-engine.js?v=53"></script>
 </head>
 
 <body>
@@ -230,7 +230,22 @@
           ✅ <strong>Zero Signup Fee!</strong> Create your account now, then load Wallet Credits (Min <span id="lblRegMinWallet">100</span>) inside to pay only for the apps you print/download — or upgrade to Unlimited anytime!
         </div>
 
-        <!-- DIRECT BANK UPI QR FOR UNLIMITED PLAN SIGNUP (Hidden for Free Pay-Per-Use Signup) -->
+        <!-- RAZORPAY AUTOMATIC CHECKOUT FOR UNLIMITED PLAN SIGNUP (Shown automatically when Razorpay Keys are configured) -->
+        <div id="regRazorpayAutoBox"
+          style="display:none; background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:2px solid #10b981; border-radius:12px; padding:13px; margin-bottom:12px; text-align:center;">
+          <div style="font-size:12px; font-weight:800; color:#065f46; margin-bottom:6px;">
+            ⚡ Razorpay Automatic Payment Active (GPay / PhonePe / Paytm / UPI / Card)
+          </div>
+          <div style="font-size:11.5px; color:#047857; font-weight:700; margin-bottom:10px;">
+            Instant bank verification — your account &amp; <strong id="lblRegRzpPlanName">Monthly Unlimited</strong> activate automatically in 1 second!
+          </div>
+          <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
+            onclick="payRegistrationWithRazorpayAuto()">
+            ⚡ Pay ₹<span id="lblRegRzpAmt">100</span> via Razorpay &amp; Activate Account
+          </button>
+        </div>
+
+        <!-- DIRECT BANK UPI QR FOR UNLIMITED PLAN SIGNUP (Hidden for Free Pay-Per-Use OR when Razorpay is Active) -->
         <div class="upi-payment-box" id="regPaymentSectionBox" style="display:none;">
           <h4>Pay Plan Amount: ₹<span id="lblRegPayAmount">100</span> (<span id="lblRegPlanLabel">Monthly Unlimited</span>)</h4>
           <p>
@@ -2470,37 +2485,39 @@
       </div>
 
       <!-- METHOD 3: AUTOMATIC RAZORPAY BANK VERIFICATION BUTTON -->
-      <div
-        style="background:linear-gradient(135deg,#eff6ff,#dbeafe); border:2px solid #3b82f6; border-radius:12px; padding:12px; margin-bottom:12px; text-align:center;">
-        <div style="font-size:12px; font-weight:800; color:#1e3a8a; margin-bottom:6px;">
-          ⚡ Automatic Instant Verification (GPay / PhonePe / Paytm / UPI)
+      <div id="walletRazorpayAutoBox"
+        style="background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:2px solid #10b981; border-radius:12px; padding:14px; margin-bottom:12px; text-align:center;">
+        <div style="font-size:12.5px; font-weight:800; color:#065f46; margin-bottom:6px;">
+          ⚡ Razorpay Automatic Instant Payment (GPay / PhonePe / Paytm / UPI / Card)
         </div>
-        <button type="button" class="btn btn-primary btn-lg" style="width:100%; justify-content:center;"
+        <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
           onclick="payWalletWithRazorpayAuto()">
-          ⚡ Pay Online &amp; Auto-Credit Wallet Instantly
+          ⚡ Pay ₹<span id="lblWalletRzpBtnAmt">100</span> via Razorpay &amp; Auto-Credit Wallet
         </button>
       </div>
 
-      <div class="upi-payment-box">
-        <h4>Or Scan Direct Bank UPI QR (<span id="lblWalletUpiId">ragai@upi</span>)</h4>
-        <p>Scan using Google Pay, PhonePe, or Paytm</p>
-        <div class="qr-canvas-holder">
-          <canvas id="walletUpiQrCanvas" width="180" height="180"></canvas>
-          <img id="walletCustomQrImg" src="" alt="Bank QR"
-            style="display:none; width:180px; height:180px; object-fit:contain;">
+      <div id="walletManualUpiSection">
+        <div class="upi-payment-box">
+          <h4>Scan Direct Bank UPI QR (<span id="lblWalletUpiId">ragai@upi</span>)</h4>
+          <p>Scan using Google Pay, PhonePe, or Paytm</p>
+          <div class="qr-canvas-holder">
+            <canvas id="walletUpiQrCanvas" width="180" height="180"></canvas>
+            <img id="walletCustomQrImg" src="" alt="Bank QR"
+              style="display:none; width:180px; height:180px; object-fit:contain;">
+          </div>
+          <div style="text-align:left; margin-top:6px;">
+            <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">
+              Enter 12-Digit UPI UTR / Reference Number *
+            </label>
+            <input type="text" id="walletLoadUtrInput" class="form-input"
+              placeholder="Enter 12-digit UTR Number after paying">
+          </div>
         </div>
-        <div style="text-align:left; margin-top:6px;">
-          <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">
-            Enter 12-Digit UPI UTR / Reference Number *
-          </label>
-          <input type="text" id="walletLoadUtrInput" class="form-input"
-            placeholder="Enter 12-digit UTR Number after paying">
-        </div>
-      </div>
 
-      <button class="btn btn-success btn-lg" style="width:100%;" onclick="submitWalletLoadRequest()">
-        ✅ Verify UPI UTR &amp; Add Credits to My Wallet
-      </button>
+        <button class="btn btn-success btn-lg" style="width:100%;" onclick="submitWalletLoadRequest()">
+          ✅ Verify UPI UTR &amp; Add Credits to My Wallet
+        </button>
+      </div>
     </div>
   </div>
 
@@ -2581,39 +2598,41 @@
       </div>
 
       <!-- METHOD 3: AUTOMATIC RAZORPAY BANK VERIFICATION BUTTON -->
-      <div
-        style="background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:2px solid #10b981; border-radius:12px; padding:12px; margin-bottom:12px; text-align:center;">
-        <div style="font-size:12px; font-weight:800; color:#065f46; margin-bottom:6px;">
-          ⚡ Automatic Instant Bank Verification (GPay / PhonePe / Paytm / UPI)
+      <div id="planRazorpayAutoBox"
+        style="background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:2px solid #10b981; border-radius:12px; padding:14px; margin-bottom:12px; text-align:center;">
+        <div style="font-size:12.5px; font-weight:800; color:#065f46; margin-bottom:6px;">
+          ⚡ Razorpay Automatic Instant Payment (GPay / PhonePe / Paytm / UPI / Card)
         </div>
         <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
           onclick="payPlanWithRazorpayAuto()">
-          ⚡ Pay <span id="lblPlanAutoPayBtnAmt">100</span> &amp; Activate Unlimited Plan
+          ⚡ Pay ₹<span id="lblPlanAutoPayBtnAmt">100</span> via Razorpay &amp; Activate Unlimited Plan
         </button>
       </div>
 
-      <!-- Direct UPI QR Fallback -->
-      <div class="upi-payment-box">
-        <h4>Or Scan Direct Bank UPI QR — Amount: <span id="lblPlanQrAmt">100</span> (<span
-            id="lblPlanUpiId">ragai@upi</span>)</h4>
-        <p>Scan using Google Pay, PhonePe, or Paytm</p>
-        <div class="qr-canvas-holder">
-          <canvas id="planUpiQrCanvas" width="165" height="165"></canvas>
-          <img id="planCustomQrImg" src="" alt="Bank QR"
-            style="display:none; width:165px; height:165px; object-fit:contain;">
+      <!-- Direct UPI QR Fallback (Automatically hidden when Razorpay is Active) -->
+      <div id="planManualUpiSection">
+        <div class="upi-payment-box">
+          <h4>Scan Direct Bank UPI QR — Amount: <span id="lblPlanQrAmt">100</span> (<span
+              id="lblPlanUpiId">ragai@upi</span>)</h4>
+          <p>Scan using Google Pay, PhonePe, or Paytm</p>
+          <div class="qr-canvas-holder">
+            <canvas id="planUpiQrCanvas" width="165" height="165"></canvas>
+            <img id="planCustomQrImg" src="" alt="Bank QR"
+              style="display:none; width:165px; height:165px; object-fit:contain;">
+          </div>
+          <div style="text-align:left; margin-top:6px;">
+            <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">
+              Enter 12-Digit UPI UTR / Reference Number *
+            </label>
+            <input type="text" id="planPaymentUtrInput" class="form-input"
+              placeholder="Enter 12-digit UTR Number after paying">
+          </div>
         </div>
-        <div style="text-align:left; margin-top:6px;">
-          <label style="font-size:12px; font-weight:700; color:#1e293b; display:block; margin-bottom:4px;">
-            Enter 12-Digit UPI UTR / Reference Number *
-          </label>
-          <input type="text" id="planPaymentUtrInput" class="form-input"
-            placeholder="Enter 12-digit UTR Number after paying">
-        </div>
-      </div>
 
-      <button class="btn btn-primary btn-lg" style="width:100%;" onclick="submitPlanUtrActivation()">
-        ✅ Verify UPI UTR &amp; Activate My Plan
-      </button>
+        <button class="btn btn-primary btn-lg" style="width:100%;" onclick="submitPlanUtrActivation()">
+          ✅ Verify UPI UTR &amp; Activate My Plan
+        </button>
+      </div>
     </div>
   </div>
 
@@ -2844,9 +2863,11 @@
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:18px;">
           <!-- Card A: Method 3 Automatic Gateway Verification (Razorpay) -->
           <div class="panel-card" style="border:2px solid #3b82f6;">
-            <h4>⚡ Method 3: Automatic Payment Gateway Verification (Razorpay)</h4>
-            <p class="sub">Enter your Razorpay Merchant API keys so GPay / PhonePe / Paytm payments are verified with
-              the bank 100% automatically.</p>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+              <h4 style="margin-bottom:0;">⚡ Automatic Payment Gateway (Razorpay)</h4>
+              <span id="admRazorpayModeBadge" style="font-size:11px; font-weight:900; padding:3px 10px; border-radius:999px; background:#f1f5f9; color:#475569;">Checking...</span>
+            </div>
+            <p class="sub">Enter your Razorpay Merchant API keys so GPay / PhonePe / Paytm payments switch automatically to Razorpay Checkout across Registration, Plans &amp; Wallet Recharge.</p>
 
             <div class="form-group">
               <label>Razorpay Key ID (e.g. `rzp_live_...` or `rzp_test_...`)</label>
@@ -3081,7 +3102,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=52"></script>
+  <script src="./portal-main.js?v=53"></script>
 </body>
 
 </html>
