@@ -8036,6 +8036,7 @@ function adminSaveAllPricing() {
   });
 
   savePortalSettings();
+  refreshRegistrationPricingAndQR();
   syncDemoLoginButtonVisibility();
   syncHeaderAndWalletUI();
   renderAppsGrid();
