@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAGAI All-in-One Online Service Center</title>
-  <link rel="stylesheet" href="./portal-style.css?v=44">
+  <link rel="stylesheet" href="./portal-style.css?v=45">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -13,11 +13,11 @@
   <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
   <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
   <!-- Bundled Offline QR Generator -->
-  <script src="./qrcode-gen.js?v=44"></script>
+  <script src="./qrcode-gen.js?v=45"></script>
   <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=44"></script>
+  <script src="./embedded-assets.js?v=45"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=44"></script>
+  <script src="./apps-engine.js?v=45"></script>
 </head>
 
 <body>
@@ -65,20 +65,44 @@
         ➕ Add Wallet (Min <span id="lblMinWalletBtn">100</span>)
       </button>
 
-      <button class="btn btn-outline btn-sm" onclick="openPassbookModal()"
+      <button class="btn btn-outline btn-sm" id="btnOpenPassbook" onclick="openPassbookModal()"
         style="background:#1e293b; color:#e2e8f0; border-color:#475569;">
         📜 History
+      </button>
+
+      <button class="btn btn-success btn-sm" id="btnDemoRegisterHeader" onclick="exitDemoAndOpenRegister()"
+        style="display: none;">
+        📝 Register &amp; Unlock Full Access
       </button>
 
       <button class="btn btn-amber btn-sm" id="btnMasterAdminPanel" onclick="openAdminModal()" style="display: none;">
         👑 Master Admin Control
       </button>
 
-      <button class="btn btn-danger btn-sm" onclick="logoutPortalUser()">
+      <button class="btn btn-danger btn-sm" id="btnHeaderLogout" onclick="logoutPortalUser()">
         🚪 Logout
       </button>
     </div>
   </header>
+
+  <!-- STICKY FREE LIVE DEMO MODE BAR (Visible only in Demo Preview Mode) -->
+  <div id="demoPreviewStickyBar">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span style="background:#fde047; color:#0f172a; font-size:11px; font-weight:900; padding:2px 9px; border-radius:999px;">
+        👀 FREE DEMO MODE
+      </span>
+      <span>Test all 9 applications live! Watermarks are removed &amp; HD Print / Download unlocks immediately after Registration.</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+      <button type="button" class="btn btn-success btn-sm" onclick="exitDemoAndOpenRegister()">
+        📝 Register Now &amp; Unlock
+      </button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="logoutPortalUser()"
+        style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.4);">
+        🔑 Login
+      </button>
+    </div>
+  </div>
 
   <!-- ===================================================================== -->
   <!-- 1. LOGIN & NEW USER REGISTRATION VIEW                                 -->
@@ -124,6 +148,22 @@
         <button class="btn btn-primary btn-lg" style="width:100%; margin-top:4px;" onclick="handlePortalLogin()">
           🔓 Login & Open Applications
         </button>
+
+        <!-- OPTION 1A: 1-CLICK FREE LIVE DEMO PREVIEW BUTTON (NO PASSWORD REQUIRED) -->
+        <div id="demoPreviewLoginBox"
+          style="margin-top:16px; padding:13px 14px; border-radius:12px; background:linear-gradient(135deg,#f0f9ff,#e0f2fe); border:1.5px dashed #0284c7; text-align:center;">
+          <div style="font-size:12.5px; font-weight:800; color:#0369a1; margin-bottom:7px;">
+            ✨ New Visitor? Check All Applications Live Before Registering!
+          </div>
+          <button type="button" class="btn btn-lg"
+            style="width:100%; justify-content:center; background:linear-gradient(135deg,#0284c7,#0369a1); color:#ffffff; border:none; box-shadow:0 4px 12px rgba(2,132,199,0.28);"
+            onclick="enterDemoPreviewMode()">
+            👀 Try Free Live Demo (Preview All Apps)
+          </button>
+          <div style="font-size:11px; color:#475569; font-weight:600; margin-top:6px;">
+            Interactive live test drive with Demo Watermark • Print &amp; Download unlock after Registration
+          </div>
+        </div>
       </div>
 
       <!-- NEW USER REGISTRATION FORM -->
@@ -199,13 +239,18 @@
           Download.
         </p>
       </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <div id="welcomeBannerNormalActions" style="display:flex; gap:10px; flex-wrap:wrap;">
         <button class="btn btn-success" onclick="openAddWalletModal()">
           ➕ Add Wallet Credits (Min <span id="lblBannerMinLoad">100</span>)
         </button>
         <button class="btn btn-outline" onclick="openPassbookModal()"
           style="background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.25);">
           📜 View Wallet History
+        </button>
+      </div>
+      <div id="welcomeBannerDemoActions" style="display:none; gap:10px; flex-wrap:wrap;">
+        <button class="btn btn-success btn-lg" onclick="exitDemoAndOpenRegister()">
+          📝 Register Now &amp; Unlock Full Access
         </button>
       </div>
     </div>
@@ -1653,7 +1698,7 @@
             </div>
 
             <!-- Live Photo Preview Box -->
-            <div
+            <div class="pan-demo-wm-wrap"
               style="background:#0f172a; color:#fff; border-radius:12px; padding:14px; margin:6px 0 14px; display:flex; align-items:center; justify-content:space-between; gap:16px;">
               <div
                 style="display:flex; align-items:center; justify-content:center; min-width:118px; min-height:118px; background:#1e293b; border:1px dashed #475569; border-radius:8px; padding:6px;">
@@ -1726,7 +1771,7 @@
             </div>
 
             <!-- Live Signature Preview Box + Auto Clean Checkbox -->
-            <div style="background:#0f172a; color:#fff; border-radius:12px; padding:14px; margin:6px 0 14px;">
+            <div class="pan-demo-wm-wrap" style="background:#0f172a; color:#fff; border-radius:12px; padding:14px; margin:6px 0 14px;">
               <div style="display:flex; align-items:center; justify-content:space-between; gap:16px;">
                 <div
                   style="display:flex; align-items:center; justify-content:center; min-width:155px; min-height:85px; background:#1e293b; border:1px dashed #475569; border-radius:8px; padding:6px;">
@@ -2675,11 +2720,18 @@
               <p style="font-size:12px; color:#475569;">Set the Monthly (30-Day) and Yearly (365-Day) plan amounts for
                 the whole portal.</p>
             </div>
-            <label
-              style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#1e40af; background:#dbeafe; padding:6px 12px; border-radius:99px; cursor:pointer;">
-              <input type="checkbox" id="admRequireActivePlan" checked style="width:16px; height:16px;">
-              <span>Require Active Monthly / Yearly Plan to Use Apps</span>
-            </label>
+            <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-end;">
+              <label
+                style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#1e40af; background:#dbeafe; padding:6px 12px; border-radius:99px; cursor:pointer;">
+                <input type="checkbox" id="admRequireActivePlan" checked style="width:16px; height:16px;">
+                <span>Require Active Monthly / Yearly Plan to Use Apps</span>
+              </label>
+              <label
+                style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:800; color:#0369a1; background:#e0f2fe; padding:5px 12px; border-radius:99px; cursor:pointer;">
+                <input type="checkbox" id="admEnableDemoPreview" checked style="width:16px; height:16px;">
+                <span>👀 Show "Try Free Live Demo" Button on Login Page</span>
+              </label>
+            </div>
           </div>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
@@ -2860,6 +2912,40 @@
     </div>
   </div>
 
+  <!-- DEMO PREVIEW LOCKED ACTION MODAL -->
+  <div id="demoUnlockModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:480px; text-align:center;">
+      <div style="font-size:44px; margin-bottom:6px;">🔒</div>
+      <h3 style="font-size:20px; font-weight:900; color:#0f172a; margin-bottom:6px;">
+        Print &amp; Download is Locked in Free Demo
+      </h3>
+      <div id="demoUnlockActionName"
+        style="display:inline-block; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:800; margin-bottom:12px;">
+        Preview Only Mode
+      </div>
+      <p style="font-size:13.5px; color:#475569; line-height:1.55; margin-bottom:16px;">
+        You are currently testing our <strong>Free Live Demo Preview</strong>. Register your Retailer or Distributor
+        account in 1 minute to <strong>remove all watermarks</strong> and unlock instant HD Print, PDF &amp; JPG
+        Downloads across all 9 applications!
+      </p>
+      <div style="background:#f0fdf4; border:1.5px solid #86efac; border-radius:12px; padding:10px 12px; margin-bottom:16px; text-align:left; font-size:12.5px; color:#166534; font-weight:700;">
+        ✅ Zero Watermarks on Smart Card, ID Card, Passport &amp; Jathagam<br>
+        ✅ Direct 1:1 4×6 Photo Sheet, PVC Card &amp; A4 Print Unlocked<br>
+        ✅ All 9 Studio &amp; E-Sevai Apps + Future Updates Included
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
+          onclick="exitDemoAndOpenRegister()">
+          📝 Register Now &amp; Unlock Full Access
+        </button>
+        <button type="button" class="btn btn-outline" style="width:100%; justify-content:center;"
+          onclick="closeModal('demoUnlockModal')">
+          👀 Keep Exploring Free Demo
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- DIRECT NATIVE PRINT SHEET CONTAINER (Hidden on screen, active during @media print) -->
   <div id="portalPrintSheetContainer" aria-hidden="true"></div>
 
@@ -2867,7 +2953,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=44"></script>
+  <script src="./portal-main.js?v=45"></script>
 </body>
 
 </html>
