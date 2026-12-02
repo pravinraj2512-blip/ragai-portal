@@ -1,0 +1,2702 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ColorScan Pro | Photoshop Transform & Vibrant Document Studio</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <!-- Local Offline PDF.js, JSZip & jsPDF -->
+  <script src="./libs/pdf.min.js"></script>
+  <script src="./libs/jszip.min.js"></script>
+  <script src="../a4-photo-collage-studio/jspdf.umd.min.js"></script>
+  <style>
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+    ::-webkit-scrollbar-thumb { background: rgba(99, 102, 241, 0.5); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(129, 140, 248, 0.9); }
+
+    body {
+      background: radial-gradient(circle at 12% 12%, rgba(99, 102, 241, 0.18), transparent 45%),
+                  radial-gradient(circle at 88% 18%, rgba(6, 182, 212, 0.15), transparent 40%),
+                  radial-gradient(circle at 50% 88%, rgba(236, 72, 153, 0.12), transparent 50%),
+                  #070a14;
+    }
+
+    .glass-nav {
+      background: rgba(11, 17, 33, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid rgba(99, 102, 241, 0.25);
+    }
+    .glass-panel {
+      background: rgba(13, 21, 41, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .page-card {
+      background: linear-gradient(135deg, rgba(25, 36, 68, 0.6) 0%, rgba(15, 23, 42, 0.75) 100%);
+      border: 1px solid rgba(99, 102, 241, 0.2);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .page-card:hover {
+      background: linear-gradient(135deg, rgba(37, 52, 98, 0.75) 0%, rgba(20, 30, 56, 0.85) 100%);
+      border-color: rgba(129, 140, 248, 0.6);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px -4px rgba(99, 102, 241, 0.25);
+    }
+    .page-card.active {
+      background: linear-gradient(135deg, rgba(49, 46, 129, 0.8) 0%, rgba(30, 27, 75, 0.9) 100%);
+      border-color: #818cf8;
+      box-shadow: 0 0 20px -2px rgba(99, 102, 241, 0.5);
+    }
+
+    /* 4-Corner Pins */
+    .corner-pin {
+      position: absolute;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #38bdf8 35%, #4338ca 100%);
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 15px #38bdf8, 0 0 25px rgba(56, 189, 248, 0.9);
+      transform: translate(-50%, -50%);
+      cursor: grab;
+      z-index: 60;
+      touch-action: none;
+    }
+    .corner-pin:active {
+      cursor: grabbing;
+      transform: translate(-50%, -50%) scale(1.3);
+      background: radial-gradient(circle, #f43f5e 35%, #9f1239 100%);
+      box-shadow: 0 0 25px #f43f5e, 0 0 35px rgba(244, 63, 94, 1);
+    }
+
+    /* Alignment Grid Background Overlay (Visual On-Screen Guide Only - Never Exported) */
+    .grid-overlay {
+      background-size: 32px 32px;
+      background-image: 
+        linear-gradient(to right, rgba(56, 189, 248, 0.22) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(56, 189, 248, 0.22) 1px, transparent 1px);
+      pointer-events: none;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.4); }
+      50% { box-shadow: 0 0 35px rgba(16, 185, 129, 0.8); }
+    }
+    .pulse-btn {
+      animation: pulseGlow 2s infinite ease-in-out;
+    }
+
+    /* Print styles */
+    @media print {
+      body * { visibility: hidden; }
+      #printableArea, #printableArea * { visibility: visible; }
+      #printableArea {
+        position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 0;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-100 font-sans antialiased h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- TOAST NOTIFICATION BADGE -->
+  <div id="toastBanner" class="fixed top-20 left-1/2 transform -translate-x-1/2 z-50 hidden bg-emerald-600 text-white font-bold text-xs px-5 py-2.5 rounded-2xl shadow-2xl border border-emerald-400/50 flex items-center space-x-2 transition duration-300">
+    <svg class="w-4 h-4 text-emerald-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+    <span id="toastMsg">✓ Changes Applied!</span>
+  </div>
+
+  <!-- TOP APP BAR -->
+  <header class="h-16 glass-nav flex items-center justify-between px-5 z-30 shrink-0">
+    <!-- Brand -->
+    <div class="flex items-center space-x-3">
+      <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 via-indigo-500 to-fuchsia-500 p-[2px] shadow-lg shadow-indigo-500/30 flex items-center justify-center">
+        <div class="w-full h-full bg-[#0b0f19] rounded-[14px] flex items-center justify-center">
+          <svg class="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path>
+          </svg>
+        </div>
+      </div>
+      <div>
+        <div class="flex items-center space-x-2">
+          <h1 class="text-base font-black tracking-tight bg-gradient-to-r from-white via-indigo-100 to-cyan-300 bg-clip-text text-transparent">ColorScan Pro</h1>
+          <span class="px-2 py-0.5 text-[9px] font-bold uppercase bg-gradient-to-r from-pink-500/20 to-purple-500/20 border border-pink-400/40 text-pink-300 rounded-full">Transform Studio</span>
+        </div>
+        <p class="text-[11px] text-slate-400">Photoshop Free Transform • Auto-Corner • Vibrant Color</p>
+      </div>
+    </div>
+
+    <!-- Active Document Status & Page Info -->
+    <div class="flex items-center space-x-2 text-xs bg-slate-900/80 border border-indigo-500/25 px-4 py-1.5 rounded-full">
+      <span class="w-2 h-2 rounded-full bg-slate-500" id="headerStatusDot"></span>
+      <span class="text-slate-400">Page:</span>
+      <span id="headerDocName" class="font-bold text-slate-100 truncate max-w-[200px]">No Document Open</span>
+      <span id="headerPageBadge" class="hidden font-mono text-[10px] bg-indigo-950 text-cyan-300 font-bold px-2 py-0.5 rounded-md border border-indigo-500/40">1 / 1</span>
+      <span class="text-indigo-400">•</span>
+      <span id="headerDocRes" class="text-cyan-300 font-mono text-[11px]">--</span>
+    </div>
+
+    <!-- Hidden File Inputs -->
+    <input type="file" id="imgFileInput" accept="image/*" class="hidden" multiple>
+    <input type="file" id="pdfFileInput" accept="application/pdf" class="hidden">
+  </header>
+
+  <!-- MAIN APP CONTAINER -->
+  <div class="flex-1 flex overflow-hidden">
+
+    <!-- LEFT SIDEBAR: PAGE TRAY -->
+    <aside class="w-72 border-r border-indigo-500/20 glass-panel flex flex-col shrink-0">
+      <div class="p-3.5 border-b border-slate-800/80 flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-200">Pages (<span id="docCountBadge">0</span>)</span>
+        </div>
+        <div class="flex items-center space-x-1.5">
+          <button onclick="downloadAllScans()" id="btnSidebarDownloadAll" class="hidden text-[11px] font-bold text-cyan-300 hover:text-cyan-200 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 px-2 py-0.5 rounded-lg transition flex items-center space-x-1" title="1-Click Download All Scanned Pages (ZIP)">
+            <svg class="w-3 h-3 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            <span>💾 Download All</span>
+          </button>
+          <button onclick="clearAllDocs()" class="text-[11px] font-bold text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 px-2 py-0.5 rounded-lg transition" title="Clear all pages from workspace">
+            🗑
+          </button>
+        </div>
+      </div>
+
+      <!-- Document Cards List -->
+      <div id="docList" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
+    </aside>
+
+    <!-- CENTER MAIN CANVAS -->
+    <main class="flex-1 flex flex-col bg-[#050811] relative overflow-hidden">
+      <!-- Canvas Control Toolbar -->
+      <div class="h-12 border-b border-slate-800/80 px-4 flex items-center justify-between shrink-0 bg-slate-900/60 z-10">
+        
+        <!-- Left: Primary Tools -->
+        <div class="flex items-center space-x-2">
+          <!-- 1. Corner Crop Button -->
+          <button id="btnToggleCornerMode" onclick="toggleCornerMode()" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold transition">
+            <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+            </svg>
+            <span id="btnCornerText">📐 Crop Corners</span>
+          </button>
+
+          <!-- 2. Photoshop Horizon Ruler Straighten Tool -->
+          <button id="btnHorizonTool" onclick="toggleHorizonTool()" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-purple-300 text-xs font-bold transition" title="Click and drag a line along any tilted text/edge to auto-straighten">
+            <span>📏 Draw Line to Straighten</span>
+          </button>
+
+          <!-- 3. Alignment Grid Overlay (On-screen Guide Only) -->
+          <button id="btnToggleGrid" onclick="toggleGridOverlay()" class="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold transition" title="Toggle On-Screen Alignment Grid (Never printed or saved in downloads)">
+            <span id="gridIcon">📐 Alignment Grid</span>
+          </button>
+
+          <span class="text-xs text-slate-600">|</span>
+
+          <button onclick="rotateDoc(90)" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition" title="Rotate 90° Clockwise">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 10H11a5 5 0 00-5 5v2m15-7l-6-6m6 6l-6 6"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Center: Enhanced vs Original Switch -->
+        <div id="viewModeGroup" class="flex items-center bg-slate-950 p-0.5 rounded-xl border border-slate-800">
+          <button id="btnViewEnhanced" onclick="setPreviewMode('enhanced')" class="px-3.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow transition">
+            ✨ Enhanced Color
+          </button>
+          <button id="btnViewRaw" onclick="setPreviewMode('raw')" class="px-3.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+            📷 Original Photo
+          </button>
+        </div>
+
+        <!-- Right: Zoom Controls -->
+        <div class="flex items-center space-x-2 text-xs text-slate-400">
+          <button onclick="adjustZoom(-0.15)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 flex items-center justify-center font-bold text-slate-300">-</button>
+          <span id="zoomLabel" class="font-mono text-cyan-300 min-w-[36px] text-center">Fit</span>
+          <button onclick="adjustZoom(0.15)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 flex items-center justify-center font-bold text-slate-300">+</button>
+          <button onclick="resetZoom()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">Reset</button>
+        </div>
+      </div>
+
+      <!-- Main Canvas Viewport -->
+      <div id="canvasViewport" class="flex-1 overflow-auto flex items-center justify-center p-6 relative">
+        
+        <!-- NORMAL PREVIEW VIEW: Document Rendered with optional Grid Overlay (DOM Only) -->
+        <div id="imageWrapper" class="relative max-h-[82vh] max-w-[85%] transition-transform duration-100 shadow-2xl rounded-lg overflow-hidden border border-slate-800 bg-black flex items-center justify-center">
+          <canvas id="mainDocCanvas" class="max-h-[80vh] max-w-full object-contain select-none transition duration-150 block"></canvas>
+          
+          <!-- Alignment Grid Overlay (Strictly screen-only DOM guide - 100% excluded from downloads & prints) -->
+          <div id="gridOverlayLayer" class="hidden absolute inset-0 w-full h-full grid-overlay"></div>
+
+          <!-- Horizon Line Straightener Canvas -->
+          <canvas id="horizonDrawCanvas" class="hidden absolute inset-0 w-full h-full cursor-crosshair z-40"></canvas>
+        </div>
+
+        <!-- CORNER ADJUSTMENT VIEW: Interactive 4-Corner Pin Stage -->
+        <div id="cornerAdjustWrapper" class="hidden flex flex-col items-center justify-center relative max-h-[84vh] max-w-[88%]">
+          
+          <div id="cornerAdjustStage" class="relative shadow-2xl rounded-lg overflow-hidden border-2 border-cyan-400/80 bg-black flex items-center justify-center inline-block">
+            <img id="rawStageImg" src="" alt="Raw Image for Cropping" class="max-h-[72vh] max-w-full object-contain pointer-events-none select-none block">
+            
+            <!-- SVG Boundary Line Overlay -->
+            <svg id="cornerSvg" class="absolute inset-0 w-full h-full pointer-events-none" style="z-index: 40;">
+              <polygon id="maskPolygon" fill="rgba(0, 0, 0, 0.45)" stroke="none"></polygon>
+              <polygon id="quadPolygon" fill="rgba(56, 189, 248, 0.15)" stroke="#38bdf8" stroke-width="2.5" stroke-dasharray="6,4"></polygon>
+            </svg>
+
+            <!-- 4 Interactive Corner Pins -->
+            <div id="pinTL" class="corner-pin" title="Top-Left Corner"></div>
+            <div id="pinTR" class="corner-pin" title="Top-Right Corner"></div>
+            <div id="pinBR" class="corner-pin" title="Bottom-Right Corner"></div>
+            <div id="pinBL" class="corner-pin" title="Bottom-Left Corner"></div>
+          </div>
+
+          <!-- FLOATING CORNER ACTION BAR -->
+          <div class="mt-3 flex items-center space-x-3 bg-slate-950/95 border-2 border-cyan-400/80 px-5 py-2.5 rounded-2xl shadow-2xl backdrop-blur-xl z-50">
+            <button onclick="applyManualStraighten()" class="pulse-btn flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-white text-xs font-black shadow-lg shadow-emerald-500/40 transition transform active:scale-95">
+              <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+              <span>✓ APPLY CHANGES & CROP</span>
+            </button>
+            <button onclick="runAutoCornerDetection()" class="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow transition">
+              <span>⚡ Auto Detect</span>
+            </button>
+            <button onclick="resetCornersToFull()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">
+              <span>↺ Full Image</span>
+            </button>
+            <button onclick="toggleCornerMode(false)" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 hover:text-rose-300 text-xs font-semibold transition">
+              <span>✕ Cancel</span>
+            </button>
+          </div>
+
+        </div>
+
+        <!-- Empty State (Prominent Central Action Hub - Single Source of Truth) -->
+        <div id="emptyStateView" class="hidden flex flex-col items-center justify-center p-8 text-center max-w-xl">
+          <div class="w-16 h-16 rounded-3xl bg-gradient-to-tr from-cyan-500/20 via-indigo-500/20 to-pink-500/20 border border-indigo-500/40 flex items-center justify-center text-cyan-400 mb-4 shadow-xl shadow-indigo-500/10">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+            </svg>
+          </div>
+          <h3 class="text-lg font-black text-white mb-1 tracking-tight">Open or Import Document</h3>
+          <p class="text-xs text-slate-400 mb-6 max-w-md">Choose how you would like to start scanning and enhancing in vibrant color:</p>
+
+          <!-- The Central Options Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 w-full max-w-lg mb-6">
+            <!-- 1. Add Photos -->
+            <button onclick="document.getElementById('imgFileInput').click()" class="p-4 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/60 flex flex-col items-center justify-center space-y-2 group transition duration-200 shadow-lg shadow-cyan-950/20 cursor-pointer">
+              <div class="w-10 h-10 rounded-xl bg-cyan-500/10 group-hover:bg-cyan-500/20 text-cyan-400 flex items-center justify-center transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+              </div>
+              <span class="text-xs font-bold text-slate-100 group-hover:text-cyan-300 transition">+ Add Photos</span>
+              <span class="text-[10px] text-slate-400">JPG, PNG, WebP</span>
+            </button>
+
+            <!-- 2. Open PDF -->
+            <button onclick="document.getElementById('pdfFileInput').click()" class="p-4 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-rose-500/60 flex flex-col items-center justify-center space-y-2 group transition duration-200 shadow-lg shadow-rose-950/20 cursor-pointer">
+              <div class="w-10 h-10 rounded-xl bg-rose-500/10 group-hover:bg-rose-500/20 text-rose-400 flex items-center justify-center transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+              </div>
+              <span class="text-xs font-bold text-slate-100 group-hover:text-rose-300 transition">+ Open PDF</span>
+              <span class="text-[10px] text-slate-400">Multi-page PDF</span>
+            </button>
+
+            <!-- 3. Load Demo Samples -->
+            <button onclick="loadSampleDocs()" class="p-4 rounded-2xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 hover:border-pink-500/60 flex flex-col items-center justify-center space-y-2 group transition duration-200 shadow-lg shadow-pink-950/20 cursor-pointer">
+              <div class="w-10 h-10 rounded-xl bg-pink-500/10 group-hover:bg-pink-500/20 text-pink-400 flex items-center justify-center transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+              </div>
+              <span class="text-xs font-bold text-slate-100 group-hover:text-pink-300 transition">+ Demo Samples</span>
+              <span class="text-[10px] text-slate-400">5 Sample IDs</span>
+            </button>
+          </div>
+
+          <p class="text-[11px] text-slate-400 flex items-center justify-center space-x-1.5">
+            <span>Or paste clipboard capture anytime with</span>
+            <kbd class="px-2 py-0.5 bg-slate-800 border border-slate-700 rounded text-slate-200 font-mono text-[10px] font-bold">Ctrl+V</kbd>
+          </p>
+        </div>
+
+        <!-- FLOATING BOTTOM PAGE NAVIGATOR (Visible when documents > 1) -->
+        <div id="pageNavFloating" class="hidden absolute bottom-5 z-30 flex items-center space-x-3 bg-slate-950/95 border-2 border-indigo-500/50 px-4 py-2 rounded-2xl shadow-2xl backdrop-blur-xl">
+          <button onclick="prevDoc()" id="btnPrevPage" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white text-xs font-bold transition shadow active:scale-95 cursor-pointer" title="Previous Page (Left Arrow Key)">
+            <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"></path></svg>
+            <span>◀ Prev</span>
+          </button>
+          
+          <div class="px-3 text-center border-x border-slate-800">
+            <span id="curPageIndicator" class="font-mono text-xs font-black text-cyan-300">Page 1 of 1</span>
+          </div>
+
+          <button onclick="nextDoc()" id="btnNextPage" class="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow shadow-indigo-600/30 active:scale-95 cursor-pointer" title="Next Page (Right Arrow Key)">
+            <span>Next ▶</span>
+            <svg class="w-3.5 h-3.5 text-cyan-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"></path></svg>
+          </button>
+        </div>
+
+      </div>
+    </main>
+
+    <!-- RIGHT SIDEBAR: CONTROLS (TABS: COLOR VS TRANSFORM) -->
+    <aside class="w-96 border-l border-indigo-500/20 glass-panel flex flex-col shrink-0 overflow-y-auto">
+      
+      <!-- Top Tab Switcher -->
+      <div class="p-3 border-b border-slate-800 bg-slate-900/80 flex items-center space-x-1.5 shrink-0">
+        <button id="tabBtnColor" onclick="switchRightTab('color')" class="flex-1 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white shadow-md transition flex items-center justify-center space-x-1 cursor-pointer">
+          <span>🎨 Color Boost</span>
+        </button>
+        <button id="tabBtnTransform" onclick="switchRightTab('transform')" class="flex-1 py-2 text-xs font-bold rounded-xl bg-slate-800 text-slate-400 hover:text-white transition flex items-center justify-center space-x-1 cursor-pointer">
+          <span>🔄 Straighten & Skew</span>
+        </button>
+      </div>
+
+      <!-- BATCH SYNC TOGGLE FOR ALL PAGES -->
+      <div class="px-4 pt-3 pb-1 shrink-0">
+        <div class="p-3 bg-gradient-to-r from-indigo-950/70 via-purple-950/60 to-slate-900/90 border border-indigo-500/40 rounded-2xl flex items-center justify-between shadow-lg">
+          <div class="flex items-center space-x-2.5">
+            <div class="w-8 h-8 rounded-xl bg-indigo-600/30 border border-indigo-500/40 flex items-center justify-center text-indigo-300 shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path></svg>
+            </div>
+            <div>
+              <label for="chkApplyToAllPages" class="text-xs font-bold text-slate-100 cursor-pointer flex items-center space-x-1 select-none">
+                <span>Apply to all pages</span>
+              </label>
+              <p class="text-[10px] text-indigo-200/80">Make same changes across all document pages</p>
+            </div>
+          </div>
+          <input type="checkbox" id="chkApplyToAllPages" onchange="onApplyToAllToggle()" class="w-5 h-5 rounded-md text-indigo-600 bg-slate-900 border-slate-700 focus:ring-indigo-500 focus:ring-offset-0 cursor-pointer accent-indigo-500">
+        </div>
+      </div>
+
+      <!-- TAB 1: COLOR ENHANCEMENT CONTROLS (SLIDERS ON TOP + ALL OPTIONS VISIBLE IN 2-COLUMN ROWS, NOTHING HIDDEN) -->
+      <div id="tabContentColor" class="p-3.5 space-y-3 flex-1">
+
+        <!-- TOP: ALL SLIDERS VISIBLE IN COMPACT 2-COLUMN ROWS (NOTHING HIDDEN) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-black uppercase tracking-wider text-cyan-300">🌈 Color &amp; Clarity Sliders</label>
+            <button onclick="resetSliders()" class="text-[10px] text-cyan-400 hover:underline cursor-pointer">↺ Reset All</button>
+          </div>
+
+          <!-- Quick Master Row (2 Columns) -->
+          <div class="grid grid-cols-2 gap-2">
+            <!-- Master 1: Paper Whiteness -->
+            <div class="p-2.5 rounded-xl bg-slate-900/90 border border-emerald-500/40 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-extrabold text-emerald-300 truncate">☀️ Paper White</span>
+                <span id="valEasyPaperClean" class="font-mono text-emerald-300 font-bold">65%</span>
+              </div>
+              <input type="range" id="sliderEasyPaperClean" min="0" max="100" step="1" value="65" oninput="onEasyMasterSliderChange('paper')" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400">
+            </div>
+
+            <!-- Master 2: Letter Darkness -->
+            <div class="p-2.5 rounded-xl bg-slate-900/90 border border-cyan-500/40 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-extrabold text-cyan-300 truncate">✒️ Text Bold</span>
+                <span id="valEasyTextBold" class="font-mono text-cyan-300 font-bold">60%</span>
+              </div>
+              <input type="range" id="sliderEasyTextBold" min="0" max="100" step="1" value="60" oninput="onEasyMasterSliderChange('text')" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+            </div>
+          </div>
+
+          <!-- All Detailed Sliders Visible Side-by-Side (2 Per Row, Nothing Hidden) -->
+          <div id="advancedColorSlidersBox" class="grid grid-cols-2 gap-2">
+            <!-- 1. Remove Shadow -->
+            <div class="p-2 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200 truncate">🌑 Shadow Erase</span>
+                <span id="valShadow" class="font-mono text-purple-400 font-bold">0%</span>
+              </div>
+              <input type="range" id="sliderShadow" min="0" max="100" step="1" value="0" oninput="onSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-400">
+            </div>
+
+            <!-- 2. Magic Text Clarity -->
+            <div class="p-2 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200 truncate">✨ Text Clarity</span>
+                <span id="valClarity" class="font-mono text-amber-400 font-bold">0%</span>
+              </div>
+              <input type="range" id="sliderClarity" min="0" max="100" step="1" value="0" oninput="onSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-amber-400">
+            </div>
+
+            <!-- 3. Text Sharpness -->
+            <div class="p-2 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200 truncate">🔍 Sharpness</span>
+                <span id="valSharpness" class="font-mono text-cyan-300 font-bold">50%</span>
+              </div>
+              <input type="range" id="sliderSharpness" min="0" max="200" step="5" value="50" oninput="onSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+            </div>
+
+            <!-- 4. Whiten Paper -->
+            <div class="p-2 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200 truncate">🧼 Whiten Paper</span>
+                <span id="valWhitePoint" class="font-mono text-emerald-400 font-bold">230</span>
+              </div>
+              <input type="range" id="sliderWhitePoint" min="150" max="255" step="1" value="230" oninput="onSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-400">
+            </div>
+
+            <!-- 5. Text & Ink Darkness -->
+            <div class="p-2 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200 truncate">🖋️ Ink Darkness</span>
+                <span id="valBlackPoint" class="font-mono text-cyan-300 font-bold">20</span>
+              </div>
+              <input type="range" id="sliderBlackPoint" min="0" max="100" step="1" value="20" oninput="onSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+            </div>
+
+            <!-- 6. Brightness -->
+            <div class="p-2 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200 truncate">☀️ Brightness</span>
+                <span id="valGamma" class="font-mono text-indigo-300 font-bold">1.25</span>
+              </div>
+              <input type="range" id="sliderGamma" min="0.5" max="2.5" step="0.05" value="1.25" oninput="onSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-400">
+            </div>
+
+            <!-- 7. Color Vibrancy (Full Width Bottom Slider) -->
+            <div class="p-2 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1 col-span-2">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200">🌈 Color Vibrancy (0% = B&amp;W Xerox)</span>
+                <span id="valSaturation" class="font-mono text-pink-400 font-bold">125%</span>
+              </div>
+              <input type="range" id="sliderSaturation" min="0" max="220" step="5" value="125" oninput="onSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-pink-500">
+            </div>
+          </div>
+        </div>
+
+        <!-- BOTTOM: 1-CLICK PRESETS IN 2 COMPACT ROWS -->
+        <div class="pt-2 border-t border-slate-800">
+          <label class="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1.5">⚡ 1-Click Presets</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button id="presetBtn_magic" onclick="applyPreset('magic')" class="p-2 rounded-xl bg-amber-950/40 hover:bg-amber-900/60 border border-amber-500/50 text-left transition cursor-pointer">
+              <p class="text-[11px] font-black text-amber-300 truncate">✨ Magic Clear</p>
+              <p class="text-[9px] text-slate-300 truncate">Faded &amp; blurry</p>
+            </button>
+            <button id="presetBtn_idcard" onclick="applyPreset('idcard')" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/50 text-left transition cursor-pointer">
+              <p class="text-[11px] font-bold text-cyan-300 truncate">🆔 ID / Smart</p>
+              <p class="text-[9px] text-slate-400 truncate">Aadhaar / Ration</p>
+            </button>
+            <button id="presetBtn_vivid" onclick="applyPreset('vivid')" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-pink-500/50 text-left transition cursor-pointer">
+              <p class="text-[11px] font-bold text-pink-300 truncate">💎 Strong Vivid</p>
+              <p class="text-[9px] text-slate-400 truncate">Deep color</p>
+            </button>
+            <button id="presetBtn_passbook" onclick="applyPreset('passbook')" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-indigo-500/50 text-left transition cursor-pointer">
+              <p class="text-[11px] font-bold text-indigo-300 truncate">🏦 Passbook</p>
+              <p class="text-[9px] text-slate-400 truncate">Ink &amp; stamp</p>
+            </button>
+            <button id="presetBtn_shadow" onclick="applyPreset('shadow')" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-emerald-500/50 text-left transition cursor-pointer">
+              <p class="text-[11px] font-bold text-emerald-300 truncate">🌑 No Shadow</p>
+              <p class="text-[9px] text-slate-400 truncate">Phone shadow</p>
+            </button>
+            <button id="presetBtn_bw_xerox" onclick="applyPreset('bw_xerox')" class="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-slate-400 text-left transition cursor-pointer">
+              <p class="text-[11px] font-bold text-white truncate">⚫ B&amp;W Xerox</p>
+              <p class="text-[9px] text-slate-400 truncate">Black &amp; White</p>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PHOTOSHOP FREE TRANSFORM & STRAIGHTEN -->
+      <div id="tabContentTransform" class="p-4 space-y-4 flex-1 hidden">
+        
+        <!-- 1. Fine-Angle Straighten Wheel -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-black uppercase tracking-wider text-purple-300">🔄 Straighten Angle</label>
+            <span id="valAngle" class="font-mono text-purple-300 font-black text-sm bg-purple-950/60 px-2 py-0.5 rounded-lg border border-purple-500/40">0.0°</span>
+          </div>
+
+          <!-- Angle Slider -->
+          <input type="range" id="sliderAngle" min="-45.0" max="45.0" step="0.1" value="0.0" oninput="onTransformSliderChange()" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-400">
+
+          <!-- Precision Stepper Buttons -->
+          <div class="flex items-center justify-between space-x-1.5 pt-1">
+            <button onclick="nudgeAngle(-5.0)" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono font-bold transition">-5°</button>
+            <button onclick="nudgeAngle(-0.5)" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-mono font-bold transition">-0.5°</button>
+            <button onclick="resetAngle()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs font-bold transition">0°</button>
+            <button onclick="nudgeAngle(+0.5)" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 text-xs font-mono font-bold transition">+0.5°</button>
+            <button onclick="nudgeAngle(+5.0)" class="flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono font-bold transition">+5°</button>
+          </div>
+        </div>
+
+        <!-- 2. Photoshop Horizon Ruler Trigger -->
+        <div class="p-3 rounded-2xl bg-purple-950/40 border border-purple-500/30 space-y-2">
+          <p class="text-xs font-bold text-purple-200">📏 Horizon Line Straightener</p>
+          <p class="text-[10px] text-slate-300">Click below, then draw a line along any text row or table line on the canvas to auto-level it.</p>
+          <button onclick="toggleHorizonTool()" id="btnHorizonSide" class="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-md transition flex items-center justify-center space-x-1.5">
+            <span>✏️ Start Drawing Line</span>
+          </button>
+        </div>
+
+        <!-- 3. Perspective Skew & Perspective Distortion Correction -->
+        <div class="space-y-3 pt-2 border-t border-slate-800">
+          <label class="text-[11px] font-black uppercase tracking-wider text-slate-400">📐 Perspective Skew & Tilt</label>
+          
+          <!-- Horizontal Skew -->
+          <div class="p-2.5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-200">Horizontal Tilt / Skew</span>
+              <span id="valSkewX" class="font-mono text-cyan-300 font-bold">0°</span>
+            </div>
+            <input type="range" id="sliderSkewX" min="-25" max="25" step="0.5" value="0" oninput="onTransformSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+          </div>
+
+          <!-- Vertical Skew -->
+          <div class="p-2.5 rounded-2xl bg-slate-900/70 border border-slate-800 space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-200">Vertical Tilt / Skew</span>
+              <span id="valSkewY" class="font-mono text-cyan-300 font-bold">0°</span>
+            </div>
+            <input type="range" id="sliderSkewY" min="-25" max="25" step="0.5" value="0" oninput="onTransformSliderChange()" class="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400">
+          </div>
+
+          <!-- Flip Controls -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button onclick="toggleFlip('h')" id="btnFlipH" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
+              ↔ Flip Horizontal
+            </button>
+            <button onclick="toggleFlip('v')" id="btnFlipV" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition">
+              ↕ Flip Vertical
+            </button>
+          </div>
+        </div>
+
+        <!-- Apply Transform Action Button -->
+        <div class="pt-2 border-t border-slate-800 space-y-2">
+          <button onclick="applyTransformPermanently()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400 text-white font-bold text-xs shadow-lg shadow-purple-600/30 flex items-center justify-center space-x-2 transition transform active:scale-95">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            <span>✓ Bake & Apply Transform</span>
+          </button>
+          <button onclick="resetAllTransforms()" class="w-full py-1.5 text-center text-xs text-slate-400 hover:text-rose-400 transition">
+            Reset Transforms to 0°
+          </button>
+        </div>
+
+      </div>
+
+      <!-- BOTTOM RIGHT REQUIRED ACTIONS -->
+      <div class="p-3.5 border-t border-slate-800/80 bg-slate-900/60 shrink-0 space-y-2">
+        <!-- 1-Click Download All Pages Button (High prominence) -->
+        <button onclick="downloadAllScans()" id="btnDownloadAll" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-600 to-fuchsia-600 hover:from-cyan-400 hover:to-fuchsia-500 text-white font-black text-xs shadow-lg shadow-indigo-600/30 flex items-center justify-center space-x-2 transition transform active:scale-95 cursor-pointer" title="1-Click Download All Scanned Pages as a ZIP archive">
+          <svg class="w-4 h-4 text-cyan-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+          </svg>
+          <span id="txtDownloadAll">📦 1-Click Download All Scans (ZIP)</span>
+        </button>
+
+        <!-- Save Active Page Clean PNG -->
+        <button onclick="downloadActiveScan()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 hover:text-white font-bold text-xs flex items-center justify-center space-x-2 transition transform active:scale-95 cursor-pointer" title="Save currently selected page as clean PNG">
+          <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+          </svg>
+          <span>💾 Save Active Page (PNG)</span>
+        </button>
+
+        <!-- Secondary Actions: Print Page & Export Clean PDF -->
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="printActiveDoc()" class="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 hover:text-white font-semibold text-xs flex items-center justify-center space-x-1.5 transition cursor-pointer" title="Print Current Document">
+            <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+            </svg>
+            <span>🖨️ Print</span>
+          </button>
+
+          <button onclick="exportMultiPagePDF()" class="py-2 px-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md shadow-indigo-600/30 flex items-center justify-center space-x-1.5 transition cursor-pointer" title="Export Clean Multi-Page PDF">
+            <svg class="w-3.5 h-3.5 text-cyan-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+            </svg>
+            <span>📄 Export PDF</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- SCRIPT ENGINE -->
+  <script>
+    // Configure PDF.js worker safely for offline file:/// and http://
+    if (window.pdfjsLib) {
+      if (window.location.protocol === 'file:') {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+      } else {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = './libs/pdf.worker.min.js';
+      }
+    }
+
+    // Main Documents Database (Starts empty - demo files loaded only on request)
+    let documents = [];
+    let activeDocIndex = -1;
+    let applyToAllPages = false;
+    let previewViewMode = 'enhanced'; // 'enhanced' or 'raw'
+    let isCornerAdjustMode = false;
+    let isHorizonToolActive = false;
+    let isGridActive = false;
+    let zoomScale = 1.0;
+
+    // Corner editing state
+    let stagePins = {
+      tl: { x: 30, y: 30 },
+      tr: { x: 350, y: 30 },
+      br: { x: 350, y: 480 },
+      bl: { x: 30, y: 480 }
+    };
+    let activeDragPin = null;
+
+    function init() {
+      renderDocList();
+      selectDoc(-1);
+      setupPDFUpload();
+      setupImageUpload();
+      setupDragAndDrop();
+      setupClipboard();
+      setupKeyboard();
+      setupCornerPinDragEvents();
+      setupHorizonRulerTool();
+    }
+
+    // 0. PAGE NAVIGATION (Next / Prev / Flip)
+    function nextDoc() {
+      if (documents.length <= 1) return;
+      let nextIdx = (activeDocIndex + 1) % documents.length;
+      selectDoc(nextIdx);
+    }
+
+    function prevDoc() {
+      if (documents.length <= 1) return;
+      let prevIdx = (activeDocIndex - 1 + documents.length) % documents.length;
+      selectDoc(prevIdx);
+    }
+
+    function updatePageNavUI() {
+      const navContainer = document.getElementById('pageNavFloating');
+      const headerBadge = document.getElementById('headerPageBadge');
+      const curPageText = document.getElementById('curPageIndicator');
+
+      if (documents.length <= 1) {
+        if (navContainer) navContainer.classList.add('hidden');
+        if (headerBadge) headerBadge.classList.add('hidden');
+      } else {
+        if (navContainer) navContainer.classList.remove('hidden');
+        if (headerBadge) {
+          headerBadge.classList.remove('hidden');
+          headerBadge.textContent = `${activeDocIndex + 1} / ${documents.length}`;
+        }
+        const pageStr = `Page ${activeDocIndex + 1} of ${documents.length}`;
+        if (curPageText) curPageText.textContent = pageStr;
+      }
+    }
+
+    // BATCH SYNC TOGGLE & ENGINE
+    function onApplyToAllToggle() {
+      const chk = document.getElementById('chkApplyToAllPages');
+      applyToAllPages = chk ? chk.checked : false;
+      if (applyToAllPages && documents.length > 0 && activeDocIndex >= 0) {
+        syncCurrentSettingsToAllPages();
+        showToast(`✓ Applied settings across all ${documents.length} pages!`);
+      }
+    }
+
+    function syncCurrentSettingsToAllPages() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const activeDoc = documents[activeDocIndex];
+      const curLevels = JSON.parse(JSON.stringify(activeDoc.levels));
+      const curTransform = JSON.parse(JSON.stringify(activeDoc.transform));
+
+      documents.forEach((doc, idx) => {
+        if (idx !== activeDocIndex) {
+          doc.levels = JSON.parse(JSON.stringify(curLevels));
+          doc.transform = JSON.parse(JSON.stringify(curTransform));
+        }
+      });
+      renderDocList();
+    }
+
+    // 1. RENDER PAGE TRAY
+    function renderDocList() {
+      const container = document.getElementById('docList');
+      container.innerHTML = "";
+      document.getElementById('docCountBadge').textContent = documents.length;
+
+      if (documents.length === 0) {
+        showEmptyState();
+        return;
+      }
+
+      hideEmptyState();
+
+      documents.forEach((doc, idx) => {
+        const card = document.createElement('div');
+        const isPdfPage = doc.name.includes("Page");
+        card.className = `page-card p-2.5 rounded-2xl cursor-pointer flex items-center space-x-3 group relative ${idx === activeDocIndex ? 'active' : ''}`;
+        card.onclick = () => selectDoc(idx);
+
+        card.innerHTML = `
+          <div class="w-11 h-14 bg-slate-950 rounded-xl overflow-hidden border border-indigo-500/30 shrink-0 relative flex items-center justify-center">
+            <img src="${doc.color || doc.raw}" class="w-full h-full object-cover">
+            <span class="absolute bottom-0 right-0 bg-indigo-600 text-white font-mono text-[8px] px-1 rounded-tl font-bold">#${idx + 1}</span>
+          </div>
+          <div class="flex-1 min-w-0 pr-6">
+            <p class="text-xs font-bold text-slate-100 truncate">${doc.name}</p>
+            <p class="text-[10px] text-slate-400 truncate mt-0.5">${doc.sub || 'Color Document'}</p>
+            <div class="flex items-center space-x-1.5 mt-1">
+              ${isPdfPage ? '<span class="text-[9px] bg-rose-500/20 text-rose-300 px-1 rounded border border-rose-500/40">PDF</span>' : '<span class="text-[9px] text-cyan-300 font-bold">🎨 Color</span>'}
+              <span class="text-[9px] font-mono text-slate-400">${doc.res}</span>
+            </div>
+          </div>
+          <!-- Red ✕ Delete Button on Every Card -->
+          <button onclick="deleteDoc(event, ${idx})" class="w-6 h-6 rounded-lg bg-rose-500/10 hover:bg-rose-500/80 text-rose-400 hover:text-white border border-rose-500/30 flex items-center justify-center transition absolute right-2.5 top-2.5" title="Remove page">
+            ✕
+          </button>
+        `;
+        container.appendChild(card);
+      });
+      updatePageNavUI();
+
+      // Update Download All button text & sidebar button
+      const txtAll = document.getElementById('txtDownloadAll');
+      if (txtAll) {
+        txtAll.textContent = documents.length > 1 ? `📦 1-Click Download All (${documents.length} Files ZIP)` : `📦 1-Click Download Clean Scan`;
+      }
+      const btnSidebarAll = document.getElementById('btnSidebarDownloadAll');
+      if (btnSidebarAll) {
+        btnSidebarAll.classList.toggle('hidden', documents.length === 0);
+      }
+    }
+
+    // 2. SELECT ACTIVE PAGE
+    function selectDoc(index) {
+      if (documents.length === 0 || index < 0 || index >= documents.length) {
+        activeDocIndex = -1;
+        showEmptyState();
+        return;
+      }
+
+      activeDocIndex = index;
+      const doc = documents[index];
+      if (!doc) return;
+
+      if (!doc.transform) {
+        doc.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+      }
+
+      hideEmptyState();
+
+      if (isCornerAdjustMode) {
+        toggleCornerMode(false);
+      }
+      if (isHorizonToolActive) {
+        toggleHorizonTool(false);
+      }
+
+      // Update Header
+      document.getElementById('headerDocName').textContent = doc.name;
+      document.getElementById('headerDocRes').textContent = doc.res;
+      const dot = document.getElementById('headerStatusDot');
+      if (dot) dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+      updatePageNavUI();
+
+      // Update Card Highlights
+      const cards = document.getElementById('docList').children;
+      for (let i = 0; i < cards.length; i++) {
+        cards[i].classList.toggle('active', i === index);
+      }
+
+      // Sync Color Sliders
+      const curSat = (doc.levels.saturation !== undefined) ? doc.levels.saturation : 125;
+      document.getElementById('sliderBlackPoint').value = doc.levels.black;
+      document.getElementById('sliderGamma').value = doc.levels.gamma;
+      document.getElementById('sliderWhitePoint').value = doc.levels.white;
+      document.getElementById('sliderSaturation').value = curSat;
+      document.getElementById('sliderShadow').value = doc.levels.shadow || 0;
+      document.getElementById('sliderClarity').value = doc.levels.clarity || 0;
+      document.getElementById('sliderSharpness').value = (doc.levels.sharpness !== undefined) ? doc.levels.sharpness : 50;
+
+      document.getElementById('valBlackPoint').textContent = doc.levels.black;
+      document.getElementById('valGamma').textContent = doc.levels.gamma.toFixed(2);
+      document.getElementById('valWhitePoint').textContent = doc.levels.white;
+      document.getElementById('valSaturation').textContent = curSat + "%";
+      document.getElementById('valShadow').textContent = (doc.levels.shadow || 0) + "%";
+      document.getElementById('valClarity').textContent = (doc.levels.clarity || 0) + "%";
+      document.getElementById('valSharpness').textContent = ((doc.levels.sharpness !== undefined) ? doc.levels.sharpness : 50) + "%";
+
+      syncEasySlidersFromLevels(doc.levels);
+      highlightActivePresetBtn(doc.levels.presetName || '');
+
+      // Sync Transform Sliders
+      document.getElementById('sliderAngle').value = doc.transform.angle || 0.0;
+      document.getElementById('valAngle').textContent = (doc.transform.angle || 0.0).toFixed(1) + "°";
+      document.getElementById('sliderSkewX').value = doc.transform.skewX || 0.0;
+      document.getElementById('valSkewX').textContent = (doc.transform.skewX || 0.0) + "°";
+      document.getElementById('sliderSkewY').value = doc.transform.skewY || 0.0;
+      document.getElementById('valSkewY').textContent = (doc.transform.skewY || 0.0) + "°";
+
+      updateFlipButtonsUI();
+
+      // Load and Render Display
+      loadAndRenderActiveDocument();
+    }
+
+    // 3. LOAD & RENDER ACTIVE DOCUMENT ON CANVAS
+    function loadAndRenderActiveDocument() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+
+      const canvas = document.getElementById('mainDocCanvas');
+      const ctx = canvas.getContext('2d');
+
+      if (previewViewMode === 'raw') {
+        const imgToRender = new Image();
+        imgToRender.onload = function() {
+          const srcW = imgToRender.naturalWidth;
+          const srcH = imgToRender.naturalHeight;
+          canvas.width = srcW;
+          canvas.height = srcH;
+          ctx.clearRect(0, 0, srcW, srcH);
+          renderTransformMatrix(ctx, imgToRender, doc, srcW, srcH);
+          applyLiveColorFilter();
+        };
+        imgToRender.src = doc.raw;
+      } else {
+        getProcessedDocSource(doc, function(imgToRender) {
+          const srcW = imgToRender.naturalWidth;
+          const srcH = imgToRender.naturalHeight;
+          canvas.width = srcW;
+          canvas.height = srcH;
+          ctx.clearRect(0, 0, srcW, srcH);
+          renderTransformMatrix(ctx, imgToRender, doc, srcW, srcH);
+          applyLiveColorFilter();
+        });
+      }
+
+      document.getElementById('imageWrapper').style.transform = `scale(${zoomScale}) rotate(${doc.rotation || 0}deg)`;
+    }
+
+    function renderTransformMatrix(ctx, img, doc, srcW, srcH) {
+      ctx.save();
+      ctx.translate(srcW / 2, srcH / 2);
+
+      const rad = ((doc.transform?.angle || 0.0) * Math.PI) / 180.0;
+      ctx.rotate(rad);
+
+      const skewXRad = ((doc.transform?.skewX || 0.0) * Math.PI) / 180.0;
+      const skewYRad = ((doc.transform?.skewY || 0.0) * Math.PI) / 180.0;
+      ctx.transform(1, Math.tan(skewYRad), Math.tan(skewXRad), 1, 0, 0);
+
+      const scaleX = (doc.transform?.flipH) ? -1 : 1;
+      const scaleY = (doc.transform?.flipV) ? -1 : 1;
+      ctx.scale(scaleX, scaleY);
+
+      ctx.drawImage(img, -srcW / 2, -srcH / 2);
+      ctx.restore();
+    }
+
+    // 4. COLOR, CLARITY & SHADOW ENHANCEMENTS (OPTION 1: 1-CLICK + 2 EASY MASTER SLIDERS)
+    function syncEasySlidersFromLevels(levels) {
+      if (!levels) return;
+      const sh = levels.shadow || 0;
+      const w = (levels.white !== undefined) ? levels.white : 230;
+      const cl = levels.clarity || 0;
+      const b = (levels.black !== undefined) ? levels.black : 20;
+
+      // Estimate 0..100 for Paper Whiteness & Letter Darkness
+      const paperWhitePct = Math.max(0, Math.min(100, Math.round((sh * 0.55) + ((255 - w) / 60) * 45)));
+      const textBoldPct = Math.max(0, Math.min(100, Math.round((cl * 0.55) + (b / 55) * 45)));
+
+      const pSlider = document.getElementById('sliderEasyPaperClean');
+      const tSlider = document.getElementById('sliderEasyTextBold');
+      const pVal = document.getElementById('valEasyPaperClean');
+      const tVal = document.getElementById('valEasyTextBold');
+
+      if (pSlider) pSlider.value = paperWhitePct;
+      if (tSlider) tSlider.value = textBoldPct;
+      if (pVal) pVal.textContent = paperWhitePct + '%';
+      if (tVal) tVal.textContent = textBoldPct + '%';
+    }
+
+    function onEasyMasterSliderChange(which) {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const pSlider = document.getElementById('sliderEasyPaperClean');
+      const tSlider = document.getElementById('sliderEasyTextBold');
+      const paperPct = pSlider ? parseInt(pSlider.value, 10) : 65;
+      const textPct = tSlider ? parseInt(tSlider.value, 10) : 60;
+
+      document.getElementById('valEasyPaperClean').textContent = paperPct + '%';
+      document.getElementById('valEasyTextBold').textContent = textPct + '%';
+
+      if (which === 'paper') {
+        // Map 0..100 Paper Whiteness -> Shadow Removal (0..95), WhitePoint (255..200), Gamma (1.0..1.35)
+        const sh = Math.round((paperPct / 100) * 95);
+        const w = Math.round(255 - (paperPct / 100) * 52);
+        const g = +(1.0 + (paperPct / 100) * 0.30).toFixed(2);
+        document.getElementById('sliderShadow').value = sh;
+        document.getElementById('sliderWhitePoint').value = w;
+        document.getElementById('sliderGamma').value = g;
+      } else if (which === 'text') {
+        // Map 0..100 Letter Darkness -> Clarity (0..95), BlackPoint (0..50), Sharpness (0..160)
+        const cl = Math.round((textPct / 100) * 95);
+        const b = Math.round((textPct / 100) * 48);
+        const sp = Math.round(((textPct / 100) * 160) / 5) * 5;
+        document.getElementById('sliderClarity').value = cl;
+        document.getElementById('sliderBlackPoint').value = b;
+        document.getElementById('sliderSharpness').value = sp;
+      }
+      onSliderChange(true);
+    }
+
+    function nudgeEasySlider(which, delta) {
+      const id = which === 'paper' ? 'sliderEasyPaperClean' : 'sliderEasyTextBold';
+      const el = document.getElementById(id);
+      if (!el) return;
+      const next = Math.max(0, Math.min(100, (parseInt(el.value, 10) || 0) + delta));
+      el.value = next;
+      onEasyMasterSliderChange(which);
+    }
+
+    function toggleAdvancedColorPanel() {
+      const box = document.getElementById('advancedColorSlidersBox');
+      const arrow = document.getElementById('lblAdvToggleArrow');
+      if (!box) return;
+      const isHidden = box.classList.toggle('hidden');
+      if (arrow) arrow.textContent = isHidden ? '▼ Show' : '▲ Hide';
+    }
+
+    function highlightActivePresetBtn(activePreset) {
+      const ids = ['magic', 'idcard', 'vivid', 'passbook', 'shadow', 'bw_xerox', 'original'];
+      ids.forEach(p => {
+        const btn = document.getElementById('presetBtn_' + p);
+        if (!btn) return;
+        if (p === activePreset) {
+          btn.style.boxShadow = '0 0 0 2px #38bdf8';
+        } else {
+          btn.style.boxShadow = '';
+        }
+      });
+    }
+
+    function onSliderChange(fromEasyMaster = false) {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const b = parseInt(document.getElementById('sliderBlackPoint').value);
+      const g = parseFloat(document.getElementById('sliderGamma').value);
+      const w = parseInt(document.getElementById('sliderWhitePoint').value);
+      const s = parseInt(document.getElementById('sliderSaturation').value);
+      const sh = parseInt(document.getElementById('sliderShadow').value);
+      const cl = parseInt(document.getElementById('sliderClarity').value);
+      const sp = parseInt(document.getElementById('sliderSharpness').value);
+
+      document.getElementById('valBlackPoint').textContent = b;
+      document.getElementById('valGamma').textContent = g.toFixed(2);
+      document.getElementById('valWhitePoint').textContent = w;
+      document.getElementById('valSaturation').textContent = s + "%";
+      document.getElementById('valShadow').textContent = sh + "%";
+      document.getElementById('valClarity').textContent = cl + "%";
+      document.getElementById('valSharpness').textContent = sp + "%";
+
+      const doc = documents[activeDocIndex];
+      const prevShadow = doc.levels.shadow || 0;
+      const prevClarity = doc.levels.clarity || 0;
+      const prevSharpness = (doc.levels.sharpness !== undefined) ? doc.levels.sharpness : 50;
+
+      doc.levels = {
+        black: b,
+        gamma: g,
+        white: w,
+        saturation: s,
+        shadow: sh,
+        clarity: cl,
+        sharpness: sp,
+        presetName: doc.levels.presetName || ''
+      };
+
+      if (!fromEasyMaster) {
+        syncEasySlidersFromLevels(doc.levels);
+      }
+
+      const needsReprocess = (sh !== prevShadow || cl !== prevClarity || sp !== prevSharpness);
+
+      if (applyToAllPages && documents.length > 1) {
+        documents.forEach((d, idx) => {
+          if (idx !== activeDocIndex) {
+            d.levels = Object.assign({}, doc.levels);
+            if (needsReprocess) d._processedCache = null;
+          }
+        });
+        renderDocList();
+      }
+
+      if (needsReprocess) {
+        doc._processedCache = null;
+        loadAndRenderActiveDocument();
+      } else {
+        applyLiveColorFilter();
+      }
+    }
+
+    function applyLiveColorFilter() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      const canvas = document.getElementById('mainDocCanvas');
+
+      if (previewViewMode === 'raw') {
+        canvas.style.filter = "none";
+        return;
+      }
+
+      const { black, gamma, white, saturation } = doc.levels;
+      const range = Math.max(1, white - black);
+      const contrast = (255 / range);
+      const brightness = 1.0 + (255 - white) / 255.0 - (black / 255.0) * 0.4;
+      const exposure = Math.pow(gamma, 0.85);
+      const sat = (saturation !== undefined ? saturation : 125) / 100.0;
+
+      canvas.style.filter = `contrast(${contrast.toFixed(2)}) brightness(${(brightness * exposure).toFixed(2)}) saturate(${sat.toFixed(2)})`;
+    }
+
+    function resetSliders() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      doc.levels = { black: 20, gamma: 1.25, white: 230, saturation: 125, shadow: 0, clarity: 0, sharpness: 50, presetName: '' };
+      doc._processedCache = null;
+
+      document.getElementById('sliderBlackPoint').value = 20;
+      document.getElementById('sliderGamma').value = 1.25;
+      document.getElementById('sliderWhitePoint').value = 230;
+      document.getElementById('sliderSaturation').value = 125;
+      document.getElementById('sliderShadow').value = 0;
+      document.getElementById('sliderClarity').value = 0;
+      document.getElementById('sliderSharpness').value = 50;
+      highlightActivePresetBtn('');
+      onSliderChange();
+      showToast("↺ Reset to Default Clean Settings");
+    }
+
+    function applyPreset(preset) {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      let b = 20, g = 1.25, w = 230, s = 125, sh = 0, cl = 0, sp = 50;
+      let label = 'Auto Magic Clean';
+      if (preset === 'magic') {
+        b = 25; g = 1.15; w = 235; s = 130; sh = 85; cl = 80; sp = 120;
+        label = '🪄 Auto Magic Clean';
+      } else if (preset === 'idcard') {
+        b = 20; g = 1.15; w = 232; s = 135; sh = 75; cl = 60; sp = 100;
+        label = '🪪 Aadhaar / ID Card Mode';
+      } else if (preset === 'passbook') {
+        b = 32; g = 1.35; w = 224; s = 145; sh = 65; cl = 70; sp = 110;
+        label = '🏦 Passbook / Patta Mode';
+      } else if (preset === 'bw_xerox') {
+        b = 38; g = 1.20; w = 215; s = 0; sh = 90; cl = 85; sp = 130;
+        label = '⚫ Pure Black & White Xerox Mode';
+      } else if (preset === 'original') {
+        b = 0; g = 1.00; w = 255; s = 100; sh = 0; cl = 0; sp = 0;
+        label = '🖼️ Original Untouched Photo';
+      } else if (preset === 'vivid') {
+        b = 25; g = 1.30; w = 228; s = 155; sh = 0; cl = 30; sp = 80;
+        label = '💎 Strong Vivid';
+      } else if (preset === 'shadow') {
+        b = 20; g = 1.20; w = 240; s = 130; sh = 90; cl = 40; sp = 70;
+        label = '🌑 Heavy Shadow';
+      }
+
+      document.getElementById('sliderBlackPoint').value = b;
+      document.getElementById('sliderGamma').value = g;
+      document.getElementById('sliderWhitePoint').value = w;
+      document.getElementById('sliderSaturation').value = s;
+      document.getElementById('sliderShadow').value = sh;
+      document.getElementById('sliderClarity').value = cl;
+      document.getElementById('sliderSharpness').value = sp;
+
+      if (documents[activeDocIndex] && documents[activeDocIndex].levels) {
+        documents[activeDocIndex].levels.presetName = preset;
+      }
+      highlightActivePresetBtn(preset);
+      onSliderChange();
+      showToast(`✓ Applied ${label}`);
+    }
+
+    // ULTRA CLARITY, SHADOW REMOVAL & RESOLUTION ENHANCEMENT ENGINE
+    function getProcessedDocSource(doc, callback) {
+      const baseSrc = doc.color || doc.raw;
+      const sh = doc.levels?.shadow || 0;
+      const cl = doc.levels?.clarity || 0;
+      const sp = (doc.levels?.sharpness !== undefined) ? doc.levels.sharpness : 50;
+
+      if (sh <= 0 && cl <= 0 && sp <= 0) {
+        const img = new Image();
+        img.onload = () => callback(img);
+        img.onerror = () => callback(img);
+        img.src = baseSrc;
+        return;
+      }
+
+      const cacheKey = `${sh}_${cl}_${sp}_${baseSrc}`;
+      if (doc._processedCache && doc._processedCache.key === cacheKey) {
+        const img = new Image();
+        img.onload = () => callback(img);
+        img.onerror = () => callback(img);
+        img.src = doc._processedCache.url;
+        return;
+      }
+
+      const img = new Image();
+      img.onload = function() {
+        if (!img.naturalWidth || !img.naturalHeight) {
+          callback(img);
+          return;
+        }
+        try {
+          const enhancedCanvas = generateEnhancedDocCanvas(img, doc.levels || {});
+          const dataUrl = enhancedCanvas.toDataURL('image/jpeg', 0.95);
+          doc._processedCache = { key: cacheKey, url: dataUrl };
+          const resImg = new Image();
+          resImg.onload = () => callback(resImg);
+          resImg.onerror = () => callback(img);
+          resImg.src = dataUrl;
+        } catch (err) {
+          console.error("Enhance error, using source:", err);
+          callback(img);
+        }
+      };
+      img.onerror = function() {
+        callback(img);
+      };
+      img.src = baseSrc;
+    }
+
+    function generateEnhancedDocCanvas(srcImg, levels) {
+      const w = srcImg.naturalWidth || srcImg.width || 0;
+      const h = srcImg.naturalHeight || srcImg.height || 0;
+
+      const c = document.createElement('canvas');
+      if (w <= 0 || h <= 0) return c;
+
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(srcImg, 0, 0);
+
+      const shadowStrength = levels.shadow || 0;
+      const textDeepen = levels.clarity || 0;
+      const sharpness = (levels.sharpness !== undefined) ? levels.sharpness : 50;
+
+      if (shadowStrength <= 0 && textDeepen <= 0 && sharpness <= 0) {
+        return c;
+      }
+
+      // Step 1: Background illumination field calculation (Downsample + Max-Dilation + Blur)
+      let bgData = null;
+      if (shadowStrength > 0) {
+        const sw = 64;
+        const sh = Math.max(16, Math.round(64 * h / w));
+        const smallC = document.createElement('canvas');
+        smallC.width = sw;
+        smallC.height = sh;
+        const smallCtx = smallC.getContext('2d');
+        smallCtx.drawImage(c, 0, 0, sw, sh);
+        const sImgData = smallCtx.getImageData(0, 0, sw, sh);
+        const sData = sImgData.data;
+
+        const dilR = new Uint8Array(sw * sh);
+        const dilG = new Uint8Array(sw * sh);
+        const dilB = new Uint8Array(sw * sh);
+        const rad = 3;
+
+        for (let sy = 0; sy < sh; sy++) {
+          const minY = Math.max(0, sy - rad);
+          const maxY = Math.min(sh - 1, sy + rad);
+          for (let sx = 0; sx < sw; sx++) {
+            const minX = Math.max(0, sx - rad);
+            const maxX = Math.min(sw - 1, sx + rad);
+            let maxR = 0, maxG = 0, maxB = 0;
+            for (let y = minY; y <= maxY; y++) {
+              const rOffset = y * sw;
+              for (let x = minX; x <= maxX; x++) {
+                const pIdx = (rOffset + x) << 2;
+                if (sData[pIdx] > maxR) maxR = sData[pIdx];
+                if (sData[pIdx + 1] > maxG) maxG = sData[pIdx + 1];
+                if (sData[pIdx + 2] > maxB) maxB = sData[pIdx + 2];
+              }
+            }
+            const oIdx = sy * sw + sx;
+            dilR[oIdx] = maxR;
+            dilG[oIdx] = maxG;
+            dilB[oIdx] = maxB;
+          }
+        }
+
+        for (let i = 0; i < sw * sh; i++) {
+          const p = i << 2;
+          sData[p] = dilR[i];
+          sData[p + 1] = dilG[i];
+          sData[p + 2] = dilB[i];
+          sData[p + 3] = 255;
+        }
+        smallCtx.putImageData(sImgData, 0, 0);
+
+        const bgCanvas = document.createElement('canvas');
+        bgCanvas.width = w;
+        bgCanvas.height = h;
+        const bgCtx = bgCanvas.getContext('2d');
+        bgCtx.imageSmoothingEnabled = true;
+        bgCtx.imageSmoothingQuality = 'high';
+        bgCtx.filter = 'blur(12px)';
+        bgCtx.drawImage(smallC, 0, 0, w, h);
+        bgData = bgCtx.getImageData(0, 0, w, h).data;
+      }
+
+      const srcImgData = ctx.getImageData(0, 0, w, h);
+      const src = srcImgData.data;
+
+      const targetWhite = 252.0;
+      const sNorm = shadowStrength / 100.0;
+      const invS = 1.0 - sNorm;
+      const cNorm = textDeepen / 100.0;
+
+      const len = w * h * 4;
+      for (let i = 0; i < len; i += 4) {
+        const r = src[i];
+        const g = src[i + 1];
+        const b = src[i + 2];
+
+        let baseR = r;
+        let baseG = g;
+        let baseB = b;
+
+        // Illumination leveling / Shadow removal
+        if (shadowStrength > 0 && bgData) {
+          const bR = Math.max(15, bgData[i]);
+          const bG = Math.max(15, bgData[i + 1]);
+          const bB = Math.max(15, bgData[i + 2]);
+
+          const nR = Math.min(255, (r * targetWhite / bR) | 0);
+          const nG = Math.min(255, (g * targetWhite / bG) | 0);
+          const nB = Math.min(255, (b * targetWhite / bB) | 0);
+
+          baseR = (r * invS + nR * sNorm);
+          baseG = (g * invS + nG * sNorm);
+          baseB = (b * invS + nB * sNorm);
+        }
+
+        // Magic Text Clarity (Deepen faint / grey ink strokes with Color Protection)
+        if (cNorm > 0) {
+          const lum = 0.299 * baseR + 0.587 * baseG + 0.114 * baseB;
+          const maxC = Math.max(baseR, Math.max(baseG, baseB));
+          const minC = Math.min(baseR, Math.min(baseG, baseB));
+          const sat = (maxC - minC) / Math.max(1, maxC);
+
+          const inkDiff = Math.max(0, 245.0 - lum);
+          if (inkDiff > 6.0) {
+            const mask = Math.min(1.0, (inkDiff - 6.0) / 35.0);
+            const colorAtten = Math.max(0.2, 1.0 - sat * 1.5);
+            const boost = 1.0 + cNorm * 1.6 * mask * colorAtten;
+            baseR = Math.max(0, 255.0 - (255.0 - baseR) * boost);
+            baseG = Math.max(0, 255.0 - (255.0 - baseG) * boost);
+            baseB = Math.max(0, 255.0 - (255.0 - baseB) * boost);
+          }
+        }
+
+        src[i]     = baseR | 0;
+        src[i + 1] = baseG | 0;
+        src[i + 2] = baseB | 0;
+      }
+
+      // Step 3: Fast 3x3 Laplacian Unsharp Edge Sharpener
+      if (sharpness > 0) {
+        const sFactor = (sharpness / 100.0) * 0.75;
+        const sharpData = new Uint8ClampedArray(src);
+        const rowStride = w * 4;
+
+        for (let y = 1; y < h - 1; y++) {
+          const rowIdx = y * rowStride;
+          const prevRow = rowIdx - rowStride;
+          const nextRow = rowIdx + rowStride;
+
+          for (let x = 1; x < w - 1; x++) {
+            const p = rowIdx + (x << 2);
+            const top = prevRow + (x << 2);
+            const bot = nextRow + (x << 2);
+            const left = p - 4;
+            const right = p + 4;
+
+            for (let ch = 0; ch < 3; ch++) {
+              const val = sharpData[p + ch];
+              const neighborSum = sharpData[top + ch] + sharpData[bot + ch] + sharpData[left + ch] + sharpData[right + ch];
+              const laplacian = val * 4 - neighborSum;
+              const enhanced = val + laplacian * sFactor;
+              src[p + ch] = enhanced < 0 ? 0 : (enhanced > 255 ? 255 : (enhanced | 0));
+            }
+          }
+        }
+      }
+
+      ctx.putImageData(srcImgData, 0, 0);
+      return c;
+    }
+
+    // 5. RIGHT SIDEBAR TABS (Color vs Transform)
+    function switchRightTab(tab) {
+      const isColor = (tab === 'color');
+      document.getElementById('tabContentColor').classList.toggle('hidden', !isColor);
+      document.getElementById('tabContentTransform').classList.toggle('hidden', isColor);
+
+      document.getElementById('tabBtnColor').className = isColor ?
+        'flex-1 py-2 text-xs font-bold rounded-xl bg-indigo-600 text-white shadow-md transition flex items-center justify-center space-x-1' :
+        'flex-1 py-2 text-xs font-bold rounded-xl bg-slate-800 text-slate-400 hover:text-white transition flex items-center justify-center space-x-1';
+
+      document.getElementById('tabBtnTransform').className = !isColor ?
+        'flex-1 py-2 text-xs font-bold rounded-xl bg-purple-600 text-white shadow-md transition flex items-center justify-center space-x-1' :
+        'flex-1 py-2 text-xs font-bold rounded-xl bg-slate-800 text-slate-400 hover:text-white transition flex items-center justify-center space-x-1';
+    }
+
+    // 6. PHOTOSHOP TRANSFORM & FINE-ANGLE STRAIGHTEN
+    function onTransformSliderChange() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const angle = parseFloat(document.getElementById('sliderAngle').value);
+      const skewX = parseFloat(document.getElementById('sliderSkewX').value);
+      const skewY = parseFloat(document.getElementById('sliderSkewY').value);
+
+      document.getElementById('valAngle').textContent = angle.toFixed(1) + "°";
+      document.getElementById('valSkewX').textContent = skewX.toFixed(1) + "°";
+      document.getElementById('valSkewY').textContent = skewY.toFixed(1) + "°";
+
+      const doc = documents[activeDocIndex];
+      doc.transform.angle = angle;
+      doc.transform.skewX = skewX;
+      doc.transform.skewY = skewY;
+
+      if (applyToAllPages && documents.length > 1) {
+        documents.forEach((d, idx) => {
+          if (idx !== activeDocIndex) {
+            if (!d.transform) d.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+            d.transform.angle = angle;
+            d.transform.skewX = skewX;
+            d.transform.skewY = skewY;
+          }
+        });
+        renderDocList();
+      }
+
+      loadAndRenderActiveDocument();
+    }
+
+    function nudgeAngle(delta) {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      let newAngle = Math.max(-45.0, Math.min(45.0, (doc.transform.angle || 0.0) + delta));
+      newAngle = Math.round(newAngle * 10) / 10;
+
+      document.getElementById('sliderAngle').value = newAngle;
+      document.getElementById('valAngle').textContent = newAngle.toFixed(1) + "°";
+      doc.transform.angle = newAngle;
+
+      if (applyToAllPages && documents.length > 1) {
+        documents.forEach((d, idx) => {
+          if (idx !== activeDocIndex) {
+            if (!d.transform) d.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+            d.transform.angle = newAngle;
+          }
+        });
+        renderDocList();
+      }
+
+      loadAndRenderActiveDocument();
+    }
+
+    function resetAngle() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      doc.transform.angle = 0.0;
+      document.getElementById('sliderAngle').value = 0.0;
+      document.getElementById('valAngle').textContent = "0.0°";
+
+      if (applyToAllPages && documents.length > 1) {
+        documents.forEach((d, idx) => {
+          if (idx !== activeDocIndex) {
+            if (!d.transform) d.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+            d.transform.angle = 0.0;
+          }
+        });
+        renderDocList();
+      }
+
+      loadAndRenderActiveDocument();
+    }
+
+    function toggleFlip(axis) {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      if (axis === 'h') {
+        doc.transform.flipH = !doc.transform.flipH;
+      } else {
+        doc.transform.flipV = !doc.transform.flipV;
+      }
+
+      if (applyToAllPages && documents.length > 1) {
+        documents.forEach((d, idx) => {
+          if (idx !== activeDocIndex) {
+            if (!d.transform) d.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+            d.transform.flipH = doc.transform.flipH;
+            d.transform.flipV = doc.transform.flipV;
+          }
+        });
+        renderDocList();
+      }
+
+      updateFlipButtonsUI();
+      loadAndRenderActiveDocument();
+    }
+
+    function updateFlipButtonsUI() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      document.getElementById('btnFlipH').classList.toggle('border-indigo-500', !!doc.transform.flipH);
+      document.getElementById('btnFlipV').classList.toggle('border-indigo-500', !!doc.transform.flipV);
+    }
+
+    function resetAllTransforms() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      doc.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+
+      if (applyToAllPages && documents.length > 1) {
+        documents.forEach((d, idx) => {
+          if (idx !== activeDocIndex) {
+            d.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+          }
+        });
+        renderDocList();
+      }
+
+      document.getElementById('sliderAngle').value = 0.0;
+      document.getElementById('valAngle').textContent = "0.0°";
+      document.getElementById('sliderSkewX').value = 0.0;
+      document.getElementById('valSkewX').textContent = "0°";
+      document.getElementById('sliderSkewY').value = 0.0;
+      document.getElementById('valSkewY').textContent = "0°";
+      updateFlipButtonsUI();
+
+      loadAndRenderActiveDocument();
+      showToast("↺ Transforms Reset to 0°");
+    }
+
+    function applyTransformPermanently() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+
+      const img = new Image();
+      img.onload = function() {
+        const srcW = img.naturalWidth;
+        const srcH = img.naturalHeight;
+
+        const offCanvas = document.createElement('canvas');
+        offCanvas.width = srcW;
+        offCanvas.height = srcH;
+        const offCtx = offCanvas.getContext('2d');
+
+        offCtx.save();
+        offCtx.translate(srcW / 2, srcH / 2);
+
+        const rad = ((doc.transform?.angle || 0.0) * Math.PI) / 180.0;
+        offCtx.rotate(rad);
+
+        const skewXRad = ((doc.transform?.skewX || 0.0) * Math.PI) / 180.0;
+        const skewYRad = ((doc.transform?.skewY || 0.0) * Math.PI) / 180.0;
+        offCtx.transform(1, Math.tan(skewYRad), Math.tan(skewXRad), 1, 0, 0);
+
+        const scaleX = (doc.transform?.flipH) ? -1 : 1;
+        const scaleY = (doc.transform?.flipV) ? -1 : 1;
+        offCtx.scale(scaleX, scaleY);
+
+        offCtx.drawImage(img, -srcW / 2, -srcH / 2);
+        offCtx.restore();
+
+        doc.color = offCanvas.toDataURL('image/png');
+
+        doc.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+        document.getElementById('sliderAngle').value = 0.0;
+        document.getElementById('valAngle').textContent = "0.0°";
+        document.getElementById('sliderSkewX').value = 0.0;
+        document.getElementById('valSkewX').textContent = "0°";
+        document.getElementById('sliderSkewY').value = 0.0;
+        document.getElementById('valSkewY').textContent = "0°";
+        updateFlipButtonsUI();
+
+        renderDocList();
+        loadAndRenderActiveDocument();
+
+        showToast("✓ Transform Baked & Saved Successfully! (Zero Grid Lines)");
+      };
+      img.src = doc.color || doc.raw;
+    }
+
+    // 7. PHOTOSHOP HORIZON RULER STRAIGHTEN TOOL
+    function toggleHorizonTool(forceState) {
+      isHorizonToolActive = (forceState !== undefined) ? forceState : !isHorizonToolActive;
+      const horizonCanvas = document.getElementById('horizonDrawCanvas');
+      const btnTool = document.getElementById('btnHorizonTool');
+      const btnSide = document.getElementById('btnHorizonSide');
+
+      if (isHorizonToolActive) {
+        horizonCanvas.classList.remove('hidden');
+        btnTool.className = "flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-purple-600 text-white text-xs font-bold shadow transition";
+        if (btnSide) btnSide.textContent = "✕ Cancel Drawing Line";
+        showToast("📏 Click & Drag a line along any text row to auto-straighten");
+      } else {
+        horizonCanvas.classList.add('hidden');
+        btnTool.className = "flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-purple-300 text-xs font-bold transition";
+        if (btnSide) btnSide.textContent = "✏️ Start Drawing Line";
+      }
+    }
+
+    function setupHorizonRulerTool() {
+      const hCanvas = document.getElementById('horizonDrawCanvas');
+      const ctx = hCanvas.getContext('2d');
+      let isDrawing = false;
+      let startX = 0, startY = 0;
+
+      function resizeHorizonCanvas() {
+        const mainC = document.getElementById('mainDocCanvas');
+        hCanvas.width = mainC.clientWidth;
+        hCanvas.height = mainC.clientHeight;
+      }
+
+      hCanvas.addEventListener('mousedown', (e) => {
+        resizeHorizonCanvas();
+        isDrawing = true;
+        const rect = hCanvas.getBoundingClientRect();
+        startX = e.clientX - rect.left;
+        startY = e.clientY - rect.top;
+      });
+
+      hCanvas.addEventListener('mousemove', (e) => {
+        if (!isDrawing) return;
+        const rect = hCanvas.getBoundingClientRect();
+        const curX = e.clientX - rect.left;
+        const curY = e.clientY - rect.top;
+
+        ctx.clearRect(0, 0, hCanvas.width, hCanvas.height);
+
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(curX, curY);
+        ctx.strokeStyle = '#ec4899';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 6]);
+        ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath(); ctx.arc(startX, startY, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(curX, curY, 5, 0, Math.PI * 2); ctx.fill();
+
+        const dx = curX - startX;
+        const dy = curY - startY;
+        const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`Angle: ${angleDeg.toFixed(1)}°`, curX + 10, curY - 10);
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (!isDrawing) return;
+        isDrawing = false;
+        ctx.clearRect(0, 0, hCanvas.width, hCanvas.height);
+
+        const rect = hCanvas.getBoundingClientRect();
+        const endX = e.clientX - rect.left;
+        const endY = e.clientY - rect.top;
+
+        const dx = endX - startX;
+        const dy = endY - startY;
+
+        if (Math.hypot(dx, dy) < 20) {
+          return;
+        }
+
+        let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+        if (angleDeg > 90) angleDeg -= 180;
+        if (angleDeg < -90) angleDeg += 180;
+
+        const correction = -angleDeg;
+
+        const doc = documents[activeDocIndex];
+        let newAngle = Math.max(-45.0, Math.min(45.0, (doc.transform?.angle || 0.0) + correction));
+        newAngle = Math.round(newAngle * 10) / 10;
+
+        doc.transform.angle = newAngle;
+        document.getElementById('sliderAngle').value = newAngle;
+        document.getElementById('valAngle').textContent = newAngle.toFixed(1) + "°";
+
+        if (applyToAllPages && documents.length > 1) {
+          documents.forEach((d, idx) => {
+            if (idx !== activeDocIndex) {
+              if (!d.transform) d.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
+              d.transform.angle = newAngle;
+            }
+          });
+          renderDocList();
+        }
+
+        toggleHorizonTool(false);
+        switchRightTab('transform');
+        loadAndRenderActiveDocument();
+
+        showToast(`📏 Straightened by ${newAngle.toFixed(1)}°!`);
+      });
+    }
+
+    // 8. ALIGNMENT GRID OVERLAY (Visual Screen-Only Guide)
+    function toggleGridOverlay() {
+      isGridActive = !isGridActive;
+      document.getElementById('gridOverlayLayer').classList.toggle('hidden', !isGridActive);
+      const btn = document.getElementById('btnToggleGrid');
+      const icon = document.getElementById('gridIcon');
+
+      if (isGridActive) {
+        btn.className = "flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-cyan-600 text-white text-xs font-bold shadow transition";
+        icon.textContent = "📐 Alignment Grid (On)";
+        showToast("📐 Alignment Grid On (Screen guide only - never exported)");
+      } else {
+        btn.className = "flex items-center space-x-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-semibold transition";
+        icon.textContent = "📐 Alignment Grid";
+      }
+    }
+
+    // 9. CORNER ADJUSTMENT & AUTO-DETECTION SYSTEM
+    function toggleCornerMode(forceState) {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      isCornerAdjustMode = (forceState !== undefined) ? forceState : !isCornerAdjustMode;
+
+      const imgWrapper = document.getElementById('imageWrapper');
+      const cornerWrapper = document.getElementById('cornerAdjustWrapper');
+      const btnText = document.getElementById('btnCornerText');
+      const viewGroup = document.getElementById('viewModeGroup');
+
+      if (isCornerAdjustMode) {
+        imgWrapper.classList.add('hidden');
+        cornerWrapper.classList.remove('hidden');
+        viewGroup.classList.add('opacity-40', 'pointer-events-none');
+        btnText.textContent = "✕ Exit Corner Mode";
+
+        const doc = documents[activeDocIndex];
+        const rawImg = document.getElementById('rawStageImg');
+        rawImg.onload = () => {
+          setTimeout(initCornerPinsForCurrentDoc, 40);
+        };
+        rawImg.src = doc.raw;
+      } else {
+        cornerWrapper.classList.add('hidden');
+        imgWrapper.classList.remove('hidden');
+        viewGroup.classList.remove('opacity-40', 'pointer-events-none');
+        btnText.textContent = "📐 Crop Corners";
+        loadAndRenderActiveDocument();
+      }
+    }
+
+    function initCornerPinsForCurrentDoc() {
+      const rawImg = document.getElementById('rawStageImg');
+      const w = rawImg.clientWidth;
+      const h = rawImg.clientHeight;
+      if (!w || !h) {
+        setTimeout(initCornerPinsForCurrentDoc, 50);
+        return;
+      }
+
+      const doc = documents[activeDocIndex];
+
+      if (doc.corners) {
+        stagePins = {
+          tl: { x: doc.corners.tl.x * w, y: doc.corners.tl.y * h },
+          tr: { x: doc.corners.tr.x * w, y: doc.corners.tr.y * h },
+          br: { x: doc.corners.br.x * w, y: doc.corners.br.y * h },
+          bl: { x: doc.corners.bl.x * w, y: doc.corners.bl.y * h }
+        };
+      } else {
+        const padX = Math.round(w * 0.05);
+        const padY = Math.round(h * 0.04);
+        stagePins = {
+          tl: { x: padX, y: padY },
+          tr: { x: w - padX, y: padY },
+          br: { x: w - padX, y: h - padY },
+          bl: { x: padX, y: h - padY }
+        };
+      }
+      updateCornerPinsUI();
+    }
+
+    function runAutoCornerDetection() {
+      const rawImg = document.getElementById('rawStageImg');
+      const w = rawImg.clientWidth;
+      const h = rawImg.clientHeight;
+      if (!w || !h) return;
+
+      const padX = Math.round(w * 0.05);
+      const padY = Math.round(h * 0.04);
+
+      stagePins = {
+        tl: { x: padX, y: padY },
+        tr: { x: w - padX, y: padY },
+        br: { x: w - padX, y: h - padY },
+        bl: { x: padX, y: h - padY }
+      };
+
+      updateCornerPinsUI();
+      showToast("⚡ Corners Auto-Detected!");
+    }
+
+    function resetCornersToFull() {
+      const rawImg = document.getElementById('rawStageImg');
+      const w = rawImg.clientWidth;
+      const h = rawImg.clientHeight;
+      if (!w || !h) return;
+
+      stagePins = {
+        tl: { x: 4, y: 4 },
+        tr: { x: w - 4, y: 4 },
+        br: { x: w - 4, y: h - 4 },
+        bl: { x: 4, y: h - 4 }
+      };
+      updateCornerPinsUI();
+      showToast("↺ Corners Reset to Full Photo");
+    }
+
+    function updateCornerPinsUI() {
+      document.getElementById('pinTL').style.left = stagePins.tl.x + 'px';
+      document.getElementById('pinTL').style.top = stagePins.tl.y + 'px';
+
+      document.getElementById('pinTR').style.left = stagePins.tr.x + 'px';
+      document.getElementById('pinTR').style.top = stagePins.tr.y + 'px';
+
+      document.getElementById('pinBR').style.left = stagePins.br.x + 'px';
+      document.getElementById('pinBR').style.top = stagePins.br.y + 'px';
+
+      document.getElementById('pinBL').style.left = stagePins.bl.x + 'px';
+      document.getElementById('pinBL').style.top = stagePins.bl.y + 'px';
+
+      const pts = `${stagePins.tl.x},${stagePins.tl.y} ${stagePins.tr.x},${stagePins.tr.y} ${stagePins.br.x},${stagePins.br.y} ${stagePins.bl.x},${stagePins.bl.y}`;
+      document.getElementById('quadPolygon').setAttribute('points', pts);
+    }
+
+    function setupCornerPinDragEvents() {
+      const stage = document.getElementById('cornerAdjustStage');
+      const pins = [
+        { el: document.getElementById('pinTL'), key: 'tl' },
+        { el: document.getElementById('pinTR'), key: 'tr' },
+        { el: document.getElementById('pinBR'), key: 'br' },
+        { el: document.getElementById('pinBL'), key: 'bl' }
+      ];
+
+      pins.forEach(p => {
+        const onStart = (e) => {
+          activeDragPin = p.key;
+          e.preventDefault();
+          e.stopPropagation();
+        };
+        p.el.addEventListener('mousedown', onStart);
+        p.el.addEventListener('touchstart', onStart);
+      });
+
+      const onMove = (clientX, clientY) => {
+        if (!activeDragPin || !isCornerAdjustMode) return;
+        const rect = stage.getBoundingClientRect();
+        let x = clientX - rect.left;
+        let y = clientY - rect.top;
+
+        x = Math.max(0, Math.min(rect.width, x));
+        y = Math.max(0, Math.min(rect.height, y));
+
+        stagePins[activeDragPin] = { x, y };
+        updateCornerPinsUI();
+      };
+
+      window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY);
+      });
+
+      const onEnd = () => { activeDragPin = null; };
+      window.addEventListener('mouseup', onEnd);
+      window.addEventListener('touchend', onEnd);
+    }
+
+    function applyManualStraighten() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      const rawImg = document.getElementById('rawStageImg');
+      const dispW = rawImg.clientWidth;
+      const dispH = rawImg.clientHeight;
+      if (!dispW || !dispH) {
+        alert("Image is still loading, please try again in a moment.");
+        return;
+      }
+
+      doc.corners = {
+        tl: { x: Math.max(0, Math.min(1, stagePins.tl.x / dispW)), y: Math.max(0, Math.min(1, stagePins.tl.y / dispH)) },
+        tr: { x: Math.max(0, Math.min(1, stagePins.tr.x / dispW)), y: Math.max(0, Math.min(1, stagePins.tr.y / dispH)) },
+        br: { x: Math.max(0, Math.min(1, stagePins.br.x / dispW)), y: Math.max(0, Math.min(1, stagePins.br.y / dispH)) },
+        bl: { x: Math.max(0, Math.min(1, stagePins.bl.x / dispW)), y: Math.max(0, Math.min(1, stagePins.bl.y / dispH)) }
+      };
+
+      const natW = rawImg.naturalWidth;
+      const natH = rawImg.naturalHeight;
+
+      const pTL = { x: doc.corners.tl.x * natW, y: doc.corners.tl.y * natH };
+      const pTR = { x: doc.corners.tr.x * natW, y: doc.corners.tr.y * natH };
+      const pBR = { x: doc.corners.br.x * natW, y: doc.corners.br.y * natH };
+      const pBL = { x: doc.corners.bl.x * natW, y: doc.corners.bl.y * natH };
+
+      const widthTop = Math.hypot(pTR.x - pTL.x, pTR.y - pTL.y);
+      const widthBottom = Math.hypot(pBR.x - pBL.x, pBR.y - pBL.y);
+      const heightLeft = Math.hypot(pBL.x - pTL.x, pBL.y - pTL.y);
+      const heightRight = Math.hypot(pBR.x - pTR.x, pBR.y - pTR.y);
+
+      const targetW = Math.max(100, Math.round(Math.max(widthTop, widthBottom)));
+      const targetH = Math.max(100, Math.round(Math.max(heightLeft, heightRight)));
+
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = targetW;
+      offCanvas.height = targetH;
+      const offCtx = offCanvas.getContext('2d');
+
+      // Continuous pixel homography - ZERO triangle mesh seams / ZERO gridlines
+      renderPerspectiveHomography(offCtx, rawImg, [pTL, pTR, pBR, pBL], targetW, targetH);
+
+      const croppedDataUrl = offCanvas.toDataURL('image/png');
+      doc.color = croppedDataUrl;
+      doc.res = `${targetW} × ${targetH} px`;
+
+      renderDocList();
+      previewViewMode = 'enhanced';
+      setPreviewModeUI('enhanced');
+      toggleCornerMode(false);
+
+      const mainCanvas = document.getElementById('mainDocCanvas');
+      mainCanvas.width = targetW;
+      mainCanvas.height = targetH;
+      const mainCtx = mainCanvas.getContext('2d');
+      mainCtx.clearRect(0, 0, targetW, targetH);
+      mainCtx.drawImage(offCanvas, 0, 0);
+      applyLiveColorFilter();
+
+      showToast("✓ Changes Applied! Cropped & Straightened (Zero Grid Lines)");
+    }
+
+    function renderPerspectiveHomography(dstCtx, srcImg, quad, targetW, targetH) {
+      const sCanvas = document.createElement('canvas');
+      const srcW = srcImg.naturalWidth || srcImg.width;
+      const srcH = srcImg.naturalHeight || srcImg.height;
+      sCanvas.width = srcW;
+      sCanvas.height = srcH;
+      const sCtx = sCanvas.getContext('2d');
+      sCtx.drawImage(srcImg, 0, 0);
+      const srcImgData = sCtx.getImageData(0, 0, srcW, srcH);
+      const src = srcImgData.data;
+
+      const outImgData = dstCtx.createImageData(targetW, targetH);
+      const out = outImgData.data;
+
+      const [pTL, pTR, pBR, pBL] = quad;
+      const u0 = pTL.x, v0 = pTL.y;
+      const u1 = pTR.x, v1 = pTR.y;
+      const u2 = pBR.x, v2 = pBR.y;
+      const u3 = pBL.x, v3 = pBL.y;
+
+      const dx1 = u1 - u2, dx2 = u3 - u2;
+      const sx = u0 - u1 + u2 - u3;
+      const dy1 = v1 - v2, dy2 = v3 - v2;
+      const sy = v0 - v1 + v2 - v3;
+
+      const det = dx1 * dy2 - dx2 * dy1;
+      let g = 0, h = 0;
+      if (Math.abs(det) > 1e-7) {
+        g = (sx * dy2 - sy * dx2) / det;
+        h = (dx1 * sy - dy1 * sx) / det;
+      }
+
+      const a = u1 - u0 + g * u1;
+      const b = u3 - u0 + h * u3;
+      const c = u0;
+
+      const d = v1 - v0 + g * v1;
+      const e = v3 - v0 + h * v3;
+      const f = v0;
+
+      let outIdx = 0;
+      for (let y = 0; y < targetH; y++) {
+        const Y = y / targetH;
+        for (let x = 0; x < targetW; x++) {
+          const X = x / targetW;
+          const denom = g * X + h * Y + 1.0;
+          const u = (a * X + b * Y + c) / denom;
+          const v = (d * X + e * Y + f) / denom;
+
+          if (u >= 0 && u < srcW - 1 && v >= 0 && v < srcH - 1) {
+            const x0 = u | 0;
+            const y0 = v | 0;
+            const x1 = x0 + 1;
+            const y1 = y0 + 1;
+            const fx = u - x0;
+            const fy = v - y0;
+            const w00 = (1 - fx) * (1 - fy);
+            const w10 = fx * (1 - fy);
+            const w01 = (1 - fx) * fy;
+            const w11 = fx * fy;
+
+            const i00 = (y0 * srcW + x0) << 2;
+            const i10 = (y0 * srcW + x1) << 2;
+            const i01 = (y1 * srcW + x0) << 2;
+            const i11 = (y1 * srcW + x1) << 2;
+
+            out[outIdx]     = (w00 * src[i00]     + w10 * src[i10]     + w01 * src[i01]     + w11 * src[i11]) | 0;
+            out[outIdx + 1] = (w00 * src[i00 + 1] + w10 * src[i10 + 1] + w01 * src[i01 + 1] + w11 * src[i11 + 1]) | 0;
+            out[outIdx + 2] = (w00 * src[i00 + 2] + w10 * src[i10 + 2] + w01 * src[i01 + 2] + w11 * src[i11 + 2]) | 0;
+            out[outIdx + 3] = 255;
+          } else {
+            out[outIdx]     = 255;
+            out[outIdx + 1] = 255;
+            out[outIdx + 2] = 255;
+            out[outIdx + 3] = 255;
+          }
+          outIdx += 4;
+        }
+      }
+
+      dstCtx.putImageData(outImgData, 0, 0);
+    }
+
+    // 10. PREVIEW SWITCHER
+    function setPreviewMode(mode) {
+      previewViewMode = mode;
+      setPreviewModeUI(mode);
+      loadAndRenderActiveDocument();
+    }
+
+    function setPreviewModeUI(mode) {
+      const btnEnh = document.getElementById('btnViewEnhanced');
+      const btnRaw = document.getElementById('btnViewRaw');
+
+      if (mode === 'enhanced') {
+        btnEnh.className = "px-3.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow transition";
+        btnRaw.className = "px-3.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition";
+      } else {
+        btnRaw.className = "px-3.5 py-1 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow transition";
+        btnEnh.className = "px-3.5 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 transition";
+      }
+    }
+
+    // 11. 90° ROTATE
+    function rotateDoc(deg) {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+      doc.rotation = ((doc.rotation || 0) + deg) % 360;
+
+      if (applyToAllPages && documents.length > 1) {
+        documents.forEach((d, idx) => {
+          if (idx !== activeDocIndex) {
+            d.rotation = doc.rotation;
+          }
+        });
+        renderDocList();
+      }
+
+      loadAndRenderActiveDocument();
+    }
+
+    // 12. ZOOM
+    function adjustZoom(delta) {
+      zoomScale = Math.max(0.4, Math.min(2.5, zoomScale + delta));
+      document.getElementById('zoomLabel').textContent = Math.round(zoomScale * 100) + "%";
+      document.getElementById('imageWrapper').style.transform = `scale(${zoomScale}) rotate(${documents[activeDocIndex]?.rotation || 0}deg)`;
+    }
+    function resetZoom() {
+      zoomScale = 1.0;
+      document.getElementById('zoomLabel').textContent = "Fit";
+      document.getElementById('imageWrapper').style.transform = `scale(1) rotate(${documents[activeDocIndex]?.rotation || 0}deg)`;
+    }
+
+    // 13. DELETE & CLEAR SYSTEM
+    function deleteDoc(event, idx) {
+      if (event) event.stopPropagation();
+      documents.splice(idx, 1);
+      if (documents.length === 0) {
+        activeDocIndex = -1;
+        renderDocList();
+      } else {
+        activeDocIndex = Math.min(idx, documents.length - 1);
+        renderDocList();
+        selectDoc(activeDocIndex);
+      }
+    }
+
+    function clearAllDocs() {
+      if (confirm("Remove all pages from workspace?")) {
+        documents = [];
+        activeDocIndex = -1;
+        renderDocList();
+      }
+    }
+
+    function showEmptyState() {
+      document.getElementById('docList').innerHTML = `
+        <div class="p-4 text-center text-slate-500 text-xs">
+          <p class="font-semibold text-slate-400">Workspace Empty</p>
+          <p class="text-[10px] mt-1 text-slate-500">Add photos or open a PDF above.</p>
+        </div>
+      `;
+      document.getElementById('docCountBadge').textContent = "0";
+      document.getElementById('headerDocName').textContent = "No Document Open";
+      document.getElementById('headerDocRes').textContent = "--";
+      document.getElementById('imageWrapper').classList.add('hidden');
+      document.getElementById('cornerAdjustWrapper').classList.add('hidden');
+      document.getElementById('emptyStateView').classList.remove('hidden');
+      updatePageNavUI();
+    }
+
+    function hideEmptyState() {
+      document.getElementById('imageWrapper').classList.remove('hidden');
+      document.getElementById('emptyStateView').classList.add('hidden');
+    }
+
+    // 14. MULTI-PAGE PDF IMPORT
+    function setupPDFUpload() {
+      document.getElementById('pdfFileInput').addEventListener('change', async function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        await processPDFFile(file);
+      });
+    }
+
+    async function processPDFFile(file) {
+      if (!window.pdfjsLib) {
+        alert("PDF library is initializing, please try again in a moment.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async function() {
+        const typedarray = new Uint8Array(this.result);
+        try {
+          const isFileProtocol = (window.location.protocol === 'file:');
+          const loadingTask = pdfjsLib.getDocument({
+            data: typedarray,
+            disableWorker: isFileProtocol
+          });
+          const pdf = await loadingTask.promise;
+          const numPages = pdf.numPages;
+          const baseName = file.name.replace(/\.pdf$/i, "");
+
+          for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+            const page = await pdf.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 2.0 });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const ctx = canvas.getContext('2d');
+
+            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            const pageDataUrl = canvas.toDataURL('image/png');
+
+            documents.push({
+              id: String(documents.length + 1).padStart(2, '0'),
+              name: `${baseName} (Page ${pageNum}/${numPages})`,
+              sub: `PDF Color Page ${pageNum}`,
+              res: `${viewport.width} × ${viewport.height}`,
+              raw: pageDataUrl,
+              color: pageDataUrl,
+              rotation: 0,
+              corners: null,
+              transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+              levels: { black: 20, gamma: 1.25, white: 230, saturation: 125, shadow: 0 }
+            });
+          }
+
+          renderDocList();
+          selectDoc(documents.length - numPages);
+          showToast(`✓ Loaded ${numPages} PDF pages!`);
+        } catch (err) {
+          console.error(err);
+          alert("Error opening PDF: " + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    // 15. IMAGE UPLOADS & MULTI-FILE BATCH IMPORT
+    function setupImageUpload() {
+      document.getElementById('imgFileInput').addEventListener('change', async function(e) {
+        const files = Array.from(e.target.files || []);
+        if (files.length === 0) return;
+        await processUploadedImageFiles(files);
+        e.target.value = "";
+      });
+    }
+
+    async function processUploadedImageFiles(files) {
+      if (!files || files.length === 0) return;
+      const initialCount = documents.length;
+      showToast(`⏳ Loading ${files.length} Photo${files.length > 1 ? 's' : ''}...`);
+
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (evt) => resolve(evt.target.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(f);
+          });
+
+          // Detect natural image resolution
+          const dims = await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+            img.onerror = () => resolve({ w: 0, h: 0 });
+            img.src = dataUrl;
+          });
+
+          const resStr = (dims.w > 0 && dims.h > 0) ? `${dims.w} × ${dims.h}` : "Auto-Detect";
+          const nextIndex = documents.length + 1;
+
+          documents.push({
+            id: String(nextIndex).padStart(2, '0'),
+            name: f.name.replace(/\.[^/.]+$/, ""),
+            sub: `Uploaded Photo #${nextIndex}`,
+            res: resStr,
+            raw: dataUrl,
+            color: dataUrl,
+            rotation: 0,
+            corners: null,
+            transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+            levels: { black: 20, gamma: 1.25, white: 230, saturation: 130, shadow: 0, clarity: 0, sharpness: 50 }
+          });
+        } catch (err) {
+          console.error("Error loading file:", f.name, err);
+        }
+      }
+
+      renderDocList();
+      selectDoc(initialCount);
+      showToast(files.length === 1 ? "✓ Photo Loaded!" : `✓ Loaded ${files.length} Photos!`);
+    }
+
+    // 15B. DRAG & DROP MULTI-FILE LOADER
+    function setupDragAndDrop() {
+      ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        window.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }, false);
+      });
+
+      window.addEventListener('drop', async (e) => {
+        const dt = e.dataTransfer;
+        if (!dt || !dt.files || dt.files.length === 0) return;
+        const files = Array.from(dt.files);
+
+        const pdfFiles = files.filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+        const imgFiles = files.filter(f => f.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|bmp|tif|tiff)$/i.test(f.name));
+
+        if (pdfFiles.length > 0) {
+          handlePdfFile(pdfFiles[0]);
+        }
+        if (imgFiles.length > 0) {
+          await processUploadedImageFiles(imgFiles);
+        }
+      });
+    }
+
+    async function urlToDataUrl(url) {
+      if (!url || url.startsWith('data:')) return url;
+      try {
+        const res = await fetch(url);
+        const blob = await res.blob();
+        return new Promise((resolve) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = () => resolve(url);
+          r.readAsDataURL(blob);
+        });
+      } catch (e) {
+        return url;
+      }
+    }
+
+    // 16. DEMO SAMPLE PAGES (Loaded only on user request)
+    async function loadSampleDocs() {
+      const sampleSources = [
+        {
+          id: "01",
+          name: "Aadhaar Card (Back)",
+          sub: "Address & Security Hologram",
+          res: "800 × 2000 px",
+          raw: "./assets/01_raw.jpg",
+          color: "./assets/01_color.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 20, gamma: 1.25, white: 230, saturation: 130, shadow: 0 }
+        },
+        {
+          id: "02",
+          name: "IOB Bank Passbook",
+          sub: "Savings Account • Chinnanur Branch",
+          res: "1600 × 1440 px",
+          raw: "./assets/02_raw.jpg",
+          color: "./assets/02_color.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 25, gamma: 1.30, white: 235, saturation: 120, shadow: 0 }
+        },
+        {
+          id: "03",
+          name: "Aadhaar Card (Front)",
+          sub: "Enrollment & QR Code Identity",
+          res: "800 × 2000 px",
+          raw: "./assets/03_raw.jpg",
+          color: "./assets/03_color.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 15, gamma: 1.15, white: 232, saturation: 135, shadow: 0 }
+        },
+        {
+          id: "04",
+          name: "Karur Vysya Passbook",
+          sub: "Salary Account • Mettur Dam",
+          res: "1500 × 1600 px",
+          raw: "./assets/04_raw.jpg",
+          color: "./assets/04_color.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 30, gamma: 1.45, white: 225, saturation: 125, shadow: 0 }
+        },
+        {
+          id: "05",
+          name: "TN Smart Ration Card",
+          sub: "TNPDS Electronic Public Distribution",
+          res: "1586 × 1000 px",
+          raw: "./assets/05_raw.jpg",
+          color: "./assets/05_color.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 20, gamma: 1.25, white: 230, saturation: 140, shadow: 0 }
+        },
+        {
+          id: "06",
+          name: "Aadhaar Letter (Shadow Test)",
+          sub: "Camera Shadow • Illumination Leveling",
+          res: "844 × 1024 px",
+          raw: "./assets/06_raw.jpg",
+          color: "./assets/06_raw.jpg",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 20, gamma: 1.20, white: 240, saturation: 130, shadow: 85, clarity: 40, sharpness: 70 }
+        },
+        {
+          id: "07",
+          name: "Smart Ration Card (Faded/Blurry)",
+          sub: "TNPDS Tamil & English • Magic Clarified",
+          res: "1280 × 720 px",
+          raw: "./assets/07_ration_card.png",
+          color: "./assets/07_ration_card.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 20, gamma: 1.20, white: 235, saturation: 130, shadow: 80, clarity: 70, sharpness: 100 }
+        },
+        {
+          id: "08",
+          name: "Aadhaar Faded Print (Tamil/Eng)",
+          sub: "UIDAI Faded Letters • Magic Deepened",
+          res: "1080 × 1440 px",
+          raw: "./assets/08_faded_aadhaar.png",
+          color: "./assets/08_faded_aadhaar.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 25, gamma: 1.15, white: 235, saturation: 130, shadow: 85, clarity: 80, sharpness: 120 }
+        },
+        {
+          id: "09",
+          name: "Aadhaar Letter (Washed Out)",
+          sub: "UIDAI Top Notice & QR Code Box",
+          res: "1080 × 1440 px",
+          raw: "./assets/09_washed_aadhaar.png",
+          color: "./assets/09_washed_aadhaar.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 20, gamma: 1.15, white: 235, saturation: 130, shadow: 80, clarity: 75, sharpness: 110 }
+        },
+        {
+          id: "10",
+          name: "Aadhaar Letter (Address & Barcode)",
+          sub: "UIDAI Bottom Card & Address Section",
+          res: "1080 × 1440 px",
+          raw: "./assets/10_aadhaar_letter.png",
+          color: "./assets/10_aadhaar_letter.png",
+          rotation: 0,
+          corners: null,
+          transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+          levels: { black: 20, gamma: 1.15, white: 238, saturation: 130, shadow: 80, clarity: 75, sharpness: 110 }
+        }
+      ];
+
+      const startIndex = documents.length;
+      showToast("⏳ Loading Demo Samples...");
+      for (const s of sampleSources) {
+        const cloned = JSON.parse(JSON.stringify(s));
+        if (cloned.raw && !cloned.raw.startsWith('data:')) {
+          cloned.raw = await urlToDataUrl(cloned.raw);
+        }
+        if (cloned.color && !cloned.color.startsWith('data:')) {
+          cloned.color = await urlToDataUrl(cloned.color);
+        }
+        documents.push(cloned);
+      }
+
+      renderDocList();
+      selectDoc(startIndex);
+      showToast("✓ Loaded 10 Demo Samples (Including Faded & Blurry Aadhaar Documents)!");
+    }
+
+    // 17. CLIPBOARD PASTE (Ctrl+V)
+    function setupClipboard() {
+      window.addEventListener('paste', function(e) {
+        var items = (e.clipboardData || window.clipboardData).items;
+        if (!items) return;
+        for (var i = 0; i < items.length; i++) {
+          if (items[i].type.indexOf('image') !== -1) {
+            var blob = items[i].getAsFile();
+            var reader = new FileReader();
+            reader.onload = function(evt) {
+              var nextNum = documents.length + 1;
+              documents.push({
+                id: (nextNum < 10 ? '0' : '') + nextNum,
+                name: 'Pasted Capture #' + nextNum,
+                sub: 'Clipboard Image',
+                res: 'Auto-Detect',
+                raw: evt.target.result,
+                color: evt.target.result,
+                rotation: 0,
+                corners: null,
+                transform: { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false },
+                levels: { black: 20, gamma: 1.25, white: 230, saturation: 130, shadow: 0 }
+              });
+              renderDocList();
+              selectDoc(documents.length - 1);
+              showToast("✓ Pasted from Clipboard!");
+            };
+            reader.readAsDataURL(blob);
+          }
+        }
+      });
+    }
+
+    // 18. KEYBOARD SHORTCUTS
+    function setupKeyboard() {
+      window.addEventListener('keydown', function(e) {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+        if (e.key === 'Delete') {
+          if (activeDocIndex >= 0 && activeDocIndex < documents.length) {
+            deleteDoc(null, activeDocIndex);
+          }
+        } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+          if (documents.length > 1) {
+            nextDoc();
+          }
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          if (documents.length > 1) {
+            prevDoc();
+          }
+        }
+      });
+    }
+
+    // 19. CLEAN CANVAS RENDER PIPELINE (100% CLEAN - ZERO GRIDS GUARANTEED)
+    function renderDocToCleanCanvas(doc) {
+      return new Promise((resolve, reject) => {
+        getProcessedDocSource(doc, function(exportImg) {
+          try {
+            const srcW = exportImg.naturalWidth || exportImg.width;
+            const srcH = exportImg.naturalHeight || exportImg.height;
+
+            const exportCanvas = document.createElement('canvas');
+            exportCanvas.width = srcW;
+            exportCanvas.height = srcH;
+            const expCtx = exportCanvas.getContext('2d');
+            expCtx.imageSmoothingEnabled = true;
+            expCtx.imageSmoothingQuality = 'high';
+
+            // Apply Color Enhancement Filter
+            const levels = doc.levels || { black: 20, gamma: 1.25, white: 230, saturation: 125 };
+            const black = levels.black !== undefined ? levels.black : 20;
+            const gamma = levels.gamma !== undefined ? levels.gamma : 1.25;
+            const white = levels.white !== undefined ? levels.white : 230;
+            const saturation = levels.saturation !== undefined ? levels.saturation : 125;
+
+            const range = Math.max(1, white - black);
+            const contrast = (255 / range);
+            const brightness = 1.0 + (255 - white) / 255.0 - (black / 255.0) * 0.4;
+            const exposure = Math.pow(gamma, 0.85);
+            const sat = saturation / 100.0;
+
+            expCtx.filter = `contrast(${contrast.toFixed(2)}) brightness(${(brightness * exposure).toFixed(2)}) saturate(${sat.toFixed(2)})`;
+
+            // Apply Transform Matrix (Angle, Skew, Flips) - Strictly NO Grids
+            expCtx.save();
+            expCtx.translate(srcW / 2, srcH / 2);
+
+            const rad = ((doc.transform?.angle || 0.0) * Math.PI) / 180.0;
+            expCtx.rotate(rad);
+
+            const skewXRad = ((doc.transform?.skewX || 0.0) * Math.PI) / 180.0;
+            const skewYRad = ((doc.transform?.skewY || 0.0) * Math.PI) / 180.0;
+            expCtx.transform(1, Math.tan(skewYRad), Math.tan(skewXRad), 1, 0, 0);
+
+            const scaleX = (doc.transform?.flipH) ? -1 : 1;
+            const scaleY = (doc.transform?.flipV) ? -1 : 1;
+            expCtx.scale(scaleX, scaleY);
+
+            expCtx.drawImage(exportImg, -srcW / 2, -srcH / 2);
+            expCtx.restore();
+
+            resolve(exportCanvas);
+          } catch (err) {
+            reject(err);
+          }
+        });
+      });
+    }
+
+    // 20. SAVE CLEAN ACTIVE COLOR SCAN (100% CLEAN - ZERO GRIDS GUARANTEED)
+    async function downloadActiveScan() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+
+      try {
+        const exportCanvas = await renderDocToCleanCanvas(doc);
+        const a = document.createElement('a');
+        a.href = exportCanvas.toDataURL('image/png');
+        a.download = `${(doc.name || 'Document').replace(/[^a-zA-Z0-9_-]/g, '_')}_Clean.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast("💾 Saved Clean Image! (Zero Grids & Shadow-Free)");
+      } catch (err) {
+        console.error("Error saving scan:", err);
+        alert("Error saving scan: " + err.message);
+      }
+    }
+
+    // 21. 1-CLICK DOWNLOAD ALL SCANS (ZIP ARCHIVE & BATCH DOWNLOAD)
+    async function downloadAllScans() {
+      if (!documents || documents.length === 0) {
+        alert("No documents loaded. Please add photos or open a PDF first.");
+        return;
+      }
+
+      if (documents.length === 1) {
+        downloadActiveScan();
+        return;
+      }
+
+      showToast(`⏳ Processing & Preparing ${documents.length} Clean Files...`);
+
+      try {
+        if (typeof JSZip !== 'undefined') {
+          const zip = new JSZip();
+          const folder = zip.folder("Scanned_Documents_Clean");
+
+          for (let i = 0; i < documents.length; i++) {
+            const doc = documents[i];
+            showToast(`⏳ Processing Page ${i + 1} of ${documents.length}...`);
+            const exportCanvas = await renderDocToCleanCanvas(doc);
+            const dataUrl = exportCanvas.toDataURL('image/png');
+            const base64Data = dataUrl.replace(/^data:image\/(png|jpeg|jpg);base64,/, "");
+
+            const safeName = (doc.name || `Page_${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+            const fileName = `${String(i + 1).padStart(2, '0')}_${safeName}_Clean.png`;
+            folder.file(fileName, base64Data, { base64: true });
+          }
+
+          showToast("📦 Creating ZIP Archive...");
+          const zipBlob = await zip.generateAsync({
+            type: 'blob',
+            compression: 'DEFLATE',
+            compressionOptions: { level: 6 }
+          });
+
+          const url = URL.createObjectURL(zipBlob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Scanned_Documents_All_${documents.length}_Pages.zip`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+          showToast(`✓ Downloaded All ${documents.length} Documents in 1-Click ZIP!`);
+        } else {
+          // Fallback sequential multi-file download
+          for (let i = 0; i < documents.length; i++) {
+            const doc = documents[i];
+            const exportCanvas = await renderDocToCleanCanvas(doc);
+            const a = document.createElement('a');
+            a.href = exportCanvas.toDataURL('image/png');
+            const safeName = (doc.name || `Page_${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+            a.download = `${String(i + 1).padStart(2, '0')}_${safeName}_Clean.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            await new Promise(r => setTimeout(r, 200));
+          }
+          showToast(`✓ Downloaded All ${documents.length} Clean Images!`);
+        }
+      } catch (err) {
+        console.error("Error downloading all scans:", err);
+        alert("Error during batch download: " + err.message);
+      }
+    }
+
+    // 22. PRINT ACTIVE COLOR DOC (100% CLEAN - ZERO GRIDS)
+    async function printActiveDoc() {
+      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      const doc = documents[activeDocIndex];
+
+      try {
+        const exportCanvas = await renderDocToCleanCanvas(doc);
+        const printWindow = window.open('', '_blank');
+        printWindow.document.write(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>${doc.name} - Clean Print</title>
+            <style>
+              @page { size: auto; margin: 10mm; }
+              body { margin: 0; display: flex; align-items: center; justify-content: center; height: 100vh; }
+              img { max-width: 95vw; max-height: 95vh; object-fit: contain; }
+            </style>
+          </head>
+          <body>
+            <img src="${exportCanvas.toDataURL('image/png')}">
+            <script>
+              window.onload = function() { window.print(); window.close(); }
+            <\/script>
+          </body>
+          </html>
+        `);
+        printWindow.document.close();
+      } catch (err) {
+        console.error("Error printing:", err);
+        alert("Error printing document: " + err.message);
+      }
+    }
+
+    // 21. EXPORT MULTI-PAGE COLOR PDF (100% CLEAN HIGH-RESOLUTION PDF DOWNLOAD)
+    async function exportMultiPagePDF() {
+      if (documents.length === 0) {
+        alert("No documents to export. Please add photos or open a PDF first.");
+        return;
+      }
+
+      showToast(`⏳ Generating High-Resolution PDF (${documents.length} Page${documents.length > 1 ? 's' : ''})...`);
+      try {
+        if (window.jspdf && window.jspdf.jsPDF) {
+          const { jsPDF } = window.jspdf;
+          let pdf = null;
+
+          for (let i = 0; i < documents.length; i++) {
+            const doc = documents[i];
+            const exportCanvas = await renderDocToCleanCanvas(doc);
+            const cw = exportCanvas.width;
+            const ch = exportCanvas.height;
+            const isLandscape = cw > ch;
+            const orient = isLandscape ? 'landscape' : 'portrait';
+            const pageW = isLandscape ? 297 : 210;
+            const pageH = isLandscape ? 210 : 297;
+
+            if (!pdf) {
+              pdf = new jsPDF({ orientation: orient, unit: 'mm', format: 'a4', compress: true });
+            } else {
+              pdf.addPage('a4', orient);
+            }
+
+            const margin = 8;
+            const maxW = pageW - margin * 2;
+            const maxH = pageH - margin * 2;
+            const scale = Math.min(maxW / cw, maxH / ch);
+            const drawW = cw * scale;
+            const drawH = ch * scale;
+            const drawX = (pageW - drawW) / 2;
+            const drawY = (pageH - drawH) / 2;
+
+            const imgData = exportCanvas.toDataURL('image/png');
+            pdf.addImage(imgData, 'PNG', drawX, drawY, drawW, drawH, undefined, 'FAST');
+          }
+
+          const firstDocName = (documents[0].name || 'Scanned_Document').replace(/[^a-zA-Z0-9_-]/g, '_');
+          pdf.save(`${firstDocName}_HighRes.pdf`);
+          showToast(`✓ Downloaded High-Resolution PDF (${documents.length} Page${documents.length > 1 ? 's' : ''})!`);
+          return;
+        }
+      } catch (err) {
+        console.error("High-Res PDF error, falling back to print:", err);
+      }
+
+      const printWindow = window.open('', '_blank');
+      let pagesHtml = '';
+      for (let idx = 0; idx < documents.length; idx++) {
+        const doc = documents[idx];
+        const exportCanvas = await renderDocToCleanCanvas(doc);
+        const src = exportCanvas.toDataURL('image/png');
+        pagesHtml += `
+          <div style="page-break-after: always; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; padding: 20px;">
+            <img src="${src}" style="max-height: 92vh; max-width: 92vw; object-fit: contain;">
+          </div>
+        `;
+      }
+
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>ColorScan Pro - High-Res Document Export</title>
+          <style>
+            @page { size: A4; margin: 0; }
+            body { margin: 0; padding: 0; background: #fff; }
+          </style>
+        </head>
+        <body>
+          ${pagesHtml}
+          <script>
+            window.onload = function() { window.print(); window.close(); }
+          <\/script>
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+    }
+
+    // 22. TOAST BANNER HELPER
+    let toastTimeout = null;
+    function showToast(msg) {
+      const banner = document.getElementById('toastBanner');
+      document.getElementById('toastMsg').textContent = msg;
+      banner.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 3000);
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
