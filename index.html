@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAGAI All-in-One Online Service Center</title>
-  <link rel="stylesheet" href="./portal-style.css?v=48">
+  <link rel="stylesheet" href="./portal-style.css?v=49">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -13,11 +13,11 @@
   <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
   <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
   <!-- Bundled Offline QR Generator -->
-  <script src="./qrcode-gen.js?v=48"></script>
+  <script src="./qrcode-gen.js?v=49"></script>
   <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=48"></script>
+  <script src="./embedded-assets.js?v=49"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=48"></script>
+  <script src="./apps-engine.js?v=49"></script>
 </head>
 
 <body>
@@ -68,6 +68,11 @@
       <button class="btn btn-outline btn-sm" id="btnOpenPassbook" onclick="openPassbookModal()"
         style="background:#1e293b; color:#e2e8f0; border-color:#475569;">
         📜 History
+      </button>
+
+      <button class="btn btn-outline btn-sm" id="btnChangeOwnPassword" onclick="openChangePasswordModal()"
+        style="background:#1e293b; color:#fde047; border-color:#475569;" title="Change Your Login Password or Recovery PIN">
+        🔑 Password
       </button>
 
       <button class="btn btn-success btn-sm" id="btnDemoRegisterHeader" onclick="exitDemoAndOpenRegister()"
@@ -142,7 +147,13 @@
           <input type="text" id="loginMobile" class="form-input" placeholder="Enter your 10-digit Mobile Number">
         </div>
         <div class="form-group">
-          <label>Password</label>
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:5px;">
+            <label style="margin-bottom:0;">Password</label>
+            <button type="button" onclick="openForgotPasswordModal()"
+              style="background:none; border:none; padding:0; color:#2563eb; font-size:12px; font-weight:800; cursor:pointer; text-decoration:underline;">
+              ❓ Forgot Password?
+            </button>
+          </div>
           <input type="password" id="loginPassword" class="form-input" placeholder="Enter your Password">
         </div>
         <button class="btn btn-primary btn-lg" style="width:100%; margin-top:4px;" onclick="handlePortalLogin()">
@@ -176,9 +187,15 @@
           <label>Mobile Number (This will be your Login ID) *</label>
           <input type="tel" id="regMobile" class="form-input" placeholder="Enter 10-digit Mobile Number" maxlength="10">
         </div>
-        <div class="form-group">
-          <label>Create Password *</label>
-          <input type="password" id="regPassword" class="form-input" placeholder="Create a password to login">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group">
+            <label>Create Password *</label>
+            <input type="password" id="regPassword" class="form-input" placeholder="Create login password">
+          </div>
+          <div class="form-group">
+            <label>Secret Recovery PIN (4-Digit)</label>
+            <input type="text" id="regRecoveryPin" class="form-input" placeholder="e.g. 4821 (For Reset)" maxlength="6">
+          </div>
         </div>
 
         <label style="display:block; font-size:13px; font-weight:700; color:#334155; margin-bottom:6px;">
@@ -2848,6 +2865,10 @@
               </button>
             </div>
             <div class="form-group">
+              <label>💬 Admin Support WhatsApp Number (for Forgot Password Reset Requests)</label>
+              <input type="text" id="admAdminWhatsapp" class="form-input" placeholder="9445242542" value="9445242542">
+            </div>
+            <div class="form-group">
               <label>Master Admin Password (for `admin` login)</label>
               <input type="text" id="admMasterPass" class="form-input" placeholder="admin123">
             </div>
@@ -2946,6 +2967,94 @@
     </div>
   </div>
 
+  <!-- CHANGE OWN PASSWORD & RECOVERY PIN MODAL (For Logged-In Users & Master Admin) -->
+  <div id="changePasswordModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:450px;">
+      <div class="modal-header">
+        <div>
+          <h3>🔑 Change Login Password</h3>
+          <p id="chgPassSubText" style="font-size:12px; color:#64748b; margin-top:2px;">Update your login password safely.</p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('changePasswordModal')">✖ Close</button>
+      </div>
+
+      <div class="form-group">
+        <label>Current Password *</label>
+        <input type="password" id="chgPassCurrent" class="form-input" placeholder="Enter your current password">
+      </div>
+      <div class="form-group">
+        <label>New Password *</label>
+        <input type="password" id="chgPassNew" class="form-input" placeholder="Enter new password (min 4 characters)">
+      </div>
+      <div class="form-group">
+        <label>Confirm New Password *</label>
+        <input type="password" id="chgPassConfirm" class="form-input" placeholder="Re-enter new password">
+      </div>
+      <div class="form-group" id="chgPassRecoveryPinGroup">
+        <label>🔐 Secret Recovery PIN (4-Digit — For Self Password Reset if Forgotten)</label>
+        <input type="text" id="chgPassRecoveryPin" class="form-input" placeholder="e.g. 4821 (Optional)" maxlength="6">
+      </div>
+
+      <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
+        onclick="submitChangeOwnPassword()">
+        💾 Save New Password
+      </button>
+    </div>
+  </div>
+
+  <!-- FORGOT PASSWORD MODAL (Option A: Instant Secret PIN Self-Reset + Option B: 1-Click WhatsApp to Admin 9445242542) -->
+  <div id="forgotPasswordModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:480px;">
+      <div class="modal-header">
+        <div>
+          <h3>❓ Forgot Password?</h3>
+          <p style="font-size:12px; color:#64748b; margin-top:2px;">Reset instantly with your Secret PIN or request Admin reset on WhatsApp.</p>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('forgotPasswordModal')">✖ Close</button>
+      </div>
+
+      <div class="form-group">
+        <label>Your Registered 10-Digit Mobile Number *</label>
+        <input type="tel" id="forgotMobileInput" class="form-input" placeholder="Enter your registered Mobile Number" maxlength="10">
+      </div>
+
+      <!-- OPTION A: INSTANT SELF-RESET USING SECRET RECOVERY PIN -->
+      <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:12px; padding:12px 14px; margin-bottom:14px;">
+        <div style="font-size:13px; font-weight:800; color:#0f172a; margin-bottom:8px;">
+          🔐 Option 1: Instant Self-Reset (Using Your Secret Recovery PIN)
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+          <div>
+            <label style="font-size:11.5px; font-weight:700; color:#334155;">Secret Recovery PIN *</label>
+            <input type="text" id="forgotPinInput" class="form-input" placeholder="4-Digit PIN" maxlength="6">
+          </div>
+          <div>
+            <label style="font-size:11.5px; font-weight:700; color:#334155;">New Password *</label>
+            <input type="password" id="forgotNewPassInput" class="form-input" placeholder="Set New Password">
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" style="width:100%; justify-content:center;"
+          onclick="submitSelfPasswordReset()">
+          ✅ Verify PIN &amp; Reset My Password Now
+        </button>
+      </div>
+
+      <!-- OPTION B: 1-CLICK WHATSAPP REQUEST TO ADMIN (9445242542) -->
+      <div style="background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:12px; padding:12px 14px; text-align:center;">
+        <div style="font-size:13px; font-weight:800; color:#065f46; margin-bottom:4px;">
+          💬 Option 2: Don't Have a PIN? Reset via Admin WhatsApp
+        </div>
+        <p style="font-size:11.5px; color:#047857; margin-bottom:10px;">
+          Send a reset request from your registered WhatsApp number directly to RAGAI Admin (<strong id="lblForgotAdminWa">9445242542</strong>).
+        </p>
+        <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
+          onclick="requestPasswordResetViaWhatsApp()">
+          💬 Request Password Reset on WhatsApp
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- DIRECT NATIVE PRINT SHEET CONTAINER (Hidden on screen, active during @media print) -->
   <div id="portalPrintSheetContainer" aria-hidden="true"></div>
 
@@ -2953,7 +3062,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=48"></script>
+  <script src="./portal-main.js?v=49"></script>
 </body>
 
 </html>
