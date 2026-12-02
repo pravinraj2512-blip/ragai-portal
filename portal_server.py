@@ -19,6 +19,7 @@ AUTO_SYNC_FILES = [
     "apps-engine.js",
     "robots.txt",
     "sitemap.xml",
+    "google515ae71d970dda7b.html",
     "a4-photo-collage-studio/index.html",
     "a4-photo-collage-studio/style.css",
     "a4-photo-collage-studio/export.js",
