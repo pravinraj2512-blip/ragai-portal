@@ -839,6 +839,8 @@ function syncHeaderAndWalletUI() {
   const demoRegBtn = document.getElementById('btnDemoRegisterHeader');
   const logoutBtn = document.getElementById('btnHeaderLogout');
 
+  const hasUnlimitedPlan = !isDemo && isUserUnlimitedPlanActive(currentUser);
+
   if (isDemo) {
     if (walletPill) walletPill.style.display = 'none';
     if (addWalletBtn) addWalletBtn.style.display = 'none';
@@ -847,17 +849,15 @@ function syncHeaderAndWalletUI() {
     if (demoRegBtn) demoRegBtn.style.display = 'inline-flex';
     if (logoutBtn) logoutBtn.textContent = '🚪 Exit Demo';
   } else {
-    if (walletPill) walletPill.style.display = 'inline-flex';
-    if (addWalletBtn) addWalletBtn.style.display = 'inline-flex';
+    // If Monthly / 3-Month / Distributor Yearly Unlimited Plan (or Free Forever) is active -> DISABLE Wallet Mode!
+    if (walletPill) walletPill.style.display = hasUnlimitedPlan ? 'none' : 'inline-flex';
+    if (addWalletBtn) addWalletBtn.style.display = hasUnlimitedPlan ? 'none' : 'inline-flex';
     if (passbookBtn) passbookBtn.style.display = 'inline-flex';
     if (chgPassBtn) chgPassBtn.style.display = 'inline-flex';
     if (demoRegBtn) demoRegBtn.style.display = 'none';
     if (logoutBtn) logoutBtn.textContent = '🚪 Logout';
 
-    if (isUserFreeUnlimited(currentUser)) {
-      walletPill.classList.add('free-unlimited');
-      walletNumEl.textContent = 'FREE UNLIMITED';
-    } else {
+    if (!hasUnlimitedPlan && walletPill && walletNumEl) {
       walletPill.classList.remove('free-unlimited');
       walletNumEl.textContent = String(Math.floor(Number(currentUser.wallet || 0)));
     }
@@ -867,21 +867,32 @@ function syncHeaderAndWalletUI() {
   document.getElementById('lblBannerMinLoad').textContent = portalSettings.minWalletLoad;
   document.getElementById('btnMasterAdminPanel').style.display = (!isDemo && currentUser.role === 'admin') ? 'inline-flex' : 'none';
 
-  // Update Home Welcome Banner for Demo Mode vs Logged-In Mode
+  // Update Home Welcome Banner for Demo Mode vs Unlimited Plan vs Pay-Per-Use Wallet Mode
   const wHead = document.getElementById('welcomeHeading');
   const wSub = document.getElementById('welcomeSubtext');
   const wNorm = document.getElementById('welcomeBannerNormalActions');
   const wDemo = document.getElementById('welcomeBannerDemoActions');
+  const bAddWallet = document.getElementById('btnBannerAddWallet');
+  const bManagePlan = document.getElementById('btnBannerManagePlan');
   if (isDemo) {
     if (wHead) wHead.textContent = '👀 Free Live Demo Tour — Explore All 9 Applications!';
     if (wSub) wSub.textContent = 'Try typing details, loading samples & testing every tool live. Watermarks disappear and HD Print / Download unlocks immediately after Registration.';
     if (wNorm) wNorm.style.display = 'none';
     if (wDemo) wDemo.style.display = 'flex';
-  } else {
-    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
-    if (wSub) wSub.textContent = 'All applications are unlocked for your account. Your Wallet Credits are deducted only when you click Print or Download.';
+  } else if (hasUnlimitedPlan) {
+    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! All Apps Are 100% FREE`;
+    if (wSub) wSub.textContent = '🌟 Your Unlimited Plan is active — Print & Download across all applications with 0 deduction (Wallet Mode is disabled during your active plan).';
     if (wNorm) wNorm.style.display = 'flex';
     if (wDemo) wDemo.style.display = 'none';
+    if (bAddWallet) bAddWallet.style.display = 'none';
+    if (bManagePlan) bManagePlan.style.display = currentUser.role === 'admin' ? 'none' : 'inline-flex';
+  } else {
+    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
+    if (wSub) wSub.textContent = '💳 Pay-Per-Use Wallet Mode active — Credits are deducted only when you Print or Download. Upgrade to Monthly Unlimited anytime for 100% FREE access!';
+    if (wNorm) wNorm.style.display = 'flex';
+    if (wDemo) wDemo.style.display = 'none';
+    if (bAddWallet) bAddWallet.style.display = 'inline-flex';
+    if (bManagePlan) bManagePlan.style.display = 'none';
   }
 
   if (activeAppObj) {
@@ -7573,9 +7584,15 @@ function submitPlanUtrActivation() {
 // --- WALLET RECHARGE (MINIMUM 100) & PASSBOOK MODALS ---
 function openAddWalletModal() {
   if (!currentUser) return;
-  document.getElementById('modalCurrentWalletNum').textContent = isUserFreeUnlimited(currentUser)
-    ? 'FREE UNLIMITED'
-    : String(Math.floor(Number(currentUser.wallet || 0)));
+  if (isDemoPreviewUser(currentUser)) {
+    openDemoUnlockModal('Add Wallet Credits');
+    return;
+  }
+  if (isUserUnlimitedPlanActive(currentUser)) {
+    showToast('🌟 Your Unlimited Plan is active — Wallet Mode is disabled because all apps are already 100% FREE!', '#059669');
+    return;
+  }
+  document.getElementById('modalCurrentWalletNum').textContent = String(Math.floor(Number(currentUser.wallet || 0)));
   document.getElementById('lblModalMinWallet').textContent = portalSettings.minWalletLoad;
   document.getElementById('walletLoadAmountInput').min = portalSettings.minWalletLoad;
   document.getElementById('walletLoadAmountInput').value = Math.max(100, Number(portalSettings.minWalletLoad || 100));
@@ -7780,6 +7797,7 @@ function renderAdminUsersTable() {
       : `<span class="role-badge role-retailer" style="font-size:10.5px; padding:2px 8px;">🏪 RETAILER</span>`;
 
     const pStat = getUserPlanStatus(u);
+    const walletDisabled = Boolean(u.freeUnlimited || pStat.isUnlimited);
     let planBoxHtml = '';
     if (u.freeUnlimited) {
       planBoxHtml = `<div class="adm-plan-box unlimited"><span>🌟 FREE FOREVER</span><small>0 Credits • Never Expires</small></div>`;
@@ -7796,6 +7814,18 @@ function renderAdminUsersTable() {
       ? `<button class="btn btn-success btn-sm" style="margin-top:5px; font-size:11px; padding:4px 9px;" onclick="adminToggleFreeUnlimited('${u.id}')">🌟 FREE: ON</button>`
       : `<button class="btn btn-outline btn-sm" style="margin-top:5px; font-size:11px; padding:4px 9px;" onclick="adminToggleFreeUnlimited('${u.id}')">Make 100% Free</button>`;
 
+    const walletDisAttr = walletDisabled
+      ? `disabled style="padding:4px 9px; font-size:11.5px; opacity:0.42; cursor:not-allowed;" title="Wallet Mode is disabled while Unlimited Plan is active — click '💳 Wallet Only' to switch"`
+      : `style="padding:4px 9px; font-size:11.5px;"`;
+
+    const walletModeBtnHtml = walletDisabled
+      ? `<button class="btn btn-outline btn-sm" style="border-color:#64748b; color:#334155; padding:4px 8px; font-size:11.5px;" onclick="adminSetUserPayPerUse('${u.id}')">💳 Switch to Wallet</button>`
+      : `<button class="btn btn-success btn-sm" disabled style="padding:4px 8px; font-size:11.5px; opacity:0.85; cursor:default;">✓ Wallet Mode</button>`;
+
+    const walletDisplayHtml = walletDisabled
+      ? `<div style="font-size:12.5px; font-weight:800; color:#64748b; background:#f1f5f9; border:1px dashed #cbd5e1; border-radius:8px; padding:4px 8px; display:inline-block;" title="Saved Balance: ${u.wallet}">🔒 Disabled<div style="font-size:10px; font-weight:700; color:#059669;">Plan Active</div></div>`
+      : `<div style="font-size:19px; font-weight:900; color:#047857; line-height:1.1;">${u.wallet}</div>`;
+
     return `
       <tr>
         <td>
@@ -7807,10 +7837,8 @@ function renderAdminUsersTable() {
         </td>
         <td>${planBoxHtml}</td>
         <td style="text-align:center;">
-          <div style="font-size:19px; font-weight:900; color:#047857; line-height:1.1;">
-            ${u.freeUnlimited ? '🌟 FREE' : u.wallet}
-          </div>
-          ${freeBtn}
+          ${walletDisplayHtml}
+          <div>${freeBtn}</div>
         </td>
         <td>
           <div class="adm-action-group">
@@ -7819,13 +7847,13 @@ function renderAdminUsersTable() {
               <button class="btn btn-outline btn-sm" style="border-color:#3b82f6; color:#1d4ed8; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 30, 'monthly')">+30d Month</button>
               <button class="btn btn-outline btn-sm" style="border-color:#0284c7; color:#0369a1; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 90, 'quarterly')">+90d 3-Mo</button>
               <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'yearly')">+1Yr Dist</button>
-              <button class="btn btn-outline btn-sm" style="border-color:#64748b; color:#334155; padding:4px 8px; font-size:11.5px;" onclick="adminSetUserPayPerUse('${u.id}')">💳 Wallet Only</button>
+              ${walletModeBtnHtml}
             </div>
             <div class="adm-action-row">
               <span class="adm-action-lbl">Wallet:</span>
-              <button class="btn btn-primary btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100</button>
-              <button class="btn btn-purple btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500</button>
-              <button class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminCustomEditCredits('${u.id}')">✏️ Set Balance</button>
+              <button class="btn btn-primary btn-sm" ${walletDisAttr} onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100</button>
+              <button class="btn btn-purple btn-sm" ${walletDisAttr} onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500</button>
+              <button class="btn btn-outline btn-sm" ${walletDisAttr} onclick="adminCustomEditCredits('${u.id}')">✏️ Set Balance</button>
             </div>
             <div class="adm-action-row">
               <span class="adm-action-lbl">Account:</span>
