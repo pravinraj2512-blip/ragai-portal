@@ -7776,44 +7776,62 @@ function renderAdminUsersTable() {
   const tbody = document.getElementById('adminUsersTableBody');
   tbody.innerHTML = portalUsers.map(u => {
     const roleTag = u.role === 'distributor'
-      ? `<span class="role-badge role-distributor">🏢 DISTRIBUTOR</span>`
-      : `<span class="role-badge role-retailer">🏪 RETAILER</span>`;
+      ? `<span class="role-badge role-distributor" style="font-size:10.5px; padding:2px 8px;">🏢 DISTRIBUTOR</span>`
+      : `<span class="role-badge role-retailer" style="font-size:10.5px; padding:2px 8px;">🏪 RETAILER</span>`;
 
     const pStat = getUserPlanStatus(u);
-    const planBadgeHtml = u.freeUnlimited
-      ? `<span class="click-cost-badge free">🌟 FREE FOREVER</span>`
-      : (pStat.isUnlimited
-          ? `<span class="click-cost-badge free">🌟 ${pStat.label}</span>`
-          : `<span class="click-cost-badge" style="background:#eff6ff; color:#1d4ed8; border-color:#93c5fd;">💳 Pay-Per-Use (Wallet)</span>`);
+    let planBoxHtml = '';
+    if (u.freeUnlimited) {
+      planBoxHtml = `<div class="adm-plan-box unlimited"><span>🌟 FREE FOREVER</span><small>0 Credits • Never Expires</small></div>`;
+    } else if (pStat.isUnlimited) {
+      const planTitle = pStat.mode === 'yearly'
+        ? '🏢 Distributor Yearly'
+        : (pStat.mode === 'quarterly' ? '📅 3-Month Unlimited' : '🗓️ Monthly Unlimited');
+      planBoxHtml = `<div class="adm-plan-box unlimited"><span>${planTitle}</span><small>✅ ${pStat.daysLeft} Days Left (All Free)</small></div>`;
+    } else {
+      planBoxHtml = `<div class="adm-plan-box payperuse"><span>💳 Pay-Per-Use</span><small>Deducts Per Click from Wallet</small></div>`;
+    }
 
     const freeBtn = u.freeUnlimited
-      ? `<button class="btn btn-success btn-sm" onclick="adminToggleFreeUnlimited('${u.id}')">🌟 FREE FOREVER: ON</button>`
-      : `<button class="btn btn-outline btn-sm" onclick="adminToggleFreeUnlimited('${u.id}')">Make 100% Free</button>`;
+      ? `<button class="btn btn-success btn-sm" style="margin-top:5px; font-size:11px; padding:4px 9px;" onclick="adminToggleFreeUnlimited('${u.id}')">🌟 FREE: ON</button>`
+      : `<button class="btn btn-outline btn-sm" style="margin-top:5px; font-size:11px; padding:4px 9px;" onclick="adminToggleFreeUnlimited('${u.id}')">Make 100% Free</button>`;
 
     return `
       <tr>
-        <td><strong>${escapeHtml(u.name)}</strong></td>
-        <td><code>${escapeHtml(u.mobile)}</code></td>
-        <td><code>${escapeHtml(u.password)}</code></td>
-        <td>${roleTag}</td>
-        <td>${planBadgeHtml}</td>
         <td>
-          <strong style="font-size:16px; color:#047857;">
-            ${u.freeUnlimited ? '🌟 FREE' : u.wallet}
-          </strong>
+          <div style="font-weight:800; font-size:14px; color:#0f172a; margin-bottom:4px;">${escapeHtml(u.name)}</div>
+          <div style="margin-bottom:5px;">${roleTag}</div>
+          <div style="font-size:12px; color:#475569; font-weight:600;">
+            📱 <code>${escapeHtml(u.mobile)}</code> &nbsp;•&nbsp; 🔑 <code>${escapeHtml(u.password)}</code>
+          </div>
         </td>
-        <td>${freeBtn}</td>
+        <td>${planBoxHtml}</td>
+        <td style="text-align:center;">
+          <div style="font-size:19px; font-weight:900; color:#047857; line-height:1.1;">
+            ${u.freeUnlimited ? '🌟 FREE' : u.wallet}
+          </div>
+          ${freeBtn}
+        </td>
         <td>
-          <div style="display:flex; gap:5px; flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" style="border-color:#3b82f6; color:#1d4ed8;" onclick="adminExtendUserPlanDays('${u.id}', 30, 'monthly')">🗓️ +30d</button>
-            <button class="btn btn-outline btn-sm" style="border-color:#0284c7; color:#0369a1;" onclick="adminExtendUserPlanDays('${u.id}', 90, 'quarterly')">📅 +90d</button>
-            <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'yearly')">🏢 +1Yr Dist</button>
-            <button class="btn btn-outline btn-sm" style="border-color:#64748b; color:#334155;" onclick="adminSetUserPayPerUse('${u.id}')" title="Switch user to Pay-Per-Use Wallet Mode">💳 Wallet Mode</button>
-            <button class="btn btn-primary btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100</button>
-            <button class="btn btn-purple btn-sm" onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500</button>
-            <button class="btn btn-outline btn-sm" onclick="adminCustomEditCredits('${u.id}')">✏️ Set</button>
-            <button class="btn btn-amber btn-sm" onclick="adminChangeUserPassword('${u.id}')" title="Change or Reset This User's Password">🔑 Pass</button>
-            <button class="btn btn-danger btn-sm" onclick="adminDeleteUser('${u.id}')">🗑</button>
+          <div class="adm-action-group">
+            <div class="adm-action-row">
+              <span class="adm-action-lbl">Plan:</span>
+              <button class="btn btn-outline btn-sm" style="border-color:#3b82f6; color:#1d4ed8; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 30, 'monthly')">+30d Month</button>
+              <button class="btn btn-outline btn-sm" style="border-color:#0284c7; color:#0369a1; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 90, 'quarterly')">+90d 3-Mo</button>
+              <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'yearly')">+1Yr Dist</button>
+              <button class="btn btn-outline btn-sm" style="border-color:#64748b; color:#334155; padding:4px 8px; font-size:11.5px;" onclick="adminSetUserPayPerUse('${u.id}')">💳 Wallet Only</button>
+            </div>
+            <div class="adm-action-row">
+              <span class="adm-action-lbl">Wallet:</span>
+              <button class="btn btn-primary btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminQuickAddDummyCredits('${u.id}', 100)">+100</button>
+              <button class="btn btn-purple btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminQuickAddDummyCredits('${u.id}', 500)">+500</button>
+              <button class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminCustomEditCredits('${u.id}')">✏️ Set Balance</button>
+            </div>
+            <div class="adm-action-row">
+              <span class="adm-action-lbl">Account:</span>
+              <button class="btn btn-amber btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminChangeUserPassword('${u.id}')">🔑 Change Pass</button>
+              <button class="btn btn-danger btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminDeleteUser('${u.id}')">🗑 Delete</button>
+            </div>
           </div>
         </td>
       </tr>
