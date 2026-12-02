@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A4 Photo Collage & Print Studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="jspdf.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-layout">
+    <!-- SIDEBAR CONTROLS -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          <div>
+            <h1>A4 Collage Studio</h1>
+            <span class="subtitle">Uniform Photo Print Layout</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-content">
+        <!-- 1. PHOTOS MANAGEMENT -->
+        <section class="control-section">
+          <div class="section-title">
+            <span class="step-badge">1</span>
+            <h2>Photos (<span id="photo-count-badge">0</span>)</h2>
+          </div>
+
+          <!-- Drop zone -->
+          <div class="drop-zone" id="drop-zone">
+            <input type="file" id="file-input" multiple accept="image/*" class="file-input">
+            <svg class="drop-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <p class="drop-text"><strong>Click to browse</strong> or drag & drop</p>
+            <span class="drop-subtext">Supports JPG, PNG, WEBP, GIF</span>
+          </div>
+
+          <div class="photo-quick-actions">
+            <button class="btn btn-secondary btn-sm" id="btn-load-demo" title="Load sample images to quickly test layout">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+              Demo Sample Photos
+            </button>
+            <button class="btn btn-secondary btn-sm" id="btn-clear-photos" title="Remove all uploaded photos">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+              Clear All
+            </button>
+          </div>
+
+          <!-- Thumbnail reorder strip -->
+          <div class="photos-strip-container" id="photos-strip-container" style="display: none;">
+            <div class="strip-header">
+              <span>Uploaded Photos (Click × to remove, + to duplicate):</span>
+              <button class="btn-text" id="btn-fill-page" title="Repeat photos to fill all remaining empty spots on the last page">Auto-Fill Page</button>
+            </div>
+            <div class="photos-strip" id="photos-strip"></div>
+          </div>
+        </section>
+
+        <!-- 2. PHOTOS PER A4 PAPER (GRID SELECTION) -->
+        <section class="control-section">
+          <div class="section-title">
+            <span class="step-badge">2</span>
+            <h2>Photos Per A4 Paper</h2>
+          </div>
+
+          <!-- Preset Grid Buttons -->
+          <div class="grid-presets" id="grid-presets">
+            <button class="preset-btn" data-cols="1" data-rows="1" title="1 Full A4 Photo">
+              <span class="preset-count">1</span>
+              <span class="preset-label">Full Page</span>
+            </button>
+            <button class="preset-btn" data-cols="1" data-rows="2" title="2 Photos (Half A4)">
+              <span class="preset-count">2</span>
+              <span class="preset-label">1×2</span>
+            </button>
+            <button class="preset-btn active" data-cols="2" data-rows="2" title="4 Photos (2×2)">
+              <span class="preset-count">4</span>
+              <span class="preset-label">2×2</span>
+            </button>
+            <button class="preset-btn" data-cols="2" data-rows="3" title="6 Photos (2×3)">
+              <span class="preset-count">6</span>
+              <span class="preset-label">2×3</span>
+            </button>
+            <button class="preset-btn" data-cols="2" data-rows="4" title="8 Photos (2×4)">
+              <span class="preset-count">8</span>
+              <span class="preset-label">2×4</span>
+            </button>
+            <button class="preset-btn" data-cols="3" data-rows="3" title="9 Photos (3×3)">
+              <span class="preset-count">9</span>
+              <span class="preset-label">3×3</span>
+            </button>
+            <button class="preset-btn" data-cols="3" data-rows="4" title="12 Photos (3×4)">
+              <span class="preset-count">12</span>
+              <span class="preset-label">3×4</span>
+            </button>
+            <button class="preset-btn" data-cols="4" data-rows="4" title="16 Photos (4×4)">
+              <span class="preset-count">16</span>
+              <span class="preset-label">4×4</span>
+            </button>
+            <button class="preset-btn" data-cols="4" data-rows="5" title="20 Photos (4×5)">
+              <span class="preset-count">20</span>
+              <span class="preset-label">4×5</span>
+            </button>
+            <button class="preset-btn" data-cols="4" data-rows="6" title="24 Photos (4×6)">
+              <span class="preset-count">24</span>
+              <span class="preset-label">4×6</span>
+            </button>
+            <button class="preset-btn" data-cols="5" data-rows="6" title="30 Photos (5×6)">
+              <span class="preset-count">30</span>
+              <span class="preset-label">5×6</span>
+            </button>
+            <button class="preset-btn" id="preset-custom-toggle" title="Custom Grid">
+              <span class="preset-count">Custom</span>
+              <span class="preset-label">Rows × Cols</span>
+            </button>
+          </div>
+
+          <!-- Custom Grid Sliders (collapsible) -->
+          <div class="custom-grid-panel" id="custom-grid-panel" style="display: none;">
+            <div class="slider-row">
+              <label>Columns (Across): <strong id="custom-cols-val">2</strong></label>
+              <input type="range" id="custom-cols" min="1" max="8" value="2" class="range-slider">
+            </div>
+            <div class="slider-row">
+              <label>Rows (Down): <strong id="custom-rows-val">2</strong></label>
+              <input type="range" id="custom-rows" min="1" max="10" value="2" class="range-slider">
+            </div>
+            <div class="custom-grid-summary">
+              Total photos per sheet: <strong id="custom-total-val">4</strong>
+            </div>
+          </div>
+
+          <!-- Exact Physical Dimensions Info Box -->
+          <div class="dimension-info-box">
+            <div class="dim-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 3H3v18h18V3z"></path><path d="M7 3v4"></path><path d="M12 3v4"></path><path d="M17 3v4"></path></svg>
+            </div>
+            <div class="dim-text">
+              <span class="dim-label">Exact Photo Cut Size:</span>
+              <span class="dim-value" id="photo-exact-dimension">95.0 mm × 133.5 mm</span>
+              <span class="dim-subvalue" id="photo-exact-dimension-in">(3.74 in × 5.26 in)</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. PAGE & PRINT SETTINGS -->
+        <section class="control-section">
+          <div class="section-title">
+            <span class="step-badge">3</span>
+            <h2>Layout & Print Options</h2>
+          </div>
+
+          <!-- Orientation -->
+          <div class="setting-row">
+            <label class="setting-label">A4 Orientation</label>
+            <div class="segmented-control" id="orientation-control">
+              <button class="segment-btn active" data-orientation="portrait">Portrait</button>
+              <button class="segment-btn" data-orientation="landscape">Landscape</button>
+            </div>
+          </div>
+
+          <!-- Photo Fit / Uniform Size Mode -->
+          <div class="setting-row">
+            <label class="setting-label">
+              Uniform Size Mode
+              <span class="help-tooltip" title="Fill & Crop scales photos to fill the exact uniform box. Fit (No Crop) keeps the entire image intact.">?</span>
+            </label>
+            <div class="segmented-control" id="fit-mode-control">
+              <button class="segment-btn active" data-fit="cover" title="Uniform identical dimensions for every photo (auto-crops edges)">Fill & Crop</button>
+              <button class="segment-btn" data-fit="contain" title="Keep entire photo intact without cropping">Fit (No Crop)</button>
+            </div>
+          </div>
+
+          <!-- Cut / Trimming Lines -->
+          <div class="setting-row">
+            <label class="setting-label">
+              Cutting / Trim Lines
+              <span class="help-tooltip" title="Helpful guide lines for cutting evenly with scissors or paper trimmer">?</span>
+            </label>
+            <select id="cut-lines-select" class="form-select">
+              <option value="dashed" selected>✂️ Dashed Scissor Lines</option>
+              <option value="solid">Thin Solid Hairline</option>
+              <option value="corner">Corner Crop Marks</option>
+              <option value="none">None (Clean Borderless)</option>
+            </select>
+          </div>
+
+          <!-- Page Outer Margin -->
+          <div class="setting-row slider-inline">
+            <div class="slider-header">
+              <label class="setting-label">Page Margin</label>
+              <span class="slider-value" id="page-margin-val">10 mm</span>
+            </div>
+            <input type="range" id="page-margin" min="0" max="30" value="10" step="1" class="range-slider">
+          </div>
+
+          <!-- Gap between photos -->
+          <div class="setting-row slider-inline">
+            <div class="slider-header">
+              <label class="setting-label">Photo Spacing (Gap)</label>
+              <span class="slider-value" id="photo-gap-val">4 mm</span>
+            </div>
+            <input type="range" id="photo-gap" min="0" max="20" value="4" step="1" class="range-slider">
+          </div>
+
+          <!-- Photo Inner Border (Polaroid/White Frame) -->
+          <div class="setting-row slider-inline">
+            <div class="slider-header">
+              <label class="setting-label">Photo White Border</label>
+              <span class="slider-value" id="photo-border-val">0 mm</span>
+            </div>
+            <input type="range" id="photo-border" min="0" max="15" value="0" step="1" class="range-slider">
+          </div>
+
+          <!-- Corner Radius -->
+          <div class="setting-row slider-inline">
+            <div class="slider-header">
+              <label class="setting-label">Corner Rounding</label>
+              <span class="slider-value" id="corner-radius-val">0 mm</span>
+            </div>
+            <input type="range" id="corner-radius" min="0" max="15" value="0" step="1" class="range-slider">
+          </div>
+        </section>
+      </div>
+
+      <!-- SIDEBAR FOOTER ACTIONS -->
+      <div class="sidebar-footer">
+        <button class="btn btn-primary btn-block btn-lg" id="btn-print-direct" title="Print directly to A4 Paper (Ctrl+P)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon">
+            <polyline points="6 9 6 2 18 2 18 9"></polyline>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+            <rect x="6" y="14" width="12" height="8"></rect>
+          </svg>
+          Print to A4 Paper
+        </button>
+
+        <div class="export-group">
+          <button class="btn btn-secondary btn-sm" id="btn-export-pdf" title="Download Print-Ready Multi-page A4 PDF">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+            Save PDF
+          </button>
+          <button class="btn btn-secondary btn-sm" id="btn-export-images" title="Download 300 DPI High-Resolution Image for each A4 Page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            Save High-Res PNG
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN PREVIEW CANVAS AREA -->
+    <main class="main-content">
+      <!-- TOP NAVIGATION BAR -->
+      <header class="top-bar">
+        <div class="top-left">
+          <span class="preview-title">A4 Print Preview</span>
+          <span class="page-count-badge" id="page-count-badge">1 Page (0 Photos)</span>
+        </div>
+
+        <div class="top-center">
+          <div class="zoom-controls">
+            <button class="zoom-btn" id="btn-zoom-out" title="Zoom Out">−</button>
+            <span class="zoom-text" id="zoom-level-text">Fit</span>
+            <button class="zoom-btn" id="btn-zoom-in" title="Zoom In">+</button>
+            <button class="zoom-btn" id="btn-zoom-fit" title="Fit to Screen">Fit</button>
+            <button class="zoom-btn" id="btn-zoom-100" title="100% Scale">100%</button>
+          </div>
+        </div>
+
+        <div class="top-right">
+          <button class="btn btn-secondary btn-sm" id="btn-help-dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+            Print Guide & Tips
+          </button>
+        </div>
+      </header>
+
+      <!-- A4 PAPER VIEWPORT -->
+      <div class="preview-viewport" id="preview-viewport">
+        <div class="preview-container" id="preview-container">
+          <!-- A4 Pages dynamically rendered here -->
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- HELP & PRINT TIPS MODAL -->
+  <div class="modal-overlay" id="help-modal" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>A4 Photo Printing Guide</h3>
+        <button class="modal-close" id="btn-close-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <h4>🖨️ For Perfect 1:1 Scale Printing:</h4>
+        <ol>
+          <li>Click <strong>Print to A4 Paper</strong> or press <kbd>Ctrl + P</kbd>.</li>
+          <li>In your printer dialog:
+            <ul>
+              <li><strong>Destination:</strong> Select your color printer or "Save as PDF".</li>
+              <li><strong>Paper Size:</strong> Set to <strong>A4</strong> (210 × 297 mm).</li>
+              <li><strong>Scale:</strong> Select <strong>Actual Size</strong> or <strong>100%</strong> (do NOT use "Fit to Printable Area").</li>
+              <li><strong>Margins:</strong> Set to <strong>None</strong> or <strong>Minimum</strong>.</li>
+            </ul>
+          </li>
+          <li>Choose <strong>Photo Paper / Glossy Paper</strong> in print quality settings for vibrant photos!</li>
+        </ol>
+
+        <h4>✂️ Easy Cutting Tips:</h4>
+        <p>Keep <strong>Dashed Scissor Lines</strong> enabled to follow straight cut lines with ordinary scissors or a rotary paper trimmer.</p>
+
+        <h4>📐 Uniform Same-Size Feature:</h4>
+        <p>By default, <strong>Fill & Crop</strong> is active. It ensures every photo is scaled and cropped uniformly to match the exact mathematical aspect ratio of each grid cell on your A4 paper.</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" id="btn-close-modal-footer">Got It!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="export.js?v=10"></script>
+  <script src="app.js?v=10"></script>
+</body>
+</html>
