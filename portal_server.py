@@ -12,7 +12,17 @@ from urllib.parse import urlparse, parse_qs
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main"
-AUTO_SYNC_FILES = ["index.html", "portal-main.js", "portal-style.css", "apps-engine.js"]
+AUTO_SYNC_FILES = [
+    "index.html",
+    "portal-main.js",
+    "portal-style.css",
+    "apps-engine.js",
+    "a4-photo-collage-studio/index.html",
+    "a4-photo-collage-studio/style.css",
+    "a4-photo-collage-studio/export.js",
+    "a4-photo-collage-studio/app.js",
+    "DocumentScannerPro/index.html",
+]
 
 
 def sync_files_from_github():
@@ -25,7 +35,8 @@ def sync_files_from_github():
             with urllib.request.urlopen(req, timeout=15) as r:
                 if r.status == 200:
                     new_bytes = r.read()
-                    local_path = os.path.join(BASE_DIR, rel)
+                    local_path = os.path.join(BASE_DIR, *rel.split("/"))
+                    os.makedirs(os.path.dirname(local_path), exist_ok=True)
                     old_bytes = b""
                     if os.path.isfile(local_path):
                         with open(local_path, "rb") as lf:
