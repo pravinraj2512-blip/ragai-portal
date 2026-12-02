@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAGAI All-in-One Online Service Center</title>
-  <link rel="stylesheet" href="./portal-style.css?v=49">
+  <link rel="stylesheet" href="./portal-style.css?v=50">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -13,11 +13,11 @@
   <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
   <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
   <!-- Bundled Offline QR Generator -->
-  <script src="./qrcode-gen.js?v=49"></script>
+  <script src="./qrcode-gen.js?v=50"></script>
   <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=49"></script>
+  <script src="./embedded-assets.js?v=50"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=49"></script>
+  <script src="./apps-engine.js?v=50"></script>
 </head>
 
 <body>
@@ -1074,18 +1074,17 @@
             </div>
           </div>
         </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <div class="form-group">
-            <label>4. Birth Date (DD/MM/YYYY)</label>
-            <input type="text" id="jatDob" class="form-input" value="" placeholder="DD/MM/YYYY (e.g. 14/05/1996)"
-              oninput="refreshJathagamPreview()">
-          </div>
-          <div class="form-group">
-            <label>5. Birth Time (Hour : Min : AM/PM)</label>
-            <input type="hidden" id="jatTob" value="">
-            <div style="display:grid; grid-template-columns:1fr 1fr 78px; gap:6px;">
-              <select id="jatHour" class="form-select" style="padding:8px 6px; font-weight:700;" onchange="onJathagamTimeDropdownChange()">
-                <option value="" selected>Hour</option>
+        <div class="form-group">
+          <label>4. Birth Date (பிறந்த தேதி — DD/MM/YYYY)</label>
+          <input type="text" id="jatDob" class="form-input" value="" placeholder="DD/MM/YYYY (e.g. 14/05/1996)"
+            oninput="refreshJathagamPreview()">
+        </div>
+        <div class="form-group">
+          <label>5. Birth Time (பிறந்த நேரம் — Hour : Minute : AM / PM)</label>
+          <input type="hidden" id="jatTob" value="">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px;">
+            <select id="jatHour" class="form-select" style="padding:9px 10px; min-width:84px; font-size:14.5px; font-weight:800;" onchange="onJathagamTimeDropdownChange()">
+              <option value="" selected>Hour</option>
                 <option value="01">01</option>
                 <option value="02">02</option>
                 <option value="03">03</option>
@@ -1099,7 +1098,7 @@
                 <option value="11">11</option>
                 <option value="12">12</option>
               </select>
-              <select id="jatMinute" class="form-select" style="padding:8px 6px; font-weight:700;" onchange="onJathagamTimeDropdownChange()">
+              <select id="jatMinute" class="form-select" style="padding:9px 10px; min-width:84px; font-size:14.5px; font-weight:800;" onchange="onJathagamTimeDropdownChange()">
                 <option value="" selected>Min</option>
                 <option value="00">00</option>
                 <option value="01">01</option>
@@ -1162,12 +1161,11 @@
                 <option value="58">58</option>
                 <option value="59">59</option>
               </select>
-              <select id="jatAmPm" class="form-select" style="padding:8px 6px; font-weight:800; color:#78350f; background:#fffbeb; border-color:#f59e0b;" onchange="onJathagamTimeDropdownChange()">
+              <select id="jatAmPm" class="form-select" style="padding:9px 10px; min-width:84px; font-size:14.5px; font-weight:800; color:#78350f; background:#fffbeb; border-color:#f59e0b;" onchange="onJathagamTimeDropdownChange()">
                 <option value="AM" selected>AM</option>
                 <option value="PM">PM</option>
               </select>
             </div>
-          </div>
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div class="form-group">
@@ -3062,7 +3060,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=49"></script>
+  <script src="./portal-main.js?v=50"></script>
 </body>
 
 </html>
