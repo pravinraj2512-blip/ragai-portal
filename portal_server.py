@@ -17,6 +17,8 @@ AUTO_SYNC_FILES = [
     "portal-main.js",
     "portal-style.css",
     "apps-engine.js",
+    "robots.txt",
+    "sitemap.xml",
     "a4-photo-collage-studio/index.html",
     "a4-photo-collage-studio/style.css",
     "a4-photo-collage-studio/export.js",
