@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS = {
   distributorJoinFee: 1000,
   minWalletLoad: 100,
   requireActivePlan: true,
+  enableDemoPreview: true,
   monthlyPlanFee: 100,
   yearlyPlanFee: 1000,
   monthlyBonusCredits: 0,
@@ -259,7 +260,7 @@ async function syncPortalStateFromServer() {
     if (Array.isArray(data.users) && data.users.length > 0) {
       portalUsers = data.users;
       localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
-      if (currentUser && currentUser.id !== 'master_admin') {
+      if (currentUser && currentUser.id !== 'master_admin' && !isDemoPreviewUser(currentUser)) {
         const refreshed = portalUsers.find(u => u.id === currentUser.id);
         if (refreshed) {
           currentUser = refreshed;
@@ -276,6 +277,7 @@ async function syncPortalStateFromServer() {
 
     renderLandingAppsShowcase();
     refreshRegistrationPricingAndQR();
+    syncDemoLoginButtonVisibility();
     if (currentUser) {
       syncHeaderAndWalletUI();
       renderAppsGrid();
@@ -458,28 +460,80 @@ function handleNewUserRegistration() {
   showToast('🎉 Account Created! All applications are unlocked. Load Wallet Credits (Min 100) to start.');
 }
 
-function logoutPortalUser() {
+function isDemoPreviewUser(user) {
+  return Boolean(user && (user.isDemo === true || user.role === 'demo' || user.id === 'demo_preview'));
+}
+
+function syncDemoLoginButtonVisibility() {
+  const box = document.getElementById('demoPreviewLoginBox');
+  if (!box) return;
+  box.style.display = (portalSettings && portalSettings.enableDemoPreview === false) ? 'none' : 'block';
+}
+
+function enterDemoPreviewMode() {
+  if (portalSettings && portalSettings.enableDemoPreview === false) {
+    showToast('⚠️ Live Demo Preview is currently turned off by Admin.', '#f59e0b');
+    return;
+  }
+  currentUser = {
+    id: 'demo_preview',
+    name: 'Demo Visitor',
+    mobile: 'demo',
+    role: 'demo',
+    wallet: 0,
+    freeUnlimited: false,
+    isDemo: true,
+    history: []
+  };
+  localStorage.removeItem(STORAGE_KEY_SESSION);
+  document.body.classList.add('demo-preview-mode');
+  enterLoggedInPortal();
+  showToast('👀 Welcome to Free Live Demo! Try all apps live — Print & Download unlock after Registration.');
+}
+
+function openDemoUnlockModal(actionLabel) {
+  const el = document.getElementById('demoUnlockActionName');
+  if (el) {
+    el.textContent = actionLabel ? `🔒 Locked Action: ${actionLabel}` : '🔒 Print & Download Locked in Free Demo';
+  }
+  const modal = document.getElementById('demoUnlockModal');
+  if (modal) modal.classList.add('open');
+}
+
+function exitDemoAndOpenRegister() {
+  closeModal('demoUnlockModal');
+  logoutPortalUser(true);
+  switchAuthTab('register');
+  showToast('📝 Create your account below to remove watermarks & unlock all 9 applications!');
+}
+
+function logoutPortalUser(silent = false) {
   currentUser = null;
   activeAppObj = null;
   localStorage.removeItem(STORAGE_KEY_SESSION);
+  document.body.classList.remove('demo-preview-mode');
   document.getElementById('portalAppFrame').src = 'about:blank';
   document.getElementById('loggedInHeaderBar').style.display = 'none';
   document.getElementById('portalHomeView').style.display = 'none';
   document.getElementById('activeAppWorkspaceView').style.display = 'none';
   document.getElementById('authScreenView').style.display = 'grid';
-  showToast('👋 Logged out safely.');
+  syncDemoLoginButtonVisibility();
+  if (!silent) showToast('👋 Logged out safely.');
 }
 
 // =========================================================================
 // LOGGED-IN DASHBOARD & HEADER BAR
 // =========================================================================
 function isUserFreeUnlimited(user) {
-  if (!user) return false;
+  if (!user || isDemoPreviewUser(user)) return false;
   return user.role === 'admin' || user.freeUnlimited === true;
 }
 
 function getUserPlanStatus(user) {
   if (!user) return { active: false, daysLeft: 0, label: 'Not Logged In' };
+  if (isDemoPreviewUser(user)) {
+    return { active: true, daysLeft: 999, label: '👀 DEMO PREVIEW' };
+  }
   if (isUserFreeUnlimited(user)) {
     return { active: true, daysLeft: 9999, label: '🌟 FREE FOREVER' };
   }
@@ -521,12 +575,17 @@ function getAppClickCostForUser(app, user) {
 
 function syncHeaderAndWalletUI() {
   if (!currentUser) return;
+  const isDemo = isDemoPreviewUser(currentUser);
+  document.body.classList.toggle('demo-preview-mode', isDemo);
   document.getElementById('loggedInHeaderBar').style.display = 'flex';
-  document.getElementById('headerUserName').textContent = currentUser.name;
+  document.getElementById('headerUserName').textContent = isDemo ? 'Free Demo Visitor' : currentUser.name;
 
   const badge = document.getElementById('headerRoleBadge');
   badge.className = 'role-badge';
-  if (currentUser.role === 'admin') {
+  if (isDemo) {
+    badge.classList.add('role-demo');
+    badge.textContent = '👀 DEMO PREVIEW';
+  } else if (currentUser.role === 'admin') {
     badge.classList.add('role-admin');
     badge.textContent = '👑 MASTER ADMIN';
   } else if (currentUser.freeUnlimited) {
@@ -544,41 +603,94 @@ function syncHeaderAndWalletUI() {
   const planPill = document.getElementById('headerPlanStatusPill');
   const planTxt = document.getElementById('headerPlanStatusText');
   if (planPill && planTxt) {
-    const pStat = getUserPlanStatus(currentUser);
-    planTxt.textContent = pStat.label;
-    if (pStat.active) {
-      planPill.style.background = '#1e3a8a';
-      planPill.style.borderColor = '#60a5fa';
-      planTxt.style.color = '#fde047';
+    if (isDemo) {
+      planPill.style.display = 'none';
     } else {
-      planPill.style.background = '#881337';
-      planPill.style.borderColor = '#fb7185';
-      planTxt.style.color = '#fecdd3';
+      planPill.style.display = 'inline-flex';
+      const pStat = getUserPlanStatus(currentUser);
+      planTxt.textContent = pStat.label;
+      if (pStat.active) {
+        planPill.style.background = '#1e3a8a';
+        planPill.style.borderColor = '#60a5fa';
+        planTxt.style.color = '#fde047';
+      } else {
+        planPill.style.background = '#881337';
+        planPill.style.borderColor = '#fb7185';
+        planTxt.style.color = '#fecdd3';
+      }
     }
   }
 
   // PLAIN NUMBER ONLY IN WALLET (NO ₹ OR Rs. SYMBOL)
   const walletPill = document.getElementById('headerWalletPill');
   const walletNumEl = document.getElementById('headerWalletNumber');
-  if (isUserFreeUnlimited(currentUser)) {
-    walletPill.classList.add('free-unlimited');
-    walletNumEl.textContent = 'FREE UNLIMITED';
+  const addWalletBtn = document.getElementById('btnOpenAddWallet');
+  const passbookBtn = document.getElementById('btnOpenPassbook');
+  const demoRegBtn = document.getElementById('btnDemoRegisterHeader');
+  const logoutBtn = document.getElementById('btnHeaderLogout');
+
+  if (isDemo) {
+    if (walletPill) walletPill.style.display = 'none';
+    if (addWalletBtn) addWalletBtn.style.display = 'none';
+    if (passbookBtn) passbookBtn.style.display = 'none';
+    if (demoRegBtn) demoRegBtn.style.display = 'inline-flex';
+    if (logoutBtn) logoutBtn.textContent = '🚪 Exit Demo';
   } else {
-    walletPill.classList.remove('free-unlimited');
-    walletNumEl.textContent = String(Math.floor(Number(currentUser.wallet || 0)));
+    if (walletPill) walletPill.style.display = 'inline-flex';
+    if (addWalletBtn) addWalletBtn.style.display = 'inline-flex';
+    if (passbookBtn) passbookBtn.style.display = 'inline-flex';
+    if (demoRegBtn) demoRegBtn.style.display = 'none';
+    if (logoutBtn) logoutBtn.textContent = '🚪 Logout';
+
+    if (isUserFreeUnlimited(currentUser)) {
+      walletPill.classList.add('free-unlimited');
+      walletNumEl.textContent = 'FREE UNLIMITED';
+    } else {
+      walletPill.classList.remove('free-unlimited');
+      walletNumEl.textContent = String(Math.floor(Number(currentUser.wallet || 0)));
+    }
   }
 
   document.getElementById('lblMinWalletBtn').textContent = portalSettings.minWalletLoad;
   document.getElementById('lblBannerMinLoad').textContent = portalSettings.minWalletLoad;
-  document.getElementById('btnMasterAdminPanel').style.display = currentUser.role === 'admin' ? 'inline-flex' : 'none';
+  document.getElementById('btnMasterAdminPanel').style.display = (!isDemo && currentUser.role === 'admin') ? 'inline-flex' : 'none';
+
+  // Update Home Welcome Banner for Demo Mode vs Logged-In Mode
+  const wHead = document.getElementById('welcomeHeading');
+  const wSub = document.getElementById('welcomeSubtext');
+  const wNorm = document.getElementById('welcomeBannerNormalActions');
+  const wDemo = document.getElementById('welcomeBannerDemoActions');
+  if (isDemo) {
+    if (wHead) wHead.textContent = '👀 Free Live Demo Tour — Explore All 9 Applications!';
+    if (wSub) wSub.textContent = 'Try typing details, loading samples & testing every tool live. Watermarks disappear and HD Print / Download unlocks immediately after Registration.';
+    if (wNorm) wNorm.style.display = 'none';
+    if (wDemo) wDemo.style.display = 'flex';
+  } else {
+    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
+    if (wSub) wSub.textContent = 'All applications are unlocked for your account. Your Wallet Credits are deducted only when you click Print or Download.';
+    if (wNorm) wNorm.style.display = 'flex';
+    if (wDemo) wDemo.style.display = 'none';
+  }
 
   if (activeAppObj) {
     const cost = getAppClickCostForUser(activeAppObj, currentUser);
     const pill = document.getElementById('activeAppCostPill');
-    if (cost === 0) {
+    if (isDemo) {
+      pill.className = 'click-cost-badge';
+      pill.style.background = '#e0f2fe';
+      pill.style.color = '#0369a1';
+      pill.style.borderColor = '#38bdf8';
+      pill.textContent = '👀 DEMO PREVIEW — Print & Download Locked (Register to Unlock)';
+    } else if (cost === 0) {
+      pill.style.background = '';
+      pill.style.color = '';
+      pill.style.borderColor = '';
       pill.className = 'click-cost-badge free';
       pill.textContent = '🌟 FREE UNLIMITED (0 Credits Per Click)';
     } else {
+      pill.style.background = '';
+      pill.style.color = '';
+      pill.style.borderColor = '';
       pill.className = 'click-cost-badge';
       pill.textContent = `1 Service Click (Print / Download) = ${cost} Credits`;
     }
@@ -756,6 +868,12 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
     activeAppObj = portalSettings.apps[0] || { title: 'Service', distributorCost: 0, retailerCost: 0 };
   }
 
+  // CHOICE 2: DEMO PREVIEW MODE -> 100% LOCK PRINT & DOWNLOAD!
+  if (isDemoPreviewUser(currentUser)) {
+    openDemoUnlockModal(`${activeAppObj.title} — ${actionName}`);
+    return false;
+  }
+
   // Master Admin or Free Unlimited User -> 0 Deduction!
   if (isUserFreeUnlimited(currentUser)) {
     showToast(`🌟 Free Unlimited Access — ${actionName}!`);
@@ -879,6 +997,36 @@ function attachIframePerClickHook(frame) {
     const doc = frame.contentDocument || frame.contentWindow.document;
     if (!doc) return;
 
+    // CHOICE 2: In Demo Preview Mode, inject anti-print CSS, disable right-click/Ctrl+P, and block window.print() inside iframe
+    if (isDemoPreviewUser(currentUser)) {
+      if (!doc.getElementById('ragaiDemoIframeGuardStyle')) {
+        const st = doc.createElement('style');
+        st.id = 'ragaiDemoIframeGuardStyle';
+        st.textContent = `
+          canvas, img { user-select: none !important; -webkit-user-select: none !important; -webkit-touch-callout: none !important; }
+          @media print { body * { display: none !important; } body::after { content: "DEMO PREVIEW — PRINTING IS LOCKED. REGISTER AT RAGAI PORTAL."; display: block !important; padding: 40px; font-size: 20px; font-weight: bold; color: #b91c1c; text-align: center; } }
+        `;
+        (doc.head || doc.documentElement).appendChild(st);
+      }
+      try {
+        frame.contentWindow.print = function () {
+          openDemoUnlockModal(`${activeAppObj ? activeAppObj.title + ' — ' : ''}Direct Print`);
+        };
+      } catch (e) {}
+      doc.addEventListener('contextmenu', function (ev) {
+        if (ev.target && (ev.target.tagName === 'CANVAS' || ev.target.tagName === 'IMG')) {
+          ev.preventDefault();
+          showToast('🔒 Right-Click Save is locked in Free Demo Mode.', '#0284c7');
+        }
+      }, true);
+      doc.addEventListener('keydown', function (ev) {
+        if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'p' || ev.key.toLowerCase() === 's')) {
+          ev.preventDefault();
+          openDemoUnlockModal(`${activeAppObj ? activeAppObj.title + ' — ' : ''}Print / Save`);
+        }
+      }, true);
+    }
+
     // Intercept clicks in capture phase on final print/export/download buttons
     doc.addEventListener('click', function (e) {
       const btn = e.target.closest('button, a');
@@ -899,7 +1047,18 @@ function attachIframePerClickHook(frame) {
         text.includes('print to a4') ||
         text.includes('save pdf') ||
         text.includes('save image') ||
-        text.includes('download all');
+        text.includes('download all') ||
+        (isDemoPreviewUser(currentUser) && (
+          id.includes('export') ||
+          id.includes('download') ||
+          id.includes('print') ||
+          onclickAttr.includes('download') ||
+          onclickAttr.includes('export') ||
+          onclickAttr.includes('print') ||
+          text.includes('download') ||
+          text.includes('export') ||
+          text.includes('print')
+        ));
 
       if (isServiceDoneButton) {
         const ok = deductWalletForCurrentApp(btn.textContent.trim() || 'Print / Download');
@@ -919,6 +1078,10 @@ function attachIframePerClickHook(frame) {
 // Orientation, 0mm Margins & 100% Scale in Browser Print Dialog)
 // =========================================================================
 function triggerPortalDirectPrint(pageDataUrls, pageCssSize, widthMm, heightMm) {
+  if (isDemoPreviewUser(currentUser)) {
+    openDemoUnlockModal(`${activeAppObj ? activeAppObj.title + ' — ' : ''}Direct Print`);
+    return;
+  }
   let styleEl = document.getElementById('portalDynamicPrintStyle');
   if (!styleEl) {
     styleEl = document.createElement('style');
@@ -2034,6 +2197,10 @@ function blobToBase64Async(blob) {
 }
 
 function triggerReliableDownload(urlOrBlob, filename) {
+  if (isDemoPreviewUser(currentUser)) {
+    openDemoUnlockModal(`Download ${filename || 'File'}`);
+    return;
+  }
   let blob = urlOrBlob;
   let dataUrlStr = '';
   if (typeof urlOrBlob === 'string' && urlOrBlob.startsWith('data:')) {
@@ -7181,6 +7348,8 @@ function adminDeleteUser(userId) {
 function renderAdminPricingSection() {
   const reqChk = document.getElementById('admRequireActivePlan');
   if (reqChk) reqChk.checked = portalSettings.requireActivePlan !== false;
+  const demoChk = document.getElementById('admEnableDemoPreview');
+  if (demoChk) demoChk.checked = portalSettings.enableDemoPreview !== false;
   const mFeeEl = document.getElementById('admMonthlyPlanFee');
   if (mFeeEl) mFeeEl.value = portalSettings.monthlyPlanFee ?? 100;
   const yFeeEl = document.getElementById('admYearlyPlanFee');
@@ -7214,6 +7383,8 @@ function renderAdminPricingSection() {
 function adminSaveAllPricing() {
   const reqChk = document.getElementById('admRequireActivePlan');
   if (reqChk) portalSettings.requireActivePlan = reqChk.checked;
+  const demoChk = document.getElementById('admEnableDemoPreview');
+  if (demoChk) portalSettings.enableDemoPreview = demoChk.checked;
   portalSettings.monthlyPlanFee = Math.max(0, Number(document.getElementById('admMonthlyPlanFee')?.value ?? 100));
   portalSettings.yearlyPlanFee = Math.max(0, Number(document.getElementById('admYearlyPlanFee')?.value ?? 1000));
   portalSettings.monthlyBonusCredits = Math.max(0, Number(document.getElementById('admMonthlyBonusCredits')?.value ?? 0));
@@ -7231,6 +7402,7 @@ function adminSaveAllPricing() {
   });
 
   savePortalSettings();
+  syncDemoLoginButtonVisibility();
   syncHeaderAndWalletUI();
   renderAppsGrid();
   showToast('💾 Saved Monthly/Yearly Plans, Joining Fees & Per-Click App Rates!');
@@ -7320,7 +7492,25 @@ function adminAddFutureApp() {
 window.addEventListener('DOMContentLoaded', () => {
   renderLandingAppsShowcase();
   refreshRegistrationPricingAndQR();
+  syncDemoLoginButtonVisibility();
   syncPortalStateFromServer();
+
+  // Global Choice-2 Demo Mode Protection: disable Right-Click Save on canvases/images & block Ctrl+P / Ctrl+S
+  document.addEventListener('contextmenu', (e) => {
+    if (isDemoPreviewUser(currentUser) && e.target && (e.target.tagName === 'CANVAS' || e.target.tagName === 'IMG')) {
+      e.preventDefault();
+      showToast('🔒 Right-Click Save Image is locked in Free Demo Mode.', '#0284c7');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (isDemoPreviewUser(currentUser) && (e.ctrlKey || e.metaKey)) {
+      const k = (e.key || '').toLowerCase();
+      if (k === 'p' || k === 's') {
+        e.preventDefault();
+        openDemoUnlockModal(k === 'p' ? 'Direct Print (Ctrl+P)' : 'Save Page (Ctrl+S)');
+      }
+    }
+  });
 
   // Periodically sync every 20 seconds when hosted so Master Admin wallet top-ups & new user registrations appear live!
   setInterval(() => {
