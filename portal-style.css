@@ -934,7 +934,72 @@ body {
 }
 
 .modal-box.wide {
-  max-width: 1080px;
+  max-width: 1180px;
+}
+
+.role-badge,
+.click-cost-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.adm-user-table td {
+  vertical-align: middle;
+  padding: 12px 12px;
+}
+
+.adm-action-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adm-action-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.adm-action-lbl {
+  font-size: 10px;
+  font-weight: 900;
+  color: #64748b;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  min-width: 58px;
+}
+
+.adm-plan-box {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.adm-plan-box.unlimited {
+  background: #ecfdf5;
+  border: 1.5px solid #6ee7b7;
+  color: #065f46;
+}
+
+.adm-plan-box.payperuse {
+  background: #eff6ff;
+  border: 1.5px solid #93c5fd;
+  color: #1e40af;
+}
+
+.adm-plan-box small {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
 }
 
 .modal-header {
