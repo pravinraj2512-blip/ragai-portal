@@ -6924,7 +6924,59 @@ function closeModal(id) {
 function openAdminModal() {
   if (!currentUser || currentUser.role !== 'admin') return;
   switchAdminSection('users');
+  refreshAdminCloudDbStatus();
   document.getElementById('adminModal').classList.add('open');
+}
+
+async function refreshAdminCloudDbStatus() {
+  const badge = document.getElementById('admCloudDbStatusBadge');
+  const sub = document.getElementById('admCloudDbSubText');
+  if (!badge) return;
+  try {
+    const r = await fetch('./api/cloud-db/status?t=' + Date.now(), { cache: 'no-store' });
+    const d = await r.json();
+    if (d && d.enabled) {
+      badge.textContent = d.lastSyncOk ? '🟢 ACTIVE & SYNCED' : '🟡 ACTIVE (Ready)';
+      badge.style.color = '#059669';
+      if (sub) {
+        sub.textContent = `Private Repo: ${d.repo}${d.lastSyncTime ? ' • Last Sync: ' + d.lastSyncTime : ''}`;
+      }
+    } else {
+      badge.textContent = '⚠️ Needs GITHUB_DB_TOKEN in Render';
+      badge.style.color = '#b45309';
+      if (sub) {
+        sub.textContent = 'Add Environment Variable GITHUB_DB_TOKEN in Render Dashboard to activate permanent private cloud backup.';
+      }
+    }
+  } catch (e) {
+    badge.textContent = 'Local Mode';
+  }
+}
+
+async function adminForceCloudDbBackup() {
+  savePortalSettings();
+  savePortalUsers();
+  showToast('☁️ Syncing database to Private Cloud Backup...');
+  try {
+    const r = await fetch('./api/cloud-db/backup-now', { method: 'POST' });
+    const d = await r.json();
+    refreshAdminCloudDbStatus();
+    if (d && d.ok) {
+      showToast('✅ Private Cloud Database Backup Synced Successfully!');
+    } else {
+      showToast('⚠️ Cloud Backup needs GITHUB_DB_TOKEN set in Render Environment Variables.', '#f59e0b');
+    }
+  } catch (e) {
+    showToast('⚠️ Could not reach server for cloud backup.', '#e11d48');
+  }
+}
+
+function adminDownloadDbJsonBackup() {
+  const payload = JSON.stringify({ settings: portalSettings, users: portalUsers }, null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const dateTag = new Date().toISOString().slice(0, 10);
+  triggerReliableDownload(blob, `RAGAI_Portal_Database_Backup_${dateTag}.json`);
+  showToast('⬇️ Downloaded Database Backup JSON file!');
 }
 
 function switchAdminSection(sec) {
