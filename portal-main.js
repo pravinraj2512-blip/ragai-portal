@@ -657,8 +657,10 @@ function isUserPlanActive(user) {
 }
 
 function getAppClickCostForUser(app, user) {
+  // Master Admin, Free Forever, or Active Monthly / 3-Month / Distributor Yearly Unlimited Plan -> 0 Credits!
   if (!user || isUserFreeUnlimited(user) || isUserUnlimitedPlanActive(user)) return 0;
-  return user.role === 'distributor' ? Number(app.distributorCost || 0) : Number(app.retailerCost || 0);
+  // Direct Pay-Per-Use Wallet users (without a monthly/yearly plan) -> Single flat rate per app!
+  return Number(app.clickCost !== undefined ? app.clickCost : (app.retailerCost || 0));
 }
 
 function syncHeaderAndWalletUI() {
@@ -7872,20 +7874,20 @@ function renderAdminPricingSection() {
   document.getElementById('admMinWalletLoad').value = portalSettings.minWalletLoad;
 
   const tbody = document.getElementById('adminAppRatesTableBody');
-  tbody.innerHTML = portalSettings.apps.map((app, i) => `
+  tbody.innerHTML = portalSettings.apps.map((app, i) => {
+    const singleCost = Number(app.clickCost !== undefined ? app.clickCost : (app.retailerCost || 0));
+    return `
     <tr>
       <td>
         <strong>${app.icon} ${escapeHtml(app.title)}</strong>
         <div style="font-size:11.5px; color:#64748b;">${escapeHtml(app.desc)}</div>
       </td>
       <td>
-        <input type="number" class="form-input" id="admAppDistCost_${i}" value="${app.distributorCost}" min="0" style="max-width:130px;">
-      </td>
-      <td>
-        <input type="number" class="form-input" id="admAppRetCost_${i}" value="${app.retailerCost}" min="0" style="max-width:130px;">
+        <input type="number" class="form-input" id="admAppSingleCost_${i}" value="${singleCost}" min="0" style="max-width:150px; font-weight:800;">
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function adminSaveAllPricing() {
@@ -7904,17 +7906,17 @@ function adminSaveAllPricing() {
   portalSettings.minWalletLoad = Math.max(1, Number(document.getElementById('admMinWalletLoad').value || 100));
 
   portalSettings.apps.forEach((app, i) => {
-    const dVal = Number(document.getElementById(`admAppDistCost_${i}`).value || 0);
-    const rVal = Number(document.getElementById(`admAppRetCost_${i}`).value || 0);
-    app.distributorCost = Math.max(0, dVal);
-    app.retailerCost = Math.max(0, rVal);
+    const cVal = Math.max(0, Number(document.getElementById(`admAppSingleCost_${i}`)?.value ?? app.retailerCost ?? 0));
+    app.clickCost = cVal;
+    app.distributorCost = cVal;
+    app.retailerCost = cVal;
   });
 
   savePortalSettings();
   syncDemoLoginButtonVisibility();
   syncHeaderAndWalletUI();
   renderAppsGrid();
-  showToast('💾 Saved Monthly/Yearly Plans, Joining Fees & Per-Click App Rates!');
+  showToast('💾 Saved All Plan Prices & Single Per-Click App Rates!');
 }
 
 function adminChangeUserPassword(userId) {
@@ -8132,8 +8134,7 @@ function adminAddFutureApp() {
   const categoryEl = document.getElementById('newAppCategory');
   const category = categoryEl ? categoryEl.value : 'idcard';
   const url = document.getElementById('newAppUrl').value.trim();
-  const distCost = Math.max(0, Number(document.getElementById('newAppDistCost').value || 5));
-  const retCost = Math.max(0, Number(document.getElementById('newAppRetCost').value || 10));
+  const singleCost = Math.max(0, Number(document.getElementById('newAppClickCost')?.value || 10));
 
   if (!title || !url) {
     showToast('⚠️ Please enter the Application Name and Folder Path / URL.', '#f59e0b');
@@ -8149,8 +8150,9 @@ function adminAddFutureApp() {
     bg: '#e0f2fe',
     type: 'iframe',
     url,
-    distributorCost: distCost,
-    retailerCost: retCost
+    clickCost: singleCost,
+    distributorCost: singleCost,
+    retailerCost: singleCost
   });
 
   savePortalSettings();
