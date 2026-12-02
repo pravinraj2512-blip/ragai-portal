@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAGAI All-in-One Online Service Center</title>
-  <link rel="stylesheet" href="./portal-style.css?v=50">
+  <link rel="stylesheet" href="./portal-style.css?v=51">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -13,11 +13,11 @@
   <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
   <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
   <!-- Bundled Offline QR Generator -->
-  <script src="./qrcode-gen.js?v=50"></script>
+  <script src="./qrcode-gen.js?v=51"></script>
   <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=50"></script>
+  <script src="./embedded-assets.js?v=51"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=50"></script>
+  <script src="./apps-engine.js?v=51"></script>
 </head>
 
 <body>
@@ -199,29 +199,44 @@
         </div>
 
         <label style="display:block; font-size:13px; font-weight:700; color:#334155; margin-bottom:6px;">
-          Select Account Type (Unlocks All Applications) *
+          Choose Your Starting Plan (All 9+ Apps Included) *
         </label>
-        <div class="role-selector">
-          <div class="role-option selected" id="regRoleRetailerCard" onclick="selectRegistrationRole('retailer')">
-            <div class="r-title">🏪 Retailer</div>
-            <div class="r-sub">For Shops, Studios & Centers</div>
-            <div class="r-fee">One-Time Fee: ₹<span id="lblRegRetailerFee">500</span></div>
+        <div class="role-selector" style="grid-template-columns:1fr 1fr; gap:8px;">
+          <div class="role-option selected" id="regPlanPayPerUseCard" onclick="selectRegistrationPlan('payperuse')" style="padding:10px;">
+            <div class="r-title" style="font-size:13px;">💳 Pay-Per-Use (Wallet)</div>
+            <div class="r-sub">Zero Monthly Fee • Pay Per App</div>
+            <div class="r-fee" style="background:#059669;">FREE Signup</div>
           </div>
-          <div class="role-option" id="regRoleDistributorCard" onclick="selectRegistrationRole('distributor')">
-            <div class="r-title">🏢 Distributor</div>
-            <div class="r-sub">Dealer / Lower Per-Click Rate</div>
-            <div class="r-fee">One-Time Fee: ₹<span id="lblRegDistributorFee">1000</span></div>
+          <div class="role-option" id="regPlanMonthlyCard" onclick="selectRegistrationPlan('monthly')" style="padding:10px;">
+            <div class="r-title" style="font-size:13px;">🗓️ Monthly Unlimited</div>
+            <div class="r-sub">All Apps FREE for 30 Days</div>
+            <div class="r-fee" style="background:#2563eb;">₹<span id="lblRegMonthlyFee">100</span> / 30d</div>
+          </div>
+          <div class="role-option" id="regPlanQuarterlyCard" onclick="selectRegistrationPlan('quarterly')" style="padding:10px;">
+            <div class="r-title" style="font-size:13px;">📅 3-Month Unlimited</div>
+            <div class="r-sub">All Apps FREE for 90 Days</div>
+            <div class="r-fee" style="background:#0284c7;">₹<span id="lblRegQuarterlyFee">250</span> / 90d</div>
+          </div>
+          <div class="role-option" id="regPlanYearlyCard" onclick="selectRegistrationPlan('yearly')" style="padding:10px;">
+            <div class="r-title" style="font-size:13px;">🏢 Distributor Yearly</div>
+            <div class="r-sub">Distributor + All Apps FREE 1 Yr</div>
+            <div class="r-fee" style="background:#7c3aed;">₹<span id="lblRegYearlyFee">1000</span> / 1 Yr</div>
           </div>
         </div>
 
-        <!-- DIRECT BANK UPI QR FOR ONE-TIME REGISTRATION -->
-        <div class="upi-payment-box">
-          <h4>Pay One-Time Joining Fee: ₹<span id="lblRegPayAmount">500</span></h4>
+        <!-- PAY-PER-USE INFO NOTE (Visible when Pay-Per-Use Free Signup is chosen) -->
+        <div id="regPayPerUseInfoBox"
+          style="background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:12px; color:#065f46; font-weight:700;">
+          ✅ <strong>Zero Signup Fee!</strong> Create your account now, then load Wallet Credits (Min <span id="lblRegMinWallet">100</span>) inside to pay only for the apps you print/download — or upgrade to Unlimited anytime!
+        </div>
+
+        <!-- DIRECT BANK UPI QR FOR UNLIMITED PLAN SIGNUP (Hidden for Free Pay-Per-Use Signup) -->
+        <div class="upi-payment-box" id="regPaymentSectionBox" style="display:none;">
+          <h4>Pay Plan Amount: ₹<span id="lblRegPayAmount">100</span> (<span id="lblRegPlanLabel">Monthly Unlimited</span>)</h4>
           <p>
             Scan with GPay, PhonePe, or Paytm. Money goes directly to Owner Bank Account (<strong
               id="lblRegUpiId">ragai@upi</strong>).
-            <br><span style="color:#b45309; font-weight:700;">Note: First payment unlocks all apps (Starting Wallet =
-              0).</span>
+            <br><span style="color:#059669; font-weight:800;">🌟 All 9+ Apps become 100% FREE (0 Credits Per Click) immediately!</span>
           </p>
           <div class="qr-canvas-holder">
             <canvas id="regUpiQrCanvas" width="170" height="170"></canvas>
@@ -237,8 +252,8 @@
           </div>
         </div>
 
-        <button class="btn btn-success btn-lg" style="width:100%;" onclick="handleNewUserRegistration()">
-          ✅ I Have Paid — Create & Activate My Account
+        <button class="btn btn-success btn-lg" id="btnRegSubmitAccount" style="width:100%;" onclick="handleNewUserRegistration()">
+          ✅ Create Free Pay-Per-Use Account
         </button>
       </div>
     </div>
@@ -2512,42 +2527,68 @@
           Left)</strong>
       </div>
 
-      <!-- Choose Monthly vs Yearly Plan Cards -->
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
-        <!-- Monthly Plan Card -->
+      <!-- Choose Unlimited Plan Cards (Monthly, 3-Month Quarterly, Distributor Yearly) -->
+      <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:12px; color:#166534; font-weight:700;">
+        🌟 <strong>Unlimited Plans:</strong> Use ALL 9+ apps <strong>100% FREE (0 Wallet Credits Deducted!)</strong>. Prefer Pay-Per-Use? Just load Wallet Credits instead (zero monthly fee!).
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:14px;">
+        <!-- Monthly Unlimited Plan Card -->
         <div id="cardPlanMonthly" class="role-option selected" onclick="selectPortalSubscriptionPlan('monthly')"
-          style="padding:14px; position:relative;">
-          <div style="font-size:12px; font-weight:800; color:#2563eb; text-transform:uppercase;">🗓️ Monthly Plan</div>
-          <div class="fee" id="lblModalMonthlyFee" style="font-size:24px; margin:4px 0;">100</div>
-          <div style="font-size:12px; font-weight:700; color:#334155;">30 Days Full Portal Access</div>
-          <div id="lblModalMonthlyBonus" style="font-size:11px; color:#059669; font-weight:800; margin-top:4px;">All
-            Apps Unlocked</div>
+          style="padding:12px 8px; position:relative;">
+          <div style="font-size:11px; font-weight:800; color:#2563eb; text-transform:uppercase;">🗓️ Monthly</div>
+          <div class="fee" id="lblModalMonthlyFee" style="font-size:22px; font-weight:900; color:#0f172a; margin:4px 0;">100</div>
+          <div style="font-size:11.5px; font-weight:700; color:#334155;">30 Days Unlimited</div>
+          <div id="lblModalMonthlyBonus" style="font-size:10.5px; color:#059669; font-weight:800; margin-top:4px;">All Apps FREE</div>
         </div>
 
-        <!-- Yearly Plan Card -->
-        <div id="cardPlanYearly" class="role-option" onclick="selectPortalSubscriptionPlan('yearly')"
-          style="padding:14px; position:relative;">
+        <!-- 3-Month Quarterly Unlimited Plan Card -->
+        <div id="cardPlanQuarterly" class="role-option" onclick="selectPortalSubscriptionPlan('quarterly')"
+          style="padding:12px 8px; position:relative;">
           <span
-            style="position:absolute; top:-9px; right:10px; background:#f59e0b; color:#fff; font-size:10px; font-weight:900; padding:2px 8px; border-radius:99px;">
-            🏆 BEST VALUE
+            style="position:absolute; top:-9px; right:6px; background:#0284c7; color:#fff; font-size:9px; font-weight:900; padding:2px 6px; border-radius:99px;">
+            🔥 POPULAR
           </span>
-          <div style="font-size:12px; font-weight:800; color:#7c3aed; text-transform:uppercase;">🏆 Yearly Plan</div>
-          <div class="fee" id="lblModalYearlyFee" style="font-size:24px; margin:4px 0;">1000</div>
-          <div style="font-size:12px; font-weight:700; color:#334155;">365 Days (1 Full Year)</div>
-          <div id="lblModalYearlyBonus" style="font-size:11px; color:#059669; font-weight:800; margin-top:4px;">Save 2
-            Months Free!</div>
+          <div style="font-size:11px; font-weight:800; color:#0284c7; text-transform:uppercase;">📅 3 Months</div>
+          <div class="fee" id="lblModalQuarterlyFee" style="font-size:22px; font-weight:900; color:#0f172a; margin:4px 0;">250</div>
+          <div style="font-size:11.5px; font-weight:700; color:#334155;">90 Days Unlimited</div>
+          <div id="lblModalQuarterlyBonus" style="font-size:10.5px; color:#059669; font-weight:800; margin-top:4px;">All Apps FREE</div>
         </div>
+
+        <!-- Distributor Yearly Unlimited Plan Card -->
+        <div id="cardPlanYearly" class="role-option" onclick="selectPortalSubscriptionPlan('yearly')"
+          style="padding:12px 8px; position:relative;">
+          <span
+            style="position:absolute; top:-9px; right:6px; background:#f59e0b; color:#fff; font-size:9px; font-weight:900; padding:2px 6px; border-radius:99px;">
+            🏢 DISTRIBUTOR
+          </span>
+          <div style="font-size:11px; font-weight:800; color:#7c3aed; text-transform:uppercase;">🏆 1 Year Dist.</div>
+          <div class="fee" id="lblModalYearlyFee" style="font-size:22px; font-weight:900; color:#0f172a; margin:4px 0;">1000</div>
+          <div style="font-size:11.5px; font-weight:700; color:#334155;">365 Days Unlimited</div>
+          <div id="lblModalYearlyBonus" style="font-size:10.5px; color:#059669; font-weight:800; margin-top:4px;">Distributor + All FREE</div>
+        </div>
+      </div>
+
+      <!-- OPTION 1: 1-CLICK ACTIVATE USING EXISTING WALLET BALANCE -->
+      <div id="planWalletUpgradeBox"
+        style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:10px 12px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div style="font-size:12px; font-weight:800; color:#1e3a8a;">
+          💰 Pay Using Your Wallet Balance (<strong id="lblPlanWalletAvail">0</strong> Available)
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="payPlanUsingWalletBalance()">
+          ⚡ Activate Using <span id="lblPlanWalletDeductAmt">100</span> Wallet
+        </button>
       </div>
 
       <!-- METHOD 3: AUTOMATIC RAZORPAY BANK VERIFICATION BUTTON -->
       <div
         style="background:linear-gradient(135deg,#ecfdf5,#d1fae5); border:2px solid #10b981; border-radius:12px; padding:12px; margin-bottom:12px; text-align:center;">
         <div style="font-size:12px; font-weight:800; color:#065f46; margin-bottom:6px;">
-          ⚡ Method 3: Automatic Instant Bank Verification (GPay / PhonePe / Paytm / UPI)
+          ⚡ Automatic Instant Bank Verification (GPay / PhonePe / Paytm / UPI)
         </div>
         <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
           onclick="payPlanWithRazorpayAuto()">
-          ⚡ Pay <span id="lblPlanAutoPayBtnAmt">100</span> &amp; Activate Plan Automatically
+          ⚡ Pay <span id="lblPlanAutoPayBtnAmt">100</span> &amp; Activate Unlimited Plan
         </button>
       </div>
 
@@ -2730,16 +2771,14 @@
           <div
             style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
-              <h4 style="font-size:15px; font-weight:800; color:#1e3a8a;">🗓️ Monthly &amp; Yearly Whole-Portal
-                Subscription Settings</h4>
-              <p style="font-size:12px; color:#475569;">Set the Monthly (30-Day) and Yearly (365-Day) plan amounts for
-                the whole portal.</p>
+              <h4 style="font-size:15px; font-weight:800; color:#1e3a8a;">🌟 Unlimited Subscription Plans (All Apps 100% FREE — 0 Per Click)</h4>
+              <p style="font-size:12px; color:#475569;">Change Monthly, 3-Month, or Distributor Yearly prices anytime as you add more apps! Users without a plan automatically use <strong>Pay-Per-Use Wallet Mode</strong>.</p>
             </div>
             <div style="display:flex; flex-direction:column; gap:6px; align-items:flex-end;">
               <label
-                style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#1e40af; background:#dbeafe; padding:6px 12px; border-radius:99px; cursor:pointer;">
-                <input type="checkbox" id="admRequireActivePlan" checked style="width:16px; height:16px;">
-                <span>Require Active Monthly / Yearly Plan to Use Apps</span>
+                style="display:none; align-items:center; gap:8px; font-size:13px; font-weight:800; color:#1e40af; background:#dbeafe; padding:6px 12px; border-radius:99px; cursor:pointer;">
+                <input type="checkbox" id="admRequireActivePlan" style="width:16px; height:16px;">
+                <span>Require Active Plan</span>
               </label>
               <label
                 style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:800; color:#0369a1; background:#e0f2fe; padding:5px 12px; border-radius:99px; cursor:pointer;">
@@ -2749,51 +2788,40 @@
             </div>
           </div>
 
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
             <div class="panel-card" style="padding:12px;">
-              <label style="font-size:12px; font-weight:800; color:#1d4ed8;">🗓️ Monthly Plan Fee (30 Days)</label>
+              <label style="font-size:12px; font-weight:800; color:#1d4ed8;">🗓️ Monthly Unlimited (30 Days)</label>
               <input type="number" id="admMonthlyPlanFee" class="form-input" style="margin-top:5px;" value="100"
                 min="0">
             </div>
             <div class="panel-card" style="padding:12px;">
-              <label style="font-size:12px; font-weight:800; color:#047857;">🎁 Bonus Wallet Credits on Monthly
-                Plan</label>
-              <input type="number" id="admMonthlyBonusCredits" class="form-input" style="margin-top:5px;" value="0"
-                min="0" title="Set 0 for pure subscription, or 100 to also add 100 Wallet Credits">
+              <label style="font-size:12px; font-weight:800; color:#0284c7;">📅 3-Month Quarterly (90 Days)</label>
+              <input type="number" id="admQuarterlyPlanFee" class="form-input" style="margin-top:5px;" value="250"
+                min="0">
             </div>
             <div class="panel-card" style="padding:12px;">
-              <label style="font-size:12px; font-weight:800; color:#6d28d9;">🏆 Yearly Plan Fee (365 Days)</label>
+              <label style="font-size:12px; font-weight:800; color:#6d28d9;">🏢 Distributor Yearly (365 Days)</label>
               <input type="number" id="admYearlyPlanFee" class="form-input" style="margin-top:5px;" value="1000"
                 min="0">
             </div>
             <div class="panel-card" style="padding:12px;">
-              <label style="font-size:12px; font-weight:800; color:#047857;">🎁 Bonus Wallet Credits on Yearly
-                Plan</label>
-              <input type="number" id="admYearlyBonusCredits" class="form-input" style="margin-top:5px;" value="0"
-                min="0" title="Set 0 for pure subscription, or 1000 to also add 1000 Wallet Credits">
+              <label style="font-size:12px; font-weight:800; color:#047857;">💳 Min Wallet Load (Pay-Per-Use)</label>
+              <input type="number" id="admMinWalletLoad" class="form-input" style="margin-top:5px;" value="100"
+                min="1">
             </div>
           </div>
+          <input type="hidden" id="admMonthlyBonusCredits" value="0">
+          <input type="hidden" id="admYearlyBonusCredits" value="0">
+          <input type="hidden" id="admRetailerJoinFee" value="0">
+          <input type="hidden" id="admDistributorJoinFee" value="1000">
         </div>
 
-        <div
-          style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-bottom:18px;">
-          <div class="panel-card" style="padding:14px;">
-            <label style="font-size:12.5px; font-weight:800; color:#1e40af;">🏪 Retailer One-Time Joining Fee</label>
-            <input type="number" id="admRetailerJoinFee" class="form-input" style="margin-top:6px;" min="0">
-          </div>
-          <div class="panel-card" style="padding:14px;">
-            <label style="font-size:12.5px; font-weight:800; color:#5b21b6;">🏢 Distributor One-Time Joining Fee</label>
-            <input type="number" id="admDistributorJoinFee" class="form-input" style="margin-top:6px;" min="0">
-          </div>
-          <div class="panel-card" style="padding:14px;">
-            <label style="font-size:12.5px; font-weight:800; color:#047857;">💳 Minimum Wallet Load Number</label>
-            <input type="number" id="admMinWalletLoad" class="form-input" style="margin-top:6px;" min="1">
-          </div>
-        </div>
-
-        <h4 style="font-size:15px; font-weight:800; margin-bottom:10px;">
-          Per-Click Wallet Deduction Number for Each Application (Distributor vs. Retailer)
+        <h4 style="font-size:15px; font-weight:800; margin-bottom:4px;">
+          💳 Pay-Per-Use (Wallet Mode) — Per-Click Credits for Each Application
         </h4>
+        <p style="font-size:12px; color:#64748b; margin-bottom:10px;">
+          These per-click credits apply ONLY to <strong>Pay-Per-Use Wallet</strong> users. Users with an active Monthly, 3-Month, or Distributor Yearly plan pay <strong>0 Credits</strong> on all apps!
+        </p>
         <div style="overflow-x:auto; margin-bottom:14px;">
           <table class="data-table">
             <thead>
@@ -3060,7 +3088,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=50"></script>
+  <script src="./portal-main.js?v=51"></script>
 </body>
 
 </html>
