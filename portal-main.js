@@ -7390,6 +7390,11 @@ async function launchRazorpayAutoVerification(amount, description, onVerifiedSuc
       }
     } catch (e) {}
 
+    const prefillName = (customPrefill && customPrefill.name) || (currentUser ? currentUser.name : 'RAGAI Customer');
+    const rawContact = (customPrefill && customPrefill.contact) || (currentUser && currentUser.mobile !== 'admin' ? currentUser.mobile : '');
+    const cleanPhone = String(rawContact || '').replace(/\D/g, '').slice(-10);
+    const prefillEmail = (customPrefill && customPrefill.email) || (cleanPhone ? `user${cleanPhone}@ragai.services` : 'support@ragai.services');
+
     const rzpOptions = {
       key: keyId,
       amount: Math.round(Number(amount) * 100),
@@ -7397,8 +7402,23 @@ async function launchRazorpayAutoVerification(amount, description, onVerifiedSuc
       name: portalSettings.payeeName || 'RAGAI ONLINE SERVICES',
       description: description,
       prefill: {
-        name: (customPrefill && customPrefill.name) || (currentUser ? currentUser.name : ''),
-        contact: (customPrefill && customPrefill.contact) || (currentUser && currentUser.mobile !== 'admin' ? currentUser.mobile : '')
+        name: prefillName,
+        email: prefillEmail,
+        contact: cleanPhone
+      },
+      config: {
+        display: {
+          blocks: {
+            upi_block: {
+              name: 'Pay via UPI / QR / GPay / PhonePe',
+              instruments: [
+                { method: 'upi', flows: ['qr', 'collect', 'intent'] }
+              ]
+            }
+          },
+          sequence: ['block.upi_block'],
+          preferences: { show_default_blocks: true }
+        }
       },
       theme: { color: '#2563eb' },
       handler: async function (response) {
