@@ -8362,6 +8362,85 @@ function adminAddFutureApp() {
   showToast(`🎉 Added "${title}" to your portal!`);
 }
 
+function openLegalPolicyModal(kind) {
+  const titleEl = document.getElementById('legalPolicyModalTitle');
+  const bodyEl = document.getElementById('legalPolicyModalBody');
+  const waNum = (portalSettings && portalSettings.adminWhatsapp) || '9445242542';
+  const mFee = Number((portalSettings && portalSettings.monthlyPlanFee) ?? 100);
+  const qFee = Number((portalSettings && portalSettings.quarterlyPlanFee) ?? 250);
+  const yFee = Number((portalSettings && portalSettings.yearlyPlanFee) ?? 1000);
+  const minW = Number((portalSettings && portalSettings.minWalletLoad) ?? 100);
+
+  const docs = {
+    contact: {
+      title: '📞 Contact Us — RAGAI Online Services',
+      html: `
+        <p><strong>Merchant / Business Name:</strong> RAGAI Online Services (RAGAI All-in-One Online Service Center)</p>
+        <p><strong>Proprietor:</strong> Pravinraj Ranganathan</p>
+        <p><strong>Official Website:</strong> <a href="https://ragai.services" style="color:#2563eb;">https://ragai.services</a></p>
+        <p><strong>Phone / WhatsApp Support:</strong> +91 ${escapeHtml(waNum)}</p>
+        <p><strong>Support Hours:</strong> Monday to Saturday, 9:00 AM – 8:00 PM IST</p>
+        <p><strong>Service Region:</strong> Tamil Nadu, India (100% Online Digital Web Portal)</p>
+        <hr style="margin:12px 0; border:none; border-top:1px solid #e2e8f0;">
+        <p>For account activation, billing inquiries, password reset assistance, or technical support, please message us on WhatsApp at <strong>+91 ${escapeHtml(waNum)}</strong>.</p>
+      `
+    },
+    privacy: {
+      title: '🔒 Privacy Policy',
+      html: `
+        <p><strong>Effective Date:</strong> December 2026 &nbsp;•&nbsp; <strong>Website:</strong> https://ragai.services</p>
+        <p>RAGAI Online Services respects your privacy and is committed to protecting the personal data of our users.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">1. Information We Collect</h4>
+        <p>When you register on ragai.services, we collect only your Name/Shop Name, 10-digit Mobile Number (Login ID), account password, and payment transaction references required to activate your plan or wallet credits.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">2. Document &amp; Photo Processing Privacy</h4>
+        <p>All photos, PDFs, smart card layouts, ID card sheets, and horoscope charts created inside our tools are processed locally inside your browser session. We do not sell, share, or permanently archive your customers' personal documents or photos.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">3. Payment Security</h4>
+        <p>Online payments (UPI, GPay, PhonePe, Cards, Netbanking) are processed securely through <strong>Razorpay</strong> using encrypted HTTPS connections. We never store your card numbers, CVV, or UPI PINs.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">4. Contact for Privacy Requests</h4>
+        <p>To request account deletion or data support, contact us on WhatsApp / Phone at <strong>+91 ${escapeHtml(waNum)}</strong>.</p>
+      `
+    },
+    terms: {
+      title: '📜 Terms & Conditions',
+      html: `
+        <p><strong>Effective Date:</strong> December 2026 &nbsp;•&nbsp; <strong>Operator:</strong> RAGAI Online Services (https://ragai.services)</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">1. Nature of Service</h4>
+        <p>RAGAI Online Services is a private commercial software utility platform providing photo sheet formatting, passport photo layouts, document cleanup, PDF compression/conversion, ID card print layout tools, and Tamil horoscope chart utilities for studios and print shops. We are an independent private service and are <strong>not</strong> affiliated with any Government agency.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">2. Plans &amp; Pricing</h4>
+        <p>Users may choose either <strong>Pay-Per-Use Wallet Mode</strong> (Free Signup, minimum wallet top-up ₹${minW}) or <strong>Unlimited Subscription Plans</strong>: Monthly Unlimited (₹${mFee} / 30 days), 3-Month Unlimited (₹${qFee} / 90 days), or Distributor Yearly Unlimited (₹${yFee} / 365 days). Pricing may be updated for future renewals as new applications are added.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">3. Authorized Use</h4>
+        <p>Users are solely responsible for ensuring they have lawful permission from their customers before formatting or printing any document or photo. Misuse or unauthorized reproduction of official documents is strictly prohibited.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">4. Governing Law</h4>
+        <p>These terms are governed by the laws of India, subject to the jurisdiction of courts in Tamil Nadu, India.</p>
+      `
+    },
+    refund: {
+      title: '💳 Refund & Cancellation Policy',
+      html: `
+        <p><strong>Effective Date:</strong> December 2026 &nbsp;•&nbsp; <strong>Website:</strong> https://ragai.services</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">1. Instant Digital Service Delivery</h4>
+        <p>RAGAI Online Services provides 100% digital cloud software subscriptions and instant wallet credits. A <strong>Free Live Demo</strong> is available to all visitors before purchasing so users can inspect every tool prior to payment.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">2. Cancellation Policy</h4>
+        <p>There is no automatic recurring auto-debit on your bank account or UPI. You may stop using or renewing your plan at any time without cancellation charges.</p>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">3. Refund Eligibility</h4>
+        <p>Because digital plans and wallet credits are delivered immediately upon bank verification, activated plans and consumed credits are generally non-refundable. However, a <strong>100% refund</strong> will be issued in the following cases:</p>
+        <ul style="margin:6px 0 8px 18px;">
+          <li>Duplicate payment debited for the same transaction.</li>
+          <li>Amount debited from your bank/UPI but not credited to your RAGAI account within 24 hours.</li>
+        </ul>
+        <h4 style="margin:10px 0 4px; color:#0f172a;">4. Refund Processing Timeline</h4>
+        <p>Approved refunds are initiated within 2 business days and credited back to your original payment method (UPI / Bank Account / Card) within <strong>5–7 business days</strong>. To report a failed or duplicate payment, send your Razorpay Payment ID / UTR to WhatsApp <strong>+91 ${escapeHtml(waNum)}</strong>.</p>
+      `
+    }
+  };
+
+  const doc = docs[kind] || docs.contact;
+  if (titleEl) titleEl.textContent = doc.title;
+  if (bodyEl) bodyEl.innerHTML = doc.html;
+  const modal = document.getElementById('legalPolicyModal');
+  if (modal) modal.classList.add('open');
+}
+
 // =========================================================================
 // INITIALIZE ON PAGE LOAD
 // =========================================================================
