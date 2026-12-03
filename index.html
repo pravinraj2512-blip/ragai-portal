@@ -39,7 +39,7 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="./portal-style.css?v=58">
+  <link rel="stylesheet" href="./portal-style.css?v=59">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -47,11 +47,11 @@
   <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
   <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
   <!-- Bundled Offline QR Generator -->
-  <script src="./qrcode-gen.js?v=58"></script>
+  <script src="./qrcode-gen.js?v=59"></script>
   <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=58"></script>
+  <script src="./embedded-assets.js?v=59"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=58"></script>
+  <script src="./apps-engine.js?v=59"></script>
 </head>
 
 <body>
@@ -3128,6 +3128,37 @@
     </div>
   </div>
 
+  <!-- RAZORPAY COMPLIANCE POLICY VIEWER MODAL (Contact, Privacy, Terms, Refund) -->
+  <div id="legalPolicyModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:680px;">
+      <div class="modal-header">
+        <h3 id="legalPolicyModalTitle">Policy Details</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('legalPolicyModal')">✖ Close</button>
+      </div>
+      <div id="legalPolicyModalBody" style="font-size:13.5px; color:#334155; line-height:1.65; max-height:70vh; overflow-y:auto; padding-right:4px;"></div>
+    </div>
+  </div>
+
+  <!-- OFFICIAL WEBSITE FOOTER (Razorpay Compliance: Contact Us, Privacy, Terms & Refund Policy) -->
+  <footer id="portalLegalFooter"
+    style="background:#0f172a; color:#cbd5e1; border-top:2px solid #1e3a8a; padding:18px 24px; margin-top:24px; font-size:12.5px;">
+    <div style="max-width:1280px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px;">
+      <div>
+        <strong style="color:#ffffff; font-size:13.5px;">RAGAI Online Services</strong>
+        <span style="color:#94a3b8;"> — All-in-One Studio &amp; Print Formatting Portal (https://ragai.services)</span>
+        <div style="font-size:11.5px; color:#94a3b8; margin-top:3px;">
+          📞 Support / WhatsApp: <strong style="color:#fde047;">+91 9445242542</strong> &nbsp;•&nbsp; Tamil Nadu, India &nbsp;•&nbsp; Independent Private Software Utility (Not affiliated with any Government agency)
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap; font-weight:700;">
+        <a href="./contact.html" onclick="event.preventDefault(); openLegalPolicyModal('contact');" style="color:#38bdf8; text-decoration:none;">📞 Contact Us</a>
+        <a href="./privacy-policy.html" onclick="event.preventDefault(); openLegalPolicyModal('privacy');" style="color:#38bdf8; text-decoration:none;">🔒 Privacy Policy</a>
+        <a href="./terms-and-conditions.html" onclick="event.preventDefault(); openLegalPolicyModal('terms');" style="color:#38bdf8; text-decoration:none;">📜 Terms &amp; Conditions</a>
+        <a href="./refund-policy.html" onclick="event.preventDefault(); openLegalPolicyModal('refund');" style="color:#38bdf8; text-decoration:none;">💳 Refund &amp; Cancellation Policy</a>
+      </div>
+    </div>
+  </footer>
+
   <!-- DIRECT NATIVE PRINT SHEET CONTAINER (Hidden on screen, active during @media print) -->
   <div id="portalPrintSheetContainer" aria-hidden="true"></div>
 
@@ -3135,7 +3166,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=58"></script>
+  <script src="./portal-main.js?v=59"></script>
 </body>
 
 </html>
