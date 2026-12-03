@@ -6,4 +6,24 @@
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
+  <url>
+    <loc>https://ragai.services/contact.html</loc>
+    <lastmod>2026-12-03</lastmod>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://ragai.services/privacy-policy.html</loc>
+    <lastmod>2026-12-03</lastmod>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://ragai.services/terms-and-conditions.html</loc>
+    <lastmod>2026-12-03</lastmod>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://ragai.services/refund-policy.html</loc>
+    <lastmod>2026-12-03</lastmod>
+    <priority>0.5</priority>
+  </url>
 </urlset>
