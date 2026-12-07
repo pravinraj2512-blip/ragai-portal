@@ -39,7 +39,7 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="./portal-style.css?v=60">
+  <link rel="stylesheet" href="./portal-style.css?v=61">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -2818,6 +2818,18 @@
           </div>
         </div>
 
+        <!-- Existing Users List Header + Excel Export -->
+        <div
+          style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h4 style="font-size:15px; font-weight:800; color:#0f172a; margin:0;">
+            👥 Registered Users (<span id="admUsersTotalCount">0</span>)
+          </h4>
+          <button type="button" class="btn btn-success btn-sm" onclick="adminDownloadUsersExcel()"
+            style="font-weight:800;">
+            📊 Download Users Excel (.xlsx)
+          </button>
+        </div>
+
         <!-- Existing Users List -->
         <div style="overflow-x:auto; border:1px solid #e2e8f0; border-radius:12px;">
           <table class="data-table adm-user-table">
@@ -3223,7 +3235,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=60"></script>
+  <script src="./portal-main.js?v=61"></script>
 </body>
 
 </html>
