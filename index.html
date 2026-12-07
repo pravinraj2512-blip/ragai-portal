@@ -39,7 +39,7 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="./portal-style.css?v=59">
+  <link rel="stylesheet" href="./portal-style.css?v=60">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -139,6 +139,25 @@
       <button type="button" class="btn btn-outline btn-sm" onclick="logoutPortalUser()"
         style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.4);">
         🔑 Login
+      </button>
+    </div>
+  </div>
+
+  <!-- STICKY LOW WALLET DEMO MODE BAR (Visible when Pay-Per-Use Wallet < Active App Rate) -->
+  <div id="lowWalletDemoStickyBar">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <span style="background:#fde047; color:#0f172a; font-size:11px; font-weight:900; padding:2px 9px; border-radius:999px;">
+        🔒 LOW WALLET — DEMO PREVIEW ONLY
+      </span>
+      <span id="lowWalletDemoStickyText">Your wallet balance is lower than this service's per-click rate. Recharge Wallet or Upgrade to Unlimited Plan to remove watermarks &amp; unlock Print / Download.</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-success btn-sm" onclick="openAddWalletModal()">
+        💳 + Load Wallet
+      </button>
+      <button type="button" class="btn btn-sm" onclick="openPlanSubscriptionModal()"
+        style="background:#fde047; color:#0f172a; font-weight:800; border:none;">
+        🌟 Unlimited Plan (₹<span id="lblLowWalletMonthlyFee">100</span>)
       </button>
     </div>
   </div>
@@ -3040,6 +3059,44 @@
     </div>
   </div>
 
+  <!-- LOW WALLET DEMO LOCKED ACTION MODAL -->
+  <div id="lowWalletDemoModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:480px; text-align:center;">
+      <div style="font-size:44px; margin-bottom:6px;">💳</div>
+      <h3 style="font-size:20px; font-weight:900; color:#0f172a; margin-bottom:6px;">
+        Low Wallet Balance — Demo Preview Only
+      </h3>
+      <div id="lowWalletDemoActionName"
+        style="display:inline-block; background:#fff7ed; color:#c2410c; border:1px solid #fdba74; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:800; margin-bottom:12px;">
+        Insufficient Wallet Credits
+      </div>
+      <p id="lowWalletDemoBodyText" style="font-size:13.5px; color:#475569; line-height:1.55; margin-bottom:16px;">
+        Your wallet balance is lower than this service's per-click rate, so this app is running in
+        <strong>Demo Preview Mode</strong>. Load Wallet Credits or switch to an <strong>Unlimited Plan</strong> to
+        remove watermarks immediately and unlock HD Print &amp; Download!
+      </p>
+      <div style="background:#f0fdf4; border:1.5px solid #86efac; border-radius:12px; padding:10px 12px; margin-bottom:16px; text-align:left; font-size:12.5px; color:#166534; font-weight:700;">
+        ✅ Watermark disappears instantly after Wallet Recharge or Plan Upgrade<br>
+        ✅ Other services within your current wallet balance remain 100% unlocked<br>
+        ✅ Monthly Unlimited Plan gives 100% FREE access to all 9+ apps (0 Credits)
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
+          onclick="closeModal('lowWalletDemoModal'); openAddWalletModal();">
+          💳 Load Wallet Credits Now
+        </button>
+        <button type="button" class="btn btn-primary" style="width:100%; justify-content:center;"
+          onclick="closeModal('lowWalletDemoModal'); openPlanSubscriptionModal();">
+          🌟 Upgrade to Unlimited Plan (All Apps 100% FREE)
+        </button>
+        <button type="button" class="btn btn-outline" style="width:100%; justify-content:center;"
+          onclick="closeModal('lowWalletDemoModal')">
+          👀 Continue in Demo Preview
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- CHANGE OWN PASSWORD & RECOVERY PIN MODAL (For Logged-In Users & Master Admin) -->
   <div id="changePasswordModal" class="modal-overlay">
     <div class="modal-box" style="max-width:450px;">
@@ -3166,7 +3223,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=59"></script>
+  <script src="./portal-main.js?v=60"></script>
 </body>
 
 </html>
