@@ -661,8 +661,68 @@ function handleNewUserRegistration() {
   }
 }
 
+let lastPaidActionUntilMs = 0;
+let lastPaidAppId = '';
+
+function markPaidOutputGraceWindow(app = activeAppObj, durationMs = 10000) {
+  lastPaidActionUntilMs = Date.now() + durationMs;
+  lastPaidAppId = (app && app.id) ? app.id : '';
+}
+
+function hasActivePaidPairWindow(app) {
+  if (!app) return false;
+  const now = Date.now();
+  if (app.id === 'smart-card' && typeof smartCardStep1PaidTimestamp === 'number' && smartCardStep1PaidTimestamp > 0) {
+    return (now - smartCardStep1PaidTimestamp) < (15 * 60 * 1000);
+  }
+  if (app.id === 'id-card-print-studio' && typeof idCardStep1PaidTimestamp === 'number' && idCardStep1PaidTimestamp > 0) {
+    return (now - idCardStep1PaidTimestamp) < (15 * 60 * 1000);
+  }
+  return false;
+}
+
+function isAuthorizedPaidOutput(app = activeAppObj) {
+  if (hasActivePaidPairWindow(app)) return true;
+  if (Date.now() <= lastPaidActionUntilMs) {
+    if (!app || !lastPaidAppId || app.id === lastPaidAppId) return true;
+  }
+  return false;
+}
+
 function isDemoPreviewUser(user) {
   return Boolean(user && (user.isDemo === true || user.role === 'demo' || user.id === 'demo_preview'));
+}
+
+function isAppLowBalanceDemo(app, user = currentUser) {
+  if (!user || !app) return false;
+  if (isDemoPreviewUser(user)) return false;
+  if (isUserFreeUnlimited(user) || isUserUnlimitedPlanActive(user)) return false;
+  if (hasActivePaidPairWindow(app)) return false;
+  const cost = getAppClickCostForUser(app, user);
+  const bal = Math.floor(Number(user.wallet || 0));
+  return cost > 0 && bal < cost;
+}
+
+function isEffectiveDemoForApp(app = activeAppObj, user = currentUser) {
+  return isDemoPreviewUser(user) || isAppLowBalanceDemo(app, user);
+}
+
+function openLowWalletDemoModal(app = activeAppObj, actionLabel = '') {
+  const targetApp = app || activeAppObj || { title: 'This Service', clickCost: 0, retailerCost: 0 };
+  const cost = getAppClickCostForUser(targetApp, currentUser);
+  const bal = Math.floor(Number((currentUser && currentUser.wallet) || 0));
+  const actEl = document.getElementById('lowWalletDemoActionName');
+  const bodyEl = document.getElementById('lowWalletDemoBodyText');
+  if (actEl) {
+    const prefix = actionLabel ? `${actionLabel} • ` : '';
+    actEl.textContent = `🔒 ${prefix}Your Wallet: ${bal} Credits | Required: ${cost} Credits`;
+  }
+  if (bodyEl) {
+    const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
+    bodyEl.innerHTML = `<strong>${escapeHtml(targetApp.title)}</strong> requires <strong>${cost} Credits</strong> per click, but your wallet currently has <strong>${bal} Credits</strong>. Because of low balance, this service is shown in <strong>Demo Preview Mode</strong>. Load Wallet Credits or upgrade to the <strong>Monthly Unlimited Plan (₹${monthlyFee})</strong> to remove watermarks instantly and unlock HD Print &amp; Download!`;
+  }
+  const modal = document.getElementById('lowWalletDemoModal');
+  if (modal) modal.classList.add('open');
 }
 
 function syncDemoLoginButtonVisibility() {
@@ -711,8 +771,11 @@ function exitDemoAndOpenRegister() {
 function logoutPortalUser(silent = false) {
   currentUser = null;
   activeAppObj = null;
+  lastPaidActionUntilMs = 0;
+  lastPaidAppId = '';
   localStorage.removeItem(STORAGE_KEY_SESSION);
   document.body.classList.remove('demo-preview-mode');
+  document.body.classList.remove('low-wallet-demo-mode');
   document.getElementById('portalAppFrame').src = 'about:blank';
   document.getElementById('loggedInHeaderBar').style.display = 'none';
   document.getElementById('portalHomeView').style.display = 'none';
@@ -785,7 +848,22 @@ function getAppClickCostForUser(app, user) {
 function syncHeaderAndWalletUI() {
   if (!currentUser) return;
   const isDemo = isDemoPreviewUser(currentUser);
+  const isLowWalletDemo = !isDemo && Boolean(activeAppObj && isAppLowBalanceDemo(activeAppObj, currentUser));
   document.body.classList.toggle('demo-preview-mode', isDemo);
+  document.body.classList.toggle('low-wallet-demo-mode', isLowWalletDemo);
+
+  if (isLowWalletDemo && activeAppObj) {
+    const reqCost = getAppClickCostForUser(activeAppObj, currentUser);
+    const curBal = Math.floor(Number(currentUser.wallet || 0));
+    const lwTxt = document.getElementById('lowWalletDemoStickyText');
+    const lwFee = document.getElementById('lblLowWalletMonthlyFee');
+    if (lwTxt) {
+      lwTxt.textContent = `${activeAppObj.title} requires ${reqCost} Credits (Your Wallet: ${curBal}). Showing Demo Watermark & Print/Download is locked — Recharge Wallet or Upgrade to Unlimited Plan to unlock immediately!`;
+    }
+    if (lwFee) {
+      lwFee.textContent = String((portalSettings && portalSettings.monthlyPlanFee) || 100);
+    }
+  }
   document.getElementById('loggedInHeaderBar').style.display = 'flex';
   document.getElementById('headerUserName').textContent = isDemo ? 'Free Demo Visitor' : currentUser.name;
 
@@ -887,8 +965,20 @@ function syncHeaderAndWalletUI() {
     if (bAddWallet) bAddWallet.style.display = 'none';
     if (bManagePlan) bManagePlan.style.display = currentUser.role === 'admin' ? 'none' : 'inline-flex';
   } else {
-    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
-    if (wSub) wSub.textContent = '💳 Pay-Per-Use Wallet Mode active — Credits are deducted only when you Print or Download. Upgrade to Monthly Unlimited anytime for 100% FREE access!';
+    const appsList = (portalSettings && Array.isArray(portalSettings.apps)) ? portalSettings.apps : DEFAULT_SETTINGS.apps;
+    const lockedCount = appsList.filter(a => isAppLowBalanceDemo(a, currentUser)).length;
+    const curBal = Math.floor(Number(currentUser.wallet || 0));
+    const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
+    if (lockedCount === appsList.length && appsList.length > 0) {
+      if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Wallet Balance is Low (${curBal} Credits)`;
+      if (wSub) wSub.textContent = `🔒 Your wallet (${curBal}) is below all service rates, so apps open in Demo Preview Mode (Watermarked). Load Wallet or Upgrade to Monthly Unlimited (₹${monthlyFee}) to unlock HD Print & Download!`;
+    } else if (lockedCount > 0) {
+      if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
+      if (wSub) wSub.textContent = `💳 Pay-Per-Use Wallet (${curBal} Credits) — Services within your balance are 100% unlocked; higher-rate services (${lockedCount}) open in Demo Preview Mode until you top up.`;
+    } else {
+      if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
+      if (wSub) wSub.textContent = '💳 Pay-Per-Use Wallet Mode active — Credits are deducted only when you Print or Download. Upgrade to Monthly Unlimited anytime for 100% FREE access!';
+    }
     if (wNorm) wNorm.style.display = 'flex';
     if (wDemo) wDemo.style.display = 'none';
     if (bAddWallet) bAddWallet.style.display = 'inline-flex';
@@ -904,6 +994,13 @@ function syncHeaderAndWalletUI() {
       pill.style.color = '#0369a1';
       pill.style.borderColor = '#38bdf8';
       pill.textContent = '👀 DEMO PREVIEW — Print & Download Locked (Register to Unlock)';
+    } else if (isLowWalletDemo) {
+      const curBal = Math.floor(Number(currentUser.wallet || 0));
+      pill.className = 'click-cost-badge';
+      pill.style.background = '#fff7ed';
+      pill.style.color = '#c2410c';
+      pill.style.borderColor = '#fb923c';
+      pill.textContent = `🔒 DEMO PREVIEW (Wallet: ${curBal} / Need ${cost}) — Load Wallet to Print & Download`;
     } else if (cost === 0) {
       pill.style.background = '';
       pill.style.color = '';
@@ -916,6 +1013,20 @@ function syncHeaderAndWalletUI() {
       pill.style.borderColor = '';
       pill.className = 'click-cost-badge';
       pill.textContent = `1 Service Click (Print / Download) = ${cost} Credits`;
+    }
+
+    if (activeAppObj.type === 'iframe') {
+      const frame = document.getElementById('portalAppFrame');
+      if (frame) syncIframeDemoProtection(frame);
+    }
+    const wsView = document.getElementById('activeAppWorkspaceView');
+    if (wsView && wsView.style.display !== 'none') {
+      renderWorkspaceQuickAppStrip();
+    }
+  } else {
+    const homeView = document.getElementById('portalHomeView');
+    if (homeView && homeView.style.display !== 'none') {
+      renderAppsGrid();
     }
   }
 }
@@ -1283,10 +1394,12 @@ function renderWorkspaceQuickAppStrip() {
   const apps = (portalSettings && Array.isArray(portalSettings.apps)) ? portalSettings.apps : DEFAULT_SETTINGS.apps;
   stripEl.innerHTML = apps.map((app, idx) => {
     const isAct = activeAppObj && activeAppObj.id === app.id ? 'active' : '';
+    const isLow = isAppLowBalanceDemo(app, currentUser);
+    const lockTag = isLow ? ' <span title="Low Wallet — Demo Preview Only" style="font-size:11px;">🔒</span>' : '';
     return `
       <button type="button" class="ws-app-pill ${isAct}" onclick="openPortalApplication('${app.id}')">
         <span>${app.icon || '🛠️'}</span>
-        <span>${idx + 1}. ${escapeHtml(app.title)}</span>
+        <span>${idx + 1}. ${escapeHtml(app.title)}${lockTag}</span>
       </button>
     `;
   }).join('');
@@ -1304,7 +1417,7 @@ function showPortalHome() {
   document.getElementById('activeAppWorkspaceView').style.display = 'none';
   document.getElementById('btnBackToHome').style.display = 'none';
   document.getElementById('portalHomeView').style.display = 'block';
-  renderAppsGrid();
+  syncHeaderAndWalletUI();
 }
 
 function renderAppsGrid() {
@@ -1355,11 +1468,16 @@ function renderAppsGrid() {
     const cost = getAppClickCostForUser(app, currentUser);
     const catInfo = getAppCategoryInfo(app);
     const isDemo = isDemoPreviewUser(currentUser);
+    const isLowDemo = isAppLowBalanceDemo(app, currentUser);
     const costBadgeHtml = isDemo
       ? `<span class="click-cost-badge" style="background:#e0f2fe; color:#0369a1; border-color:#7dd3fc;">👀 Free Live Demo</span>`
-      : (cost === 0
-          ? `<span class="click-cost-badge free">🌟 FREE (0 Credits)</span>`
-          : `<span class="click-cost-badge">Per Click: <strong>${cost}</strong> Credits</span>`);
+      : (isLowDemo
+          ? `<span class="click-cost-badge" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">🔒 Demo Only (Need <strong>${cost}</strong> Credits)</span>`
+          : (cost === 0
+              ? `<span class="click-cost-badge free">🌟 FREE (0 Credits)</span>`
+              : `<span class="click-cost-badge">Per Click: <strong>${cost}</strong> Credits</span>`));
+    const openBtnLabel = (isDemo || isLowDemo) ? '👀 Open Demo ➡️' : 'Open Service ➡️';
+    const openBtnStyle = isLowDemo ? 'background:#ea580c; border-color:#ea580c;' : '';
 
     return `
       <div class="app-card">
@@ -1380,8 +1498,8 @@ function renderAppsGrid() {
           </div>
           <div class="app-card-footer">
             ${costBadgeHtml}
-            <button class="btn btn-primary" onclick="openPortalApplication('${app.id}')">
-              Open Service ➡️
+            <button class="btn btn-primary" style="${openBtnStyle}" onclick="openPortalApplication('${app.id}')">
+              ${openBtnLabel}
             </button>
           </div>
         </div>
@@ -1426,8 +1544,8 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
   const currentBal = Math.floor(Number(currentUser.wallet || 0));
 
   if (currentBal < cost) {
-    showToast(`⚠️ Low Wallet (${currentBal}/${cost})! Load Wallet (Min ${portalSettings.minWalletLoad || 100}) OR Upgrade to Monthly Unlimited (${portalSettings.monthlyPlanFee || 100}) for FREE unlimited use!`, '#e11d48');
-    openAddWalletModal();
+    showToast(`🔒 Low Wallet (${currentBal}/${cost}) — Demo Preview Only. Load Wallet or Upgrade to Unlimited Plan!`, '#ea580c');
+    openLowWalletDemoModal(activeAppObj, actionName);
     return false;
   }
 
@@ -1448,7 +1566,12 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
     savePortalUsers();
   }
 
+  // Allow the print/download that the user just paid for to complete cleanly even if remaining balance dropped below this app's rate
+  markPaidOutputGraceWindow(activeAppObj, 10000);
   syncHeaderAndWalletUI();
+  if (activeAppObj.type === 'iframe' && currentUser.wallet < cost) {
+    setTimeout(() => syncHeaderAndWalletUI(), 10500);
+  }
   showToast(`✅ ${cost} Credits Deducted for ${activeAppObj.title}. Remaining Wallet: ${currentUser.wallet}`);
   return true;
 }
@@ -1588,41 +1711,79 @@ async function loadIframeAppReliably(frame, app) {
   frame.src = app.url;
 }
 
+// Dynamically sync iframe anti-print / anti-save guard CSS (supports live unlock after Wallet Recharge!)
+function syncIframeDemoProtection(frame) {
+  try {
+    const doc = frame && (frame.contentDocument || (frame.contentWindow && frame.contentWindow.document));
+    if (!doc) return;
+    const isGuestDemo = isDemoPreviewUser(currentUser);
+    const isLowDemo = !isGuestDemo && isAppLowBalanceDemo(activeAppObj, currentUser) && !isAuthorizedPaidOutput(activeAppObj);
+    const shouldGuard = isGuestDemo || isLowDemo;
+    let st = doc.getElementById('ragaiDemoIframeGuardStyle');
+    if (shouldGuard) {
+      if (!st) {
+        st = doc.createElement('style');
+        st.id = 'ragaiDemoIframeGuardStyle';
+        (doc.head || doc.documentElement).appendChild(st);
+      }
+      const msg = isGuestDemo
+        ? 'DEMO PREVIEW — PRINTING IS LOCKED. REGISTER AT RAGAI PORTAL.'
+        : 'LOW WALLET BALANCE — DEMO PREVIEW ONLY. LOAD WALLET OR UPGRADE PLAN AT RAGAI PORTAL.';
+      st.textContent = `
+        canvas, img { user-select: none !important; -webkit-user-select: none !important; -webkit-touch-callout: none !important; }
+        @media print { body * { display: none !important; } body::after { content: "${msg}"; display: block !important; padding: 40px; font-size: 20px; font-weight: bold; color: #b91c1c; text-align: center; } }
+      `;
+    } else if (st) {
+      st.remove();
+    }
+  } catch (e) {}
+}
+
 // Hook into A4 Photo Sheet Maker & Clear Xerox Document Cleaner buttons inside iframe
 function attachIframePerClickHook(frame) {
   try {
     const doc = frame.contentDocument || frame.contentWindow.document;
     if (!doc) return;
 
-    // CHOICE 2: In Demo Preview Mode, inject anti-print CSS, disable right-click/Ctrl+P, and block window.print() inside iframe
-    if (isDemoPreviewUser(currentUser)) {
-      if (!doc.getElementById('ragaiDemoIframeGuardStyle')) {
-        const st = doc.createElement('style');
-        st.id = 'ragaiDemoIframeGuardStyle';
-        st.textContent = `
-          canvas, img { user-select: none !important; -webkit-user-select: none !important; -webkit-touch-callout: none !important; }
-          @media print { body * { display: none !important; } body::after { content: "DEMO PREVIEW — PRINTING IS LOCKED. REGISTER AT RAGAI PORTAL."; display: block !important; padding: 40px; font-size: 20px; font-weight: bold; color: #b91c1c; text-align: center; } }
-        `;
-        (doc.head || doc.documentElement).appendChild(st);
-      }
-      try {
-        frame.contentWindow.print = function () {
+    // Sync anti-print & anti-select CSS right now (and dynamically whenever wallet changes!)
+    syncIframeDemoProtection(frame);
+
+    try {
+      const origIframePrint = frame.contentWindow.print ? frame.contentWindow.print.bind(frame.contentWindow) : null;
+      frame.contentWindow.print = function () {
+        if (isDemoPreviewUser(currentUser)) {
           openDemoUnlockModal(`${activeAppObj ? activeAppObj.title + ' — ' : ''}Direct Print`);
-        };
-      } catch (e) {}
-      doc.addEventListener('contextmenu', function (ev) {
-        if (ev.target && (ev.target.tagName === 'CANVAS' || ev.target.tagName === 'IMG')) {
-          ev.preventDefault();
+          return;
+        }
+        if (isAppLowBalanceDemo(activeAppObj, currentUser) && !isAuthorizedPaidOutput(activeAppObj)) {
+          openLowWalletDemoModal(activeAppObj, 'Direct Print');
+          return;
+        }
+        if (origIframePrint) origIframePrint();
+      };
+    } catch (e) {}
+
+    doc.addEventListener('contextmenu', function (ev) {
+      if (isEffectiveDemoForApp(activeAppObj, currentUser) && ev.target && (ev.target.tagName === 'CANVAS' || ev.target.tagName === 'IMG')) {
+        ev.preventDefault();
+        if (isDemoPreviewUser(currentUser)) {
           showToast('🔒 Right-Click Save is locked in Free Demo Mode.', '#0284c7');
+        } else {
+          showToast('🔒 Low Wallet Balance — Right-Click Save is locked in Demo Mode. Load Wallet to unlock!', '#ea580c');
         }
-      }, true);
-      doc.addEventListener('keydown', function (ev) {
-        if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'p' || ev.key.toLowerCase() === 's')) {
-          ev.preventDefault();
+      }
+    }, true);
+
+    doc.addEventListener('keydown', function (ev) {
+      if (isEffectiveDemoForApp(activeAppObj, currentUser) && (ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'p' || ev.key.toLowerCase() === 's')) {
+        ev.preventDefault();
+        if (isDemoPreviewUser(currentUser)) {
           openDemoUnlockModal(`${activeAppObj ? activeAppObj.title + ' — ' : ''}Print / Save`);
+        } else {
+          openLowWalletDemoModal(activeAppObj, 'Print / Save');
         }
-      }, true);
-    }
+      }
+    }, true);
 
     // Intercept clicks in capture phase on final print/export/download buttons
     doc.addEventListener('click', function (e) {
@@ -1645,7 +1806,7 @@ function attachIframePerClickHook(frame) {
         text.includes('save pdf') ||
         text.includes('save image') ||
         text.includes('download all') ||
-        (isDemoPreviewUser(currentUser) && (
+        (isEffectiveDemoForApp(activeAppObj, currentUser) && (
           id.includes('export') ||
           id.includes('download') ||
           id.includes('print') ||
@@ -1678,6 +1839,15 @@ function triggerPortalDirectPrint(pageDataUrls, pageCssSize, widthMm, heightMm) 
   if (isDemoPreviewUser(currentUser)) {
     openDemoUnlockModal(`${activeAppObj ? activeAppObj.title + ' — ' : ''}Direct Print`);
     return;
+  }
+  if (isAppLowBalanceDemo(activeAppObj, currentUser) && !isAuthorizedPaidOutput(activeAppObj)) {
+    openLowWalletDemoModal(activeAppObj, 'Direct Print');
+    return;
+  }
+  // If user just spent their last credits on this exact print, temporarily clear low-wallet print block for this paid print
+  const restoreLowWalletAfterPrint = document.body.classList.contains('low-wallet-demo-mode');
+  if (restoreLowWalletAfterPrint) {
+    document.body.classList.remove('low-wallet-demo-mode');
   }
   let styleEl = document.getElementById('portalDynamicPrintStyle');
   if (!styleEl) {
@@ -1758,10 +1928,17 @@ function triggerPortalDirectPrint(pageDataUrls, pageCssSize, widthMm, heightMm) 
         pFrame.contentWindow.print();
       } catch (err) {
         window.print();
+      } finally {
+        if (restoreLowWalletAfterPrint) {
+          setTimeout(() => syncHeaderAndWalletUI(), 400);
+        }
       }
     }, 120);
   } catch (e) {
     window.print();
+    if (restoreLowWalletAfterPrint) {
+      setTimeout(() => syncHeaderAndWalletUI(), 400);
+    }
   }
 }
 
@@ -2798,6 +2975,10 @@ function triggerReliableDownload(urlOrBlob, filename) {
     openDemoUnlockModal(`Download ${filename || 'File'}`);
     return;
   }
+  if (isAppLowBalanceDemo(activeAppObj, currentUser) && !isAuthorizedPaidOutput(activeAppObj)) {
+    openLowWalletDemoModal(activeAppObj, `Download ${filename || 'File'}`);
+    return;
+  }
   let blob = urlOrBlob;
   let dataUrlStr = '';
   if (typeof urlOrBlob === 'string' && urlOrBlob.startsWith('data:')) {
@@ -2967,7 +3148,9 @@ function printSmartCardSideDirectly(whichSide) {
     if (!isBack) smartCardStep1PaidTimestamp = Date.now();
   } else {
     smartCardStep1PaidTimestamp = 0;
+    markPaidOutputGraceWindow(activeAppObj, 10000);
     showToast('🔄 Printing Step 2 (Back Side of Smart Card) — 0 Extra Credits Deducted!');
+    setTimeout(() => syncHeaderAndWalletUI(), 1000);
   }
 
   refreshSmartCardPreviews(true);
@@ -7220,7 +7403,9 @@ function printIdCardSingleSide(whichSide) {
     if (!isBack) idCardStep1PaidTimestamp = Date.now();
   } else {
     idCardStep1PaidTimestamp = 0;
+    markPaidOutputGraceWindow(activeAppObj, 10000);
     showToast('🔄 Printing Step 2 (Back Side of Card) — 0 Extra Credits Deducted!');
+    setTimeout(() => syncHeaderAndWalletUI(), 1000);
   }
 
   refreshIdCardStudioPreview();
@@ -8450,19 +8635,27 @@ window.addEventListener('DOMContentLoaded', () => {
   syncDemoLoginButtonVisibility();
   syncPortalStateFromServer();
 
-  // Global Choice-2 Demo Mode Protection: disable Right-Click Save on canvases/images & block Ctrl+P / Ctrl+S
+  // Global Choice-2 Demo Mode & Low-Wallet Per-App Demo Protection: disable Right-Click Save on canvases/images & block Ctrl+P / Ctrl+S
   document.addEventListener('contextmenu', (e) => {
-    if (isDemoPreviewUser(currentUser) && e.target && (e.target.tagName === 'CANVAS' || e.target.tagName === 'IMG')) {
+    if (isEffectiveDemoForApp(activeAppObj, currentUser) && e.target && (e.target.tagName === 'CANVAS' || e.target.tagName === 'IMG')) {
       e.preventDefault();
-      showToast('🔒 Right-Click Save Image is locked in Free Demo Mode.', '#0284c7');
+      if (isDemoPreviewUser(currentUser)) {
+        showToast('🔒 Right-Click Save Image is locked in Free Demo Mode.', '#0284c7');
+      } else {
+        showToast('🔒 Low Wallet Balance — Right-Click Save is locked in Demo Mode. Load Wallet to unlock!', '#ea580c');
+      }
     }
   });
   document.addEventListener('keydown', (e) => {
-    if (isDemoPreviewUser(currentUser) && (e.ctrlKey || e.metaKey)) {
+    if (isEffectiveDemoForApp(activeAppObj, currentUser) && (e.ctrlKey || e.metaKey)) {
       const k = (e.key || '').toLowerCase();
       if (k === 'p' || k === 's') {
         e.preventDefault();
-        openDemoUnlockModal(k === 'p' ? 'Direct Print (Ctrl+P)' : 'Save Page (Ctrl+S)');
+        if (isDemoPreviewUser(currentUser)) {
+          openDemoUnlockModal(k === 'p' ? 'Direct Print (Ctrl+P)' : 'Save Page (Ctrl+S)');
+        } else {
+          openLowWalletDemoModal(activeAppObj, k === 'p' ? 'Direct Print (Ctrl+P)' : 'Save Page (Ctrl+S)');
+        }
       }
     }
   });
