@@ -7995,6 +7995,8 @@ function switchAdminSection(sec) {
 }
 
 function renderAdminUsersTable() {
+  const countEl = document.getElementById('admUsersTotalCount');
+  if (countEl) countEl.textContent = String(portalUsers.length);
   const tbody = document.getElementById('adminUsersTableBody');
   tbody.innerHTML = portalUsers.map(u => {
     const roleTag = u.role === 'distributor'
@@ -8262,6 +8264,224 @@ function renderAdminPricingSection() {
     </tr>
   `;
   }).join('');
+}
+
+function escapeXmlForXlsx(val) {
+  return String(val === null || val === undefined ? '' : val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function xlsxColLetter(idxZeroBased) {
+  let n = idxZeroBased + 1;
+  let s = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    s = String.fromCharCode(65 + rem) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+async function buildUsersXlsxBlob(headers, rows, colWidths) {
+  const zip = new window.JSZip();
+
+  const colsXml = colWidths.map((w, i) =>
+    `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`
+  ).join('');
+
+  const buildRowXml = (cells, rowNum, isHeader) => {
+    const cellsXml = cells.map((cell, cIdx) => {
+      const ref = `${xlsxColLetter(cIdx)}${rowNum}`;
+      const styleIdx = isHeader ? 1 : (typeof cell === 'number' ? 3 : 2);
+      if (!isHeader && typeof cell === 'number' && Number.isFinite(cell)) {
+        return `<c r="${ref}" s="${styleIdx}"><v>${cell}</v></c>`;
+      }
+      return `<c r="${ref}" t="inlineStr" s="${styleIdx}"><is><t xml:space="preserve">${escapeXmlForXlsx(cell)}</t></is></c>`;
+    }).join('');
+    const htAttr = isHeader ? ' ht="24" customHeight="1"' : ' ht="20" customHeight="1"';
+    return `<row r="${rowNum}"${htAttr}>${cellsXml}</row>`;
+  };
+
+  const sheetRowsXml = [
+    buildRowXml(headers, 1, true),
+    ...rows.map((r, i) => buildRowXml(r, i + 2, false))
+  ].join('');
+
+  const lastCol = xlsxColLetter(headers.length - 1);
+  const lastRow = rows.length + 1;
+
+  const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+  <sheetFormatPr defaultRowHeight="20"/>
+  <cols>${colsXml}</cols>
+  <sheetData>${sheetRowsXml}</sheetData>
+  <autoFilter ref="A1:${lastCol}${lastRow}"/>
+</worksheet>`;
+
+  const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="11"/><name val="Calibri"/><color rgb="FF0F172A"/></font>
+    <font><b/><sz val="11"/><name val="Calibri"/><color rgb="FFFFFFFF"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF1E3A8A"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFCBD5E1"/></left>
+      <right style="thin"><color rgb="FFCBD5E1"/></right>
+      <top style="thin"><color rgb="FFCBD5E1"/></top>
+      <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="4">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+  </cellXfs>
+</styleSheet>`;
+
+  const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="RAGAI Users" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`;
+
+  const wbRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+
+  const rootRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+  const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+
+  zip.file('[Content_Types].xml', contentTypesXml);
+  zip.file('_rels/.rels', rootRelsXml);
+  zip.file('xl/workbook.xml', workbookXml);
+  zip.file('xl/_rels/workbook.xml.rels', wbRelsXml);
+  zip.file('xl/styles.xml', stylesXml);
+  zip.file('xl/worksheets/sheet1.xml', sheetXml);
+
+  return await zip.generateAsync({
+    type: 'blob',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    compression: 'DEFLATE'
+  });
+}
+
+async function adminDownloadUsersExcel() {
+  if (!currentUser || currentUser.role !== 'admin') {
+    showToast('⚠️ Master Admin access required to export user list.', '#e11d48');
+    return;
+  }
+  if (!Array.isArray(portalUsers) || portalUsers.length === 0) {
+    showToast('ℹ️ No registered users found to export.', '#f59e0b');
+    return;
+  }
+
+  const headers = [
+    'S.No',
+    'Name / Shop Name',
+    'Mobile Number (Login ID)',
+    'Password',
+    'Role',
+    'Active Plan',
+    'Plan Status',
+    'Plan Expiry Date',
+    'Wallet Balance (Credits)',
+    'Free Forever',
+    'Recovery PIN',
+    'Total Transactions',
+    'Last Activity'
+  ];
+
+  const colWidths = [7, 28, 22, 16, 14, 22, 20, 16, 20, 14, 14, 18, 24];
+
+  const rows = portalUsers.map((u, idx) => {
+    const pStat = getUserPlanStatus(u);
+    let planName = 'Pay-Per-Use (Wallet)';
+    let planStatusText = 'Pay-Per-Use';
+    let expiryText = 'N/A';
+
+    if (u.freeUnlimited) {
+      planName = 'Free Forever Unlimited';
+      planStatusText = 'Active (Never Expires)';
+      expiryText = 'Never Expires';
+    } else if (pStat.isUnlimited) {
+      planName = pStat.mode === 'yearly'
+        ? 'Distributor Yearly'
+        : (pStat.mode === 'quarterly' ? '3-Month Unlimited' : 'Monthly Unlimited');
+      planStatusText = `Active (${pStat.daysLeft} Days Left)`;
+      if (u.planExpiryMs) {
+        expiryText = new Date(Number(u.planExpiryMs)).toLocaleDateString('en-IN');
+      }
+    }
+
+    const hist = Array.isArray(u.history) ? u.history : [];
+    const lastAct = hist.length > 0 && hist[0].time ? String(hist[0].time) : '-';
+
+    return [
+      idx + 1,
+      String(u.name || ''),
+      String(u.mobile || ''),
+      String(u.password || ''),
+      u.role === 'distributor' ? 'Distributor' : 'Retailer',
+      planName,
+      planStatusText,
+      expiryText,
+      Math.floor(Number(u.wallet || 0)),
+      u.freeUnlimited ? 'YES' : 'NO',
+      u.recoveryPin ? String(u.recoveryPin) : 'Not Set',
+      hist.length,
+      lastAct
+    ];
+  });
+
+  const dateTag = new Date().toISOString().slice(0, 10);
+
+  try {
+    if (window.JSZip) {
+      const xlsxBlob = await buildUsersXlsxBlob(headers, rows, colWidths);
+      triggerReliableDownload(xlsxBlob, `RAGAI_Users_List_${dateTag}.xlsx`);
+      showToast(`✅ Downloaded Excel User List (${rows.length} users) as .xlsx!`);
+      return;
+    }
+  } catch (err) {
+    console.warn('XLSX export fallback to CSV:', err);
+  }
+
+  // Fallback UTF-8 BOM CSV (opens directly in Excel)
+  const csvEscape = (v) => `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+  const csvLines = [
+    headers.map(csvEscape).join(','),
+    ...rows.map(r => r.map(csvEscape).join(','))
+  ].join('\r\n');
+  const csvBlob = new Blob(['\uFEFF' + csvLines], { type: 'text/csv;charset=utf-8;' });
+  triggerReliableDownload(csvBlob, `RAGAI_Users_List_${dateTag}.csv`);
+  showToast(`✅ Downloaded User List (${rows.length} users) as Excel-compatible .csv!`);
 }
 
 function adminSaveAllPricing() {
