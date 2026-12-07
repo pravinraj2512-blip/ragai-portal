@@ -1451,8 +1451,9 @@ body {
     break-after: auto;
   }
 
-  /* HARD PRINT BLOCK IN DEMO PREVIEW MODE */
-  body.demo-preview-mode > * {
+  /* HARD PRINT BLOCK IN DEMO PREVIEW MODE OR LOW-WALLET DEMO MODE */
+  body.demo-preview-mode > *,
+  body.low-wallet-demo-mode > * {
     display: none !important;
   }
 
@@ -1464,6 +1465,17 @@ body {
     font-size: 20pt;
     font-weight: 800;
     color: #991b1b;
+    font-family: Inter, Arial, sans-serif;
+  }
+
+  body.low-wallet-demo-mode::after {
+    content: "LOW WALLET BALANCE — DEMO PREVIEW ONLY. PLEASE LOAD WALLET CREDITS OR UPGRADE TO AN UNLIMITED PLAN AT RAGAI PORTAL TO UNLOCK FULL HD PRINT & DOWNLOAD.";
+    display: block !important;
+    padding: 40mm 16mm;
+    text-align: center;
+    font-size: 20pt;
+    font-weight: 800;
+    color: #9a3412;
     font-family: Inter, Arial, sans-serif;
   }
 }
@@ -1499,9 +1511,34 @@ body.demo-preview-mode #demoPreviewStickyBar {
   display: flex;
 }
 
+#lowWalletDemoStickyBar {
+  display: none;
+  background: linear-gradient(90deg, #7c2d12, #c2410c, #b45309);
+  color: #ffffff;
+  padding: 8px 20px;
+  font-size: 13px;
+  font-weight: 700;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 2px solid #fbbf24;
+  position: sticky;
+  top: 0;
+  z-index: 140;
+  box-shadow: 0 4px 14px rgba(180, 83, 9, 0.3);
+}
+
+body.low-wallet-demo-mode #lowWalletDemoStickyBar {
+  display: flex;
+}
+
 body.demo-preview-mode .preview-dark-stage,
 body.demo-preview-mode .pan-demo-wm-wrap,
-body.demo-preview-mode #iframeAppContainer {
+body.demo-preview-mode #iframeAppContainer,
+body.low-wallet-demo-mode .preview-dark-stage,
+body.low-wallet-demo-mode .pan-demo-wm-wrap,
+body.low-wallet-demo-mode #iframeAppContainer {
   position: relative !important;
 }
 
@@ -1519,8 +1556,24 @@ body.demo-preview-mode #iframeAppContainer::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'%3E%3Cg transform='rotate(-26 150 90)'%3E%3Ctext x='150' y='72' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='22' fill='rgba(220,38,38,0.34)' stroke='rgba(255,255,255,0.45)' stroke-width='0.8'%3EDEMO PREVIEW%3C/text%3E%3Ctext x='150' y='98' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='13' fill='rgba(15,23,42,0.34)' stroke='rgba(255,255,255,0.45)' stroke-width='0.5'%3ERAGAI PORTAL • NOT FOR PRINT%3C/text%3E%3C/g%3E%3C/svg%3E");
 }
 
+body.low-wallet-demo-mode .preview-dark-stage::after,
+body.low-wallet-demo-mode .pan-demo-wm-wrap::after,
+body.low-wallet-demo-mode #iframeAppContainer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  border-radius: inherit;
+  background-repeat: repeat;
+  background-size: 300px 180px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='180' viewBox='0 0 300 180'%3E%3Cg transform='rotate(-26 150 90)'%3E%3Ctext x='150' y='72' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='22' fill='rgba(220,38,38,0.36)' stroke='rgba(255,255,255,0.5)' stroke-width='0.8'%3EDEMO PREVIEW%3C/text%3E%3Ctext x='150' y='98' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='12.5' fill='rgba(124,45,18,0.42)' stroke='rgba(255,255,255,0.5)' stroke-width='0.5'%3ELOW WALLET • RECHARGE TO PRINT%3C/text%3E%3C/g%3E%3C/svg%3E");
+}
+
 body.demo-preview-mode .preview-dark-stage canvas,
-body.demo-preview-mode .pan-demo-wm-wrap canvas {
+body.demo-preview-mode .pan-demo-wm-wrap canvas,
+body.low-wallet-demo-mode .preview-dark-stage canvas,
+body.low-wallet-demo-mode .pan-demo-wm-wrap canvas {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
