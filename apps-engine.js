@@ -741,7 +741,17 @@
   const JATHAGAM_SHORT = {'சூரியன்':'சூ','சந்திரன்':'சந்','செவ்வாய்':'செ','புதன்':'பு','குரு':'கு','சுக்கிரன்':'சுக்','சனி':'ச','ராகு':'ரா','கேது':'கே'};
   const DASHA_YEARS = {'கேது':7,'சுக்கிரன்':20,'சூரியன்':6,'சந்திரன்':10,'செவ்வாய்':7,'ராகு':18,'குரு':16,'சனி':19,'புதன்':17};
   const DASHA_ORDER = ['கேது','சுக்கிரன்','சூரியன்','சந்திரன்','செவ்வாய்','ராகு','குரு','சனி','புதன்'];
-  const SOUTH_CHART_POS = {0:[0,1],1:[0,2],2:[1,3],3:[2,3],4:[3,3],5:[3,2],6:[3,1],7:[3,0],8:[2,0],9:[1,0],10:[0,0],11:[0,3]};
+  // Standard South Indian (Tamil) Rasi & Navamsam 4x4 Chart Layout:
+  // Top (L->R): மீனம்(11), மேஷம்(0), ரிஷபம்(1), மிதுனம்(2)
+  // Right (T->B): கடகம்(3), சிம்மம்(4), கன்னி(5)
+  // Bottom (R->L): துலாம்(6), விருச்சிகம்(7), தனுசு(8)
+  // Left (B->T): மகரம்(9), கும்பம்(10)
+  const SOUTH_CHART_POS = {
+    11: [0, 0], 0: [0, 1], 1: [0, 2], 2: [0, 3],
+    3: [1, 3], 4: [2, 3], 5: [3, 3],
+    6: [3, 2], 7: [3, 1], 8: [3, 0],
+    9: [2, 0], 10: [1, 0]
+  };
   const JATHAGAM_PLACES_DIRECTORY = [
     // Tamil Nadu 38 Districts & Major Cities
     { en: 'Chennai', ta: 'சென்னை', region: 'Tamil Nadu', lat: 13.0827, lon: 80.2707, aliases: ['madras', 'மெட்ராஸ்'] },
@@ -1108,12 +1118,38 @@
     // Convert IST (UTC+5:30) to UTC Julian Day
     const utcMs = Date.UTC(dt.year, dt.month - 1, dt.day, dt.hour, dt.minute, 0) - (5.5 * 3600 * 1000);
     const jd = (utcMs / 86400000) + 2440587.5;
-    const d0 = jd - 2451545.0; // Days since J2000.0
-    const d = d0 + 1.5;        // Days since 1999 Dec 31 0:00 UT (Schlyter orbital epoch)
+    const d0 = jd - 2451545.0; // UT Days since J2000.0 (used for Sidereal Time / Ascendant)
     const T = d0 / 36525.0;
 
+    // Espenak & Meeus Delta-T (TT - UT in seconds) for high-precision lunar & planetary ephemeris
+    const decYear = dt.year + (dt.month - 0.5) / 12.0;
+    let deltaT = 69.0;
+    if (decYear < 1941) {
+      const u = (decYear - 1920) / 100;
+      deltaT = 21.20 + 84.493 * u - 76.100 * u * u + 20.936 * u * u * u;
+    } else if (decYear < 1961) {
+      const u = decYear - 1950;
+      deltaT = 29.07 + 0.407 * u - (u * u) / 233 + (u * u * u) / 2547;
+    } else if (decYear < 1986) {
+      const u = decYear - 1975;
+      deltaT = 45.45 + 1.067 * u - (u * u) / 260 - (u * u * u) / 718;
+    } else if (decYear < 2005) {
+      const u = decYear - 2000;
+      deltaT = 63.86 + 0.3345 * u - 0.060374 * u * u + 0.0017275 * Math.pow(u, 3) + 0.000651814 * Math.pow(u, 4) + 0.00002373599 * Math.pow(u, 5);
+    } else if (decYear < 2050) {
+      const u = decYear - 2000;
+      deltaT = 62.92 + 0.32217 * u + 0.005589 * u * u;
+    } else {
+      const u = (decYear - 1820) / 100;
+      deltaT = -20 + 32 * u * u - 0.5628 * (2150 - decYear);
+    }
+    const jdTT = jd + deltaT / 86400.0;
+    const d0TT = jdTT - 2451545.0; // TT Days since J2000.0
+    const d = d0TT + 1.5;          // TT Days since 1999 Dec 31 0:00 (Schlyter orbital epoch)
+    const Ttt = d0TT / 36525.0;
+
     // Lahiri Ayanamsa (Chitrapaksha — matches Swiss Ephemeris swe.SIDM_LAHIRI)
-    const ayan = 23.853056 + (50.290966 / 3600) * (d0 / 365.2425);
+    const ayan = 23.853056 + (50.290966 / 3600) * (d0TT / 365.2425);
 
     // Solve Kepler's Equation E - e*sin(E) = M (degrees) via Newton-Raphson
     function solveKeplerDeg(M_deg, e) {
@@ -1138,29 +1174,45 @@
     const xs = r_s * Math.cos(deg2rad(sunTrop));
     const ys = r_s * Math.sin(deg2rad(sunTrop));
 
-    // 2. Moon (ELP2000 High-Precision Periodic Terms)
-    const L_m = mod360(218.3164477 + 13.17639648 * d0);
-    const D_m = mod360(297.8501921 + 12.19074912 * d0);
-    const M_sun = mod360(357.5291092 + 0.98560028 * d0);
-    const M_m = mod360(134.9633964 + 13.06499295 * d0);
-    const F_m = mod360(93.2720950 + 13.22935024 * d0);
-    const moonTrop = mod360(
-      L_m
-      + 6.288774 * Math.sin(deg2rad(M_m))
-      + 1.274027 * Math.sin(deg2rad(2 * D_m - M_m))
-      + 0.658314 * Math.sin(deg2rad(2 * D_m))
-      + 0.213618 * Math.sin(deg2rad(2 * M_m))
-      - 0.185116 * Math.sin(deg2rad(M_sun))
-      - 0.114332 * Math.sin(deg2rad(2 * F_m))
-      + 0.058793 * Math.sin(deg2rad(2 * D_m - 2 * M_m))
-      + 0.057066 * Math.sin(deg2rad(2 * D_m - M_sun - M_m))
-      + 0.053322 * Math.sin(deg2rad(2 * D_m + M_m))
-      + 0.045758 * Math.sin(deg2rad(2 * D_m - M_sun))
-      - 0.040923 * Math.sin(deg2rad(M_sun - M_m))
-      - 0.034720 * Math.sin(deg2rad(D_m))
-      - 0.030383 * Math.sin(deg2rad(M_sun + M_m))
-      + 0.015327 * Math.sin(deg2rad(2 * D_m - 2 * F_m))
-    );
+    // 2. Moon (Full Meeus Ch. 47 ELP-2000/82 60-Term High-Precision Algorithm — <10" accuracy!)
+    const T2 = Ttt * Ttt;
+    const T3 = T2 * Ttt;
+    const T4 = T3 * Ttt;
+    const L_m = mod360(218.3164477 + 481267.88123421 * Ttt - 0.0015786 * T2 + T3 / 538841 - T4 / 65194000);
+    const D_m = mod360(297.8501921 + 445267.1114034 * Ttt - 0.0018819 * T2 + T3 / 545868 - T4 / 113065000);
+    const M_sun = mod360(357.5291092 + 35999.0502909 * Ttt - 0.0001536 * T2 + T3 / 24490000);
+    const M_m = mod360(134.9633964 + 477198.8675055 * Ttt + 0.0087414 * T2 + T3 / 69699 - T4 / 14712000);
+    const F_m = mod360(93.2720950 + 483202.0175233 * Ttt - 0.0036539 * T2 - T3 / 3526000 + T4 / 863310000);
+    const A1_m = mod360(119.75 + 131.849 * Ttt);
+    const A2_m = mod360(53.09 + 479264.290 * Ttt);
+    const E_ecc = 1 - 0.002516 * Ttt - 0.0000074 * T2;
+    const MOON_ELP_TERMS = [
+      [0,0,1,0,6288774],[2,0,-1,0,1274027],[2,0,0,0,658314],[0,0,2,0,213618],
+      [0,1,0,0,-185116],[0,0,0,2,-114332],[2,0,-2,0,58793],[2,-1,-1,0,57066],
+      [2,0,1,0,53322],[2,-1,0,0,45758],[0,1,-1,0,-40923],[1,0,0,0,-34720],
+      [0,1,1,0,-30383],[2,0,0,-2,15327],[0,0,1,2,-12528],[0,0,1,-2,10980],
+      [4,0,-1,0,10675],[0,0,3,0,10034],[4,0,-2,0,8548],[2,1,-1,0,-7888],
+      [2,1,0,0,-6766],[1,0,-1,0,-5163],[1,1,0,0,4987],[2,-1,1,0,4036],
+      [2,0,2,0,3994],[4,0,0,0,3861],[2,0,-3,0,3665],[0,1,-2,0,-2689],
+      [2,0,-1,2,-2602],[2,-1,-2,0,2390],[1,0,1,0,-2348],[2,-2,0,0,2236],
+      [0,1,2,0,-2120],[0,2,0,0,-2069],[2,-2,-1,0,2048],[2,0,1,-2,-1773],
+      [2,0,0,2,-1595],[4,-1,-1,0,1215],[0,0,2,2,-1110],[3,0,-1,0,-892],
+      [2,1,1,0,-810],[4,-1,-2,0,759],[0,2,-1,0,-713],[2,2,-1,0,-700],
+      [2,1,-2,0,691],[2,-1,0,-2,596],[4,0,1,0,549],[0,0,4,0,537],
+      [4,-1,0,0,520],[1,0,-2,0,-487],[2,1,0,-2,-399],[0,0,2,-2,-381],
+      [1,1,1,0,351],[3,0,-2,0,-340],[4,0,-3,0,330],[2,-1,2,0,327],
+      [0,2,1,0,-323],[1,1,-1,0,299],[2,0,3,0,294]
+    ];
+    let moonSumL = 0;
+    for (let ti = 0; ti < MOON_ELP_TERMS.length; ti++) {
+      const [td, tm, tmp, tf, tc] = MOON_ELP_TERMS[ti];
+      let termVal = tc * Math.sin(deg2rad(td * D_m + tm * M_sun + tmp * M_m + tf * F_m));
+      if (Math.abs(tm) === 1) termVal *= E_ecc;
+      else if (Math.abs(tm) === 2) termVal *= E_ecc * E_ecc;
+      moonSumL += termVal;
+    }
+    moonSumL += 3958 * Math.sin(deg2rad(A1_m)) + 1962 * Math.sin(deg2rad(L_m - F_m)) + 318 * Math.sin(deg2rad(A2_m));
+    const moonTrop = mod360(L_m + moonSumL / 1000000);
 
     // 3. 3D Heliocentric-to-Geocentric Keplerian Solver for Mercury, Venus, Mars, Jupiter, Saturn
     const M_jup = mod360(19.8950 + 0.0830853001 * d);
@@ -1295,9 +1347,12 @@
     const frac = Math.max(0, Math.min(1, offset / span));
     const balanceYearsFloat = DASHA_YEARS[firstLord] * (1 - frac);
     const balanceDays = Math.round(balanceYearsFloat * 365.2425);
-    const balYears = Math.floor(balanceDays / 365);
-    const balMonths = Math.floor((balanceDays % 365) / 30);
-    const balRemDays = (balanceDays % 365) % 30;
+    let balYears = Math.floor(balanceYearsFloat);
+    const remMonthsFloat = (balanceYearsFloat - balYears) * 12;
+    let balMonths = Math.floor(remMonthsFloat);
+    let balRemDays = Math.round((remMonthsFloat - balMonths) * 30);
+    if (balRemDays >= 30) { balRemDays -= 30; balMonths += 1; }
+    if (balMonths >= 12) { balMonths -= 12; balYears += 1; }
 
     const dashaList = [];
     let curDate = new Date(dt.localDate.getTime());
