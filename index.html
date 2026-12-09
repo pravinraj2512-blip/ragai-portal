@@ -39,7 +39,7 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="./portal-style.css?v=63">
+  <link rel="stylesheet" href="./portal-style.css?v=68">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -2385,7 +2385,8 @@
         <div class="pdf-ed-toolbar">
           <div class="pdf-ed-tool-group">
             <button type="button" class="pdf-ed-tool-btn active" data-tool="select" onclick="pdfEditorSetTool('select')" title="Select, Move &amp; Resize Items">🖱️ Select</button>
-            <button type="button" class="pdf-ed-tool-btn" data-tool="edit_pdf_text" onclick="pdfEditorSetTool('edit_pdf_text')" title="Click any existing text in a digital PDF to edit in-place with automatic font matching!">🪄 Edit PDF Text</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="edit_pdf_text" onclick="pdfEditorSetTool('edit_pdf_text')" title="Click any text in the PDF to type directly in-place like Microsoft Word!">🪄 Edit PDF Text</button>
+            <button type="button" class="pdf-ed-tool-btn" id="pdfEdOcrBtn" onclick="pdfEditorRunOcrOnActivePage()" title="Run English + Tamil OCR on scanned/legacy PDFs so you can click &amp; edit text directly like Word!">🔍 OCR (Eng+தமிழ்)</button>
             <button type="button" class="pdf-ed-tool-btn" data-tool="text" onclick="pdfEditorSetTool('text')" title="Click anywhere to type English / Tamil text">🔤 Add Text</button>
             <button type="button" class="pdf-ed-tool-btn" data-tool="whiteout" onclick="pdfEditorSetTool('whiteout')" title="Drag to cover/erase text with white box">⬜ Whiteout</button>
             <button type="button" class="pdf-ed-tool-btn" data-tool="pen" onclick="pdfEditorSetTool('pen')" title="Freehand Pen Draw">✏️ Pen</button>
@@ -2423,15 +2424,32 @@
 
             <span style="color:#cbd5e1;">|</span>
             <label style="font-size:12px; font-weight:800; color:#334155;">Font:</label>
-            <select id="pdfEdFontFamily" onchange="pdfEditorOnPropChange()" style="padding:3px 7px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px; font-weight:700; max-width:165px;">
+            <select id="pdfEdFontFamily" onchange="pdfEditorOnPropChange()" style="padding:3px 7px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px; font-weight:700; max-width:175px;">
               <option value="auto">🪄 Auto Match PDF</option>
-              <option value="Arial, Helvetica, sans-serif">Arial / Sans</option>
-              <option value="'Times New Roman', Georgia, serif">Times New Roman</option>
-              <option value="Calibri, 'Segoe UI', Arial, sans-serif">Calibri / Segoe</option>
-              <option value="'Courier New', Consolas, monospace">Courier (Mono)</option>
-              <option value="'Noto Sans Tamil', 'Nirmala UI', sans-serif">தமிழ் (Noto Tamil)</option>
-              <option value="'TAM003', 'Noto Sans Tamil', sans-serif">தமிழ் (TAM003)</option>
+              <optgroup label="English / Office Fonts">
+                <option value="Arial, Helvetica, sans-serif">Arial / Helvetica</option>
+                <option value="Calibri, 'Segoe UI', Arial, sans-serif">Calibri / Segoe UI</option>
+                <option value="'Times New Roman', Georgia, serif">Times New Roman</option>
+                <option value="Cambria, Georgia, serif">Cambria</option>
+                <option value="Georgia, 'Times New Roman', serif">Georgia</option>
+                <option value="Verdana, Geneva, sans-serif">Verdana</option>
+                <option value="Tahoma, Geneva, sans-serif">Tahoma</option>
+                <option value="'Trebuchet MS', Helvetica, sans-serif">Trebuchet MS</option>
+                <option value="'Courier New', Consolas, monospace">Courier New (Mono)</option>
+              </optgroup>
+              <optgroup label="Tamil Fonts (தமிழ்)">
+                <option value="'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', 'Latha', sans-serif">தமிழ் (Noto Sans Tamil)</option>
+                <option value="'Latha', 'Noto Sans Tamil', 'Nirmala UI', sans-serif">தமிழ் (Latha)</option>
+                <option value="'Nirmala UI', 'Noto Sans Tamil', 'Latha', sans-serif">தமிழ் (Nirmala UI)</option>
+                <option value="'Vijaya', 'Noto Sans Tamil', 'Latha', sans-serif">தமிழ் (Vijaya)</option>
+                <option value="TAM003_MIXED">தமிழ் ரேஷன் கார்டு (TAM003)</option>
+              </optgroup>
+              <optgroup id="pdfEdCustomFontGroup" label="Custom Loaded Fonts (.ttf)" style="display:none;"></optgroup>
             </select>
+            <label class="btn btn-outline btn-sm" style="padding:3px 7px; font-size:11.5px; cursor:pointer;" title="Load any custom .ttf or .otf font from your computer">
+              ➕ .TTF
+              <input type="file" accept=".ttf,.otf,.woff,.woff2" style="display:none;" onchange="pdfEditorLoadCustomFontFile(this.files[0]); this.value='';">
+            </label>
 
             <label style="font-size:12px; font-weight:800; color:#334155;">Size:</label>
             <input type="number" id="pdfEdFontSize" value="22" min="8" max="120" step="0.5" onchange="pdfEditorOnPropChange()" style="width:58px; padding:3px 6px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px; font-weight:700;">
@@ -2463,11 +2481,18 @@
           </div>
         </div>
 
-        <!-- INLINE SELECTED TEXT QUICK-EDIT BAR (Shows when a Text item is selected) -->
+        <!-- INLINE SELECTED TEXT QUICK-EDIT & MOVE BAR (Shows when a Text item is selected) -->
         <div id="pdfEdTextEditStrip" style="display:none; background:#fefce8; border-bottom:1.5px solid #facc15; padding:7px 14px; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span style="font-size:12px; font-weight:900; color:#854d0e;">✏️ Edit Selected Text (English / தமிழ்):</span>
-          <input type="text" id="pdfEdSelectedTextInput" class="form-input" style="flex:1; min-width:220px; padding:5px 10px; font-size:13.5px; font-weight:700;"
+          <span style="font-size:12px; font-weight:900; color:#854d0e;">✏️ Text:</span>
+          <input type="text" id="pdfEdSelectedTextInput" class="form-input" style="flex:1; min-width:200px; padding:5px 10px; font-size:13.5px; font-weight:700;"
             placeholder="Type text here..." oninput="pdfEditorUpdateSelectedText(this.value)">
+          <div style="display:inline-flex; align-items:center; gap:3px; background:#fff; border:1px solid #eab308; border-radius:8px; padding:2px 5px;" title="Drag text with mouse OR nudge 2px with arrows">
+            <span style="font-size:11px; font-weight:800; color:#854d0e; margin-right:2px;">Move:</span>
+            <button type="button" class="pdf-ed-mini-btn" onclick="pdfEditorNudgeSelected(-2, 0)" title="Move Left">⬅️</button>
+            <button type="button" class="pdf-ed-mini-btn" onclick="pdfEditorNudgeSelected(0, -2)" title="Move Up">⬆️</button>
+            <button type="button" class="pdf-ed-mini-btn" onclick="pdfEditorNudgeSelected(0, 2)" title="Move Down">⬇️</button>
+            <button type="button" class="pdf-ed-mini-btn" onclick="pdfEditorNudgeSelected(2, 0)" title="Move Right">➡️</button>
+          </div>
           <button type="button" class="btn btn-success btn-sm" onclick="pdfEditorDeselect()">✅ Done</button>
         </div>
 
@@ -2495,6 +2520,12 @@
 
           <div id="pdfEdCanvasWrap" style="display:none; position:relative; margin:auto; box-shadow:0 16px 40px rgba(0,0,0,0.55); background:#ffffff; border-radius:4px;">
             <canvas id="pdfEdMainCanvas" style="display:block; cursor:default; touch-action:none;"></canvas>
+            <!-- WORD-STYLE DIRECT INLINE TEXT EDITOR OVERLAY -->
+            <input type="text" id="pdfEdInlineEditor" autocomplete="off" spellcheck="false"
+              style="display:none; position:absolute; z-index:25; box-sizing:content-box; border:1.5px solid #2563eb; border-radius:2px; outline:none; padding:0; margin:0; box-shadow:0 0 0 2px rgba(37,99,235,0.22); line-height:1;"
+              oninput="pdfEditorOnInlineInput(this.value)"
+              onkeydown="pdfEditorOnInlineKeydown(event)"
+              onblur="pdfEditorCommitInlineEditor()">
           </div>
         </div>
       </div>
@@ -3431,7 +3462,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=66"></script>
+  <script src="./portal-main.js?v=72"></script>
 </body>
 
 </html>
