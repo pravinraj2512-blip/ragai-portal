@@ -2993,7 +2993,8 @@ function triggerReliableDownload(urlOrBlob, filename) {
     isObjectUrl = true;
   }
 
-  // 1. Trigger standard browser anchor download
+  // 1. Trigger ONE clean standard browser anchor download (works natively on Chrome, Edge, Firefox, Safari & Mobile)
+  let anchorTriggered = false;
   try {
     const a = document.createElement('a');
     a.style.display = 'none';
@@ -3001,14 +3002,17 @@ function triggerReliableDownload(urlOrBlob, filename) {
     a.download = filename;
     document.body.appendChild(a);
     a.click();
+    anchorTriggered = true;
     setTimeout(() => {
       if (a.parentNode) a.parentNode.removeChild(a);
       if (isObjectUrl) URL.revokeObjectURL(href);
-    }, 8000);
-  } catch (e) {}
+    }, 10000);
+  } catch (e) {
+    anchorTriggered = false;
+  }
 
-  // 2. Also send to local portal_server.py (/api/download-file) so it is GUARANTEED to save directly into the user's Windows Downloads folder AND trigger native HTTP Content-Disposition attachment download!
-  if (window.location.protocol.startsWith('http')) {
+  // 2. Fallback to /api/download-file ONLY if standard browser anchor download failed (prevents duplicate double downloads!)
+  if (!anchorTriggered && window.location.protocol.startsWith('http')) {
     const sendToServer = (b64) => {
       if (!b64) return;
       fetch('./api/download-file', {
@@ -3023,7 +3027,6 @@ function triggerReliableDownload(urlOrBlob, filename) {
         .then(r => r.json())
         .then(res => {
           if (res && res.download_url) {
-            // Trigger native HTTP Content-Disposition attachment download via hidden iframe (works even when <a download> is ignored!)
             const dlFrame = document.createElement('iframe');
             dlFrame.style.display = 'none';
             dlFrame.src = res.download_url;
@@ -3031,9 +3034,6 @@ function triggerReliableDownload(urlOrBlob, filename) {
             setTimeout(() => {
               if (dlFrame.parentNode) dlFrame.parentNode.removeChild(dlFrame);
             }, 15000);
-          }
-          if (res && res.saved_path) {
-            showToast(`✅ Saved to Downloads Folder: ${res.filename}`);
           }
         })
         .catch(() => {});
