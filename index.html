@@ -39,7 +39,7 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="./portal-style.css?v=61">
+  <link rel="stylesheet" href="./portal-style.css?v=63">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
   <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
@@ -2329,6 +2329,186 @@
       </div>
     </div>
 
+    <!-- BUILT-IN APP 10: PDF EDITOR & PAGE STUDIO -->
+    <div id="pdfEditorAppContainer" class="pdf-editor-shell" style="display:none;">
+      <!-- LEFT SIDEBAR: UPLOAD, MERGE & PAGE THUMBNAILS -->
+      <aside class="pdf-ed-sidebar">
+        <div class="pdf-ed-side-head">
+          <div style="font-size:14.5px; font-weight:900; color:#0f172a;">📑 PDF Pages (<span id="pdfEdPageCount">0</span>)</div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+            <label class="btn btn-primary btn-sm" style="flex:1; justify-content:center; cursor:pointer; font-size:12px;">
+              📂 Open / Merge PDF
+              <input type="file" id="pdfEdFileInput" accept="application/pdf,image/*" multiple style="display:none;" onchange="pdfEditorHandleFiles(this.files); this.value='';">
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" style="font-size:12px;" onclick="pdfEditorAddBlankPage()" title="Insert Blank A4 Page">
+              ➕ Blank A4
+            </button>
+          </div>
+          <div style="font-size:11px; color:#64748b; margin-top:6px; line-height:1.35;">
+            Upload 1 or multiple PDFs / JPGs to edit, merge, reorder, rotate, add text, whiteout &amp; sign!
+          </div>
+        </div>
+
+        <div id="pdfEdThumbList" class="pdf-ed-thumb-list">
+          <div class="pdf-ed-empty-thumbs">
+            <div style="font-size:32px; margin-bottom:6px;">📄</div>
+            <div style="font-weight:800; color:#334155;">No PDF Loaded Yet</div>
+            <div style="font-size:11.5px; color:#64748b; margin-top:4px;">Click <strong>Open / Merge PDF</strong> above or <strong>Blank A4</strong> to start editing.</div>
+          </div>
+        </div>
+
+        <!-- Export Footer Controls -->
+        <div class="pdf-ed-export-box">
+          <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; color:#1e293b; cursor:pointer; margin-bottom:8px;">
+            <input type="checkbox" id="pdfEdAutoPageNumbers" onchange="pdfEditorRenderActivePage()">
+            Add Page Numbers (1 / N)
+          </label>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:8px;">
+            <span style="font-size:11.5px; font-weight:700; color:#475569;">Quality:</span>
+            <select id="pdfEdExportQuality" class="form-select" style="padding:4px 8px; font-size:12px; width:auto; flex:1;">
+              <option value="hd">✨ Print HD (Sharp)</option>
+              <option value="compact">📦 Compact Portal Size</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-success" style="width:100%; justify-content:center; margin-bottom:6px; font-weight:800;" onclick="pdfEditorExportPDF()">
+            📥 Download Edited PDF
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" style="width:100%; justify-content:center;" onclick="pdfEditorPrintDirect()">
+            🖨️ Direct Print All Pages
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN EDITOR WORKSPACE -->
+      <div class="pdf-ed-main">
+        <!-- TOP TOOL RIBBON -->
+        <div class="pdf-ed-toolbar">
+          <div class="pdf-ed-tool-group">
+            <button type="button" class="pdf-ed-tool-btn active" data-tool="select" onclick="pdfEditorSetTool('select')" title="Select, Move &amp; Resize Items">🖱️ Select</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="text" onclick="pdfEditorSetTool('text')" title="Click anywhere to type English / Tamil text">🔤 Text</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="whiteout" onclick="pdfEditorSetTool('whiteout')" title="Drag to cover/erase text with white box">⬜ Whiteout</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="pen" onclick="pdfEditorSetTool('pen')" title="Freehand Pen Draw">✏️ Pen</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="highlight" onclick="pdfEditorSetTool('highlight')" title="Yellow Highlighter">🖍️ Highlight</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="rect" onclick="pdfEditorSetTool('rect')" title="Draw Box / Border">▭ Box</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="check" onclick="pdfEditorSetTool('check')" title="Stamp ✓ Checkmark">✅ Tick ✓</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="date" onclick="pdfEditorSetTool('date')" title="Stamp Today's Date">📅 Date</button>
+            <button type="button" class="pdf-ed-tool-btn" onclick="pdfEditorOpenSignModal()" title="Draw Handwritten Signature">✍️ Sign</button>
+            <label class="pdf-ed-tool-btn" style="cursor:pointer;" title="Insert Photo, Stamp or Signature Image">
+              🖼️ Image
+              <input type="file" id="pdfEdInsertImgInput" accept="image/*" style="display:none;" onchange="pdfEditorInsertImageFile(this.files[0]); this.value='';">
+            </label>
+          </div>
+
+          <div class="pdf-ed-tool-group" style="margin-left:auto;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="pdfEditorUndo()" title="Undo (Ctrl+Z)">↩️ Undo</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="pdfEditorRedo()" title="Redo (Ctrl+Y)">↪️ Redo</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="pdfEditorRotateActive(90)" title="Rotate Current Page 90°">🔄 Rotate</button>
+            <button type="button" class="btn btn-danger btn-sm" id="pdfEdDeleteSelectedBtn" style="display:none;" onclick="pdfEditorDeleteSelected()">🗑️ Delete Item</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="pdfEditorClearPageEdits()" title="Clear all edits on this page">🧹 Clear Page</button>
+          </div>
+        </div>
+
+        <!-- CONTEXT PROPERTIES BAR (TEXT SIZE, COLOR, BOLD, ZOOM) -->
+        <div class="pdf-ed-props-bar">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <label style="font-size:12px; font-weight:800; color:#334155;">Color:</label>
+            <input type="color" id="pdfEdColorPicker" value="#0f172a" onchange="pdfEditorOnPropChange()" style="width:30px; height:26px; border:1px solid #cbd5e1; border-radius:6px; cursor:pointer;">
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="pdf-ed-swatch" style="background:#0f172a;" onclick="pdfEditorPickColor('#0f172a')" title="Black"></button>
+              <button type="button" class="pdf-ed-swatch" style="background:#1d4ed8;" onclick="pdfEditorPickColor('#1d4ed8')" title="Blue Ink"></button>
+              <button type="button" class="pdf-ed-swatch" style="background:#dc2626;" onclick="pdfEditorPickColor('#dc2626')" title="Red"></button>
+              <button type="button" class="pdf-ed-swatch" style="background:#15803d;" onclick="pdfEditorPickColor('#15803d')" title="Green"></button>
+            </div>
+
+            <span style="color:#cbd5e1;">|</span>
+            <label style="font-size:12px; font-weight:800; color:#334155;">Size:</label>
+            <input type="number" id="pdfEdFontSize" value="22" min="8" max="120" onchange="pdfEditorOnPropChange()" style="width:58px; padding:3px 6px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px; font-weight:700;">
+
+            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:800; color:#334155; cursor:pointer;">
+              <input type="checkbox" id="pdfEdBoldToggle" checked onchange="pdfEditorOnPropChange()"> Bold
+            </label>
+
+            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:800; color:#334155; cursor:pointer;" title="Adds a solid white background behind text to cleanly cover old text">
+              <input type="checkbox" id="pdfEdTextBgToggle" onchange="pdfEditorOnPropChange()"> White BG
+            </label>
+
+            <span style="color:#cbd5e1;">|</span>
+            <label style="font-size:12px; font-weight:800; color:#334155;">Pen Width:</label>
+            <input type="range" id="pdfEdStrokeWidth" min="1" max="18" value="3" style="width:68px;" oninput="pdfEditorOnPropChange()">
+          </div>
+
+          <div style="display:flex; align-items:center; gap:6px; margin-left:auto;">
+            <span id="pdfEdToolHint" style="font-size:11.5px; font-weight:700; color:#0369a1; background:#e0f2fe; padding:3px 10px; border-radius:999px;">
+              🖱️ Click any added item to drag or resize
+            </span>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;" onclick="pdfEditorZoom(-0.15)">➖</button>
+            <span id="pdfEdZoomLbl" style="font-size:12px; font-weight:800; min-width:44px; text-align:center;">100%</span>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;" onclick="pdfEditorZoom(0.15)">➕</button>
+          </div>
+        </div>
+
+        <!-- INLINE SELECTED TEXT QUICK-EDIT BAR (Shows when a Text item is selected) -->
+        <div id="pdfEdTextEditStrip" style="display:none; background:#fefce8; border-bottom:1.5px solid #facc15; padding:7px 14px; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:12px; font-weight:900; color:#854d0e;">✏️ Edit Selected Text (English / தமிழ்):</span>
+          <input type="text" id="pdfEdSelectedTextInput" class="form-input" style="flex:1; min-width:220px; padding:5px 10px; font-size:13.5px; font-weight:700;"
+            placeholder="Type text here..." oninput="pdfEditorUpdateSelectedText(this.value)">
+          <button type="button" class="btn btn-success btn-sm" onclick="pdfEditorDeselect()">✅ Done</button>
+        </div>
+
+        <!-- INTERACTIVE DARK CANVAS STAGE (Auto-protected by Demo & Low-Wallet Watermark Engine!) -->
+        <div id="pdfEdDarkStage" class="preview-dark-stage pdf-ed-stage">
+          <div id="pdfEdDropPlaceholder" class="pdf-ed-dropzone"
+            ondragover="event.preventDefault(); this.classList.add('dragover');"
+            ondragleave="this.classList.remove('dragover');"
+            ondrop="event.preventDefault(); this.classList.remove('dragover'); pdfEditorHandleFiles(event.dataTransfer.files);">
+            <div style="font-size:52px; margin-bottom:10px;">📝</div>
+            <h3 style="font-size:20px; font-weight:900; color:#ffffff; margin-bottom:6px;">RAGAI All-in-One PDF Editor &amp; Page Studio</h3>
+            <p style="font-size:13.5px; color:#cbd5e1; max-width:520px; margin:0 auto 16px; line-height:1.5;">
+              Edit any PDF directly in your browser — <strong>Add English / Tamil Text, Whiteout Mistakes, Draw Signature, Insert Photos, Merge Multiple PDFs, Reorder, Rotate &amp; Delete Pages!</strong>
+            </p>
+            <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+              <label class="btn btn-success btn-lg" style="cursor:pointer;">
+                📂 Upload PDF / Image to Edit
+                <input type="file" accept="application/pdf,image/*" multiple style="display:none;" onchange="pdfEditorHandleFiles(this.files); this.value='';">
+              </label>
+              <button type="button" class="btn btn-outline btn-lg" style="color:#fff; border-color:rgba(255,255,255,0.45); background:rgba(255,255,255,0.1);" onclick="pdfEditorAddBlankPage()">
+                📄 Start with Blank A4 Page
+              </button>
+            </div>
+          </div>
+
+          <div id="pdfEdCanvasWrap" style="display:none; position:relative; margin:auto; box-shadow:0 16px 40px rgba(0,0,0,0.55); background:#ffffff; border-radius:4px;">
+            <canvas id="pdfEdMainCanvas" style="display:block; cursor:default; touch-action:none;"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIVE SIGNATURE PAD MODAL FOR PDF EDITOR -->
+    <div id="pdfEdSignModal" class="modal-overlay">
+      <div class="modal-box" style="max-width:520px;">
+        <div class="modal-header">
+          <h3>✍️ Draw Signature to Insert on PDF</h3>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('pdfEdSignModal')">✖ Close</button>
+        </div>
+        <p style="font-size:12.5px; color:#64748b; margin-bottom:10px;">
+          Sign smoothly inside the white box using your mouse or touchscreen. It will be placed as a transparent signature on the current PDF page!
+        </p>
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+          <span style="font-size:12px; font-weight:800;">Ink Color:</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="pdfEditorSetSignColor('#0f172a')">⚫ Black</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="pdfEditorSetSignColor('#1d4ed8')">🔵 Blue Ink</button>
+          <button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;" onclick="pdfEditorClearSignPad()">🧹 Clear</button>
+        </div>
+        <canvas id="pdfEdSignCanvas" width="460" height="190"
+          style="width:100%; height:190px; background:#ffffff; border:2px dashed #94a3b8; border-radius:12px; cursor:crosshair; touch-action:none; display:block;"></canvas>
+        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:14px;">
+          <button type="button" class="btn btn-outline" onclick="closeModal('pdfEdSignModal')">Cancel</button>
+          <button type="button" class="btn btn-success" onclick="pdfEditorInsertDrawnSignature()">✅ Insert Signature on PDF</button>
+        </div>
+      </div>
+    </div>
+
     <!-- IDEA 3: SMART AUTO-DETECT + DUAL DRAGGABLE & RESIZABLE BOX CROPPER MODAL -->
     <div id="idPdfCropModal" class="modal-overlay">
       <div class="modal-box wide" style="max-width:1060px;">
@@ -3235,7 +3415,8 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=62"></script>
+  <script src="./pdf-editor-studio.js?v=63"></script>
+  <script src="./portal-main.js?v=63"></script>
 </body>
 
 </html>
