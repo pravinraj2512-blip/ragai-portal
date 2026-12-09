@@ -125,6 +125,19 @@ const DEFAULT_SETTINGS = {
       url: '',
       distributorCost: 5,
       retailerCost: 10
+    },
+    {
+      id: 'pdf-editor',
+      title: 'All-in-One PDF Editor & Page Studio',
+      desc: 'Edit any PDF live — Add English/Tamil Text, Whiteout Mistakes, Draw Signature, Insert Photos, Merge PDFs, Reorder, Rotate & Delete Pages.',
+      icon: '📝',
+      category: 'pdf',
+      bg: '#fee2e2',
+      type: 'builtin-pdf-editor',
+      url: '',
+      clickCost: 10,
+      distributorCost: 5,
+      retailerCost: 10
     }
   ]
 };
@@ -1037,7 +1050,7 @@ function getAppCategoryInfo(app) {
   const cat = app.category || (
     (app.id === 'a4-collage' || app.id === 'passport-photo') ? 'photo' :
     (app.id === 'smart-card' || app.id === 'pan-photo-sign-resizer') ? 'idcard' :
-    (app.id === 'doc-scanner' || app.id === 'pdf-compressor' || app.id === 'pdf-jpg-converter') ? 'pdf' :
+    (app.id === 'doc-scanner' || app.id === 'pdf-compressor' || app.id === 'pdf-jpg-converter' || app.id === 'pdf-editor') ? 'pdf' :
     (app.id === 'tamil-jathagam') ? 'astro' : 'idcard'
   );
   const labels = {
@@ -1343,6 +1356,39 @@ function getAppVisualIllustrationSvg(app) {
     </svg>`;
   }
 
+  // 10. ALL-IN-ONE PDF EDITOR & PAGE STUDIO — Crimson/Rose gradient + crisp A4 PDF page with yellow highlight, pen & signature
+  if (id === 'pdf-editor' || type === 'builtin-pdf-editor') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gPdfEd" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#881337"/><stop offset="55%" stop-color="#e11d48"/><stop offset="100%" stop-color="#fb7185"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gPdfEd)"/>
+      <circle cx="48" cy="24" r="56" fill="rgba(255,255,255,0.08)"/>
+      <circle cx="322" cy="132" r="54" fill="rgba(255,255,255,0.08)"/>
+      <!-- Back Merged Page -->
+      <rect x="86" y="20" width="96" height="112" rx="7" fill="#ffe4e6" opacity="0.72" transform="rotate(-6 134 76)"/>
+      <!-- Main Editable PDF Document -->
+      <rect x="116" y="14" width="124" height="122" rx="8" fill="#ffffff" filter="drop-shadow(0 6px 12px rgba(15,23,42,0.35))"/>
+      <rect x="128" y="24" width="38" height="14" rx="4" fill="#e11d48"/>
+      <text x="147" y="34" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="900" font-size="9">PDF</text>
+      <rect x="172" y="27" width="54" height="7" rx="3" fill="#0f172a"/>
+      <!-- Highlighted text line -->
+      <rect x="128" y="47" width="98" height="11" rx="3" fill="#fef08a"/>
+      <rect x="132" y="50" width="84" height="5" rx="2" fill="#1e293b"/>
+      <!-- Whiteout + edited lines -->
+      <rect x="128" y="65" width="92" height="5" rx="2.5" fill="#64748b"/>
+      <rect x="128" y="76" width="76" height="5" rx="2.5" fill="#94a3b8"/>
+      <!-- Handwritten Blue Signature -->
+      <path d="M132 108 C142 94, 152 114, 164 100 C172 92, 180 112, 198 102" fill="none" stroke="#1d4ed8" stroke-width="3" stroke-linecap="round"/>
+      <line x1="128" y1="118" x2="210" y2="118" stroke="#cbd5e1" stroke-width="1.5"/>
+      <!-- Floating Edit Pencil Badge -->
+      <circle cx="246" cy="96" r="24" fill="#0f172a" stroke="#fde047" stroke-width="3"/>
+      <path d="M236 105 L240 93 L253 80 L260 87 L247 100 Z" fill="#fde047"/>
+      <rect x="268" y="22" width="74" height="24" rx="12" fill="rgba(15,23,42,0.55)" stroke="rgba(255,255,255,0.4)"/>
+      <text x="305" y="38" text-anchor="middle" fill="#fde047" font-family="Arial,sans-serif" font-weight="900" font-size="10">EDIT + SIGN</text>
+    </svg>`;
+  }
+
   // Fallback for any Future Custom App added by Master Admin
   return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
     <defs>
@@ -1581,8 +1627,8 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
 // =========================================================================
 function openPortalApplication(appId) {
   let app = portalSettings.apps.find(a => a.id === appId || a.type === appId);
-  if (!app && appId === 'id-card-print-studio') {
-    app = DEFAULT_SETTINGS.apps.find(a => a.id === 'id-card-print-studio');
+  if (!app && (appId === 'id-card-print-studio' || appId === 'pdf-editor')) {
+    app = DEFAULT_SETTINGS.apps.find(a => a.id === appId);
     if (app) portalSettings.apps.push(JSON.parse(JSON.stringify(app)));
   }
   if (!app) return;
@@ -1617,6 +1663,8 @@ function openPortalApplication(appId) {
   if (panResizerEl) panResizerEl.style.display = 'none';
   const idCardStudioEl = document.getElementById('idCardPrinterAppContainer');
   if (idCardStudioEl) idCardStudioEl.style.display = 'none';
+  const pdfEditorEl = document.getElementById('pdfEditorAppContainer');
+  if (pdfEditorEl) pdfEditorEl.style.display = 'none';
 
   const frame = document.getElementById('portalAppFrame');
   frame.src = 'about:blank';
@@ -1645,6 +1693,9 @@ function openPortalApplication(appId) {
   } else if (app.type === 'builtin-idcard-studio') {
     if (idCardStudioEl) idCardStudioEl.style.display = 'grid';
     initIdCardStudioApp();
+  } else if (app.type === 'builtin-pdf-editor') {
+    if (pdfEditorEl) pdfEditorEl.style.display = 'grid';
+    if (typeof initPdfEditorApp === 'function') initPdfEditorApp();
   }
 }
 
