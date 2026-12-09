@@ -8969,27 +8969,27 @@ window.addEventListener('DOMContentLoaded', () => {
 // =========================================================================
 // APP #10: RAGAI ALL-IN-ONE PDF EDITOR & PAGE STUDIO (100% Browser-Side)
 // Supports: Multi-PDF Merge, Image-to-Page, Blank A4, Reorder, Rotate,
-// Delete, Duplicate, English & Tamil Text, Whiteout Eraser, Freehand Pen,
-// Yellow Highlighter, Shapes, Tick & Date Stamps, Image/Photo Insert,
-// Live Handwritten Signature Pad, Undo/Redo, Page Numbers, HD PDF Export & Print
+// Delete, Duplicate, Auto Font Match & Click-to-Edit Existing PDF Text,
+// English & Tamil Text, Whiteout Eraser, Freehand Pen, Yellow Highlighter,
+// Shapes, Tick & Date Stamps, Image/Photo Insert, Live Signature Pad,
+// Undo/Redo, Auto Page Numbers, HD PDF Export & Direct Print
 // =========================================================================
 
 const pdfEdState = {
   initialized: false,
-  pages: [],           // [{ id, baseCanvas, width, height, rotation, items: [], undoStack: [], redoStack: [], thumbUrl }]
+  pages: [],           // [{ id, baseCanvas, width, height, rotation, textBlocks: [], items: [], undoStack: [], redoStack: [], thumbUrl }]
   activeIdx: -1,
-  tool: 'select',      // select | text | whiteout | pen | highlight | rect | check | date
+  tool: 'select',      // select | edit_pdf_text | text | whiteout | pen | highlight | rect | check | date
   selectedItemId: null,
+  hoverTextBlockIdx: -1,
   zoom: 1.0,
   fileNameBase: 'Edited_Document',
-  // Interactive pointer drag state
   dragging: false,
   dragMode: null,      // 'move' | 'resize' | 'draw_box' | 'draw_pen'
   dragStartX: 0,
   dragStartY: 0,
   dragOrigItem: null,
   draftItem: null,
-  // Signature pad state
   signColor: '#0f172a',
   signDrawing: false,
   signHasInk: false
@@ -9017,7 +9017,6 @@ function initPdfEditorApp() {
       canvas.addEventListener('dblclick', pdfEdOnDoubleClick);
     }
 
-    // Init Signature Pad events
     const sCan = document.getElementById('pdfEdSignCanvas');
     if (sCan) {
       sCan.addEventListener('pointerdown', pdfEdSignDown);
@@ -9025,7 +9024,6 @@ function initPdfEditorApp() {
       window.addEventListener('pointerup', pdfEdSignUp);
     }
 
-    // Keyboard shortcuts (Delete, Ctrl+Z, Ctrl+Y) only while PDF Editor container is visible
     document.addEventListener('keydown', (e) => {
       const wrap = document.getElementById('pdfEditorAppContainer');
       if (!wrap || wrap.style.display === 'none') return;
@@ -9104,6 +9102,165 @@ function pdfEditorRedo() {
 }
 
 // =========================================================================
+// AUTO FONT DETECTION & PDF TEXT BLOCK EXTRACTION
+// =========================================================================
+function pdfEdClassifyFont(str, rawFontName, styleFamily) {
+  const hasTamil = /[\u0B80-\u0BFF]/.test(str || '');
+  const fn = `${rawFontName || ''} ${styleFamily || ''}`.toLowerCase();
+  const bold = /bold|black|heavy|demi|semi|medi|bd\b|-b\b/.test(fn);
+  const italic = /italic|oblique|-it\b|slant/.test(fn);
+
+  let fontFamily = "Arial, Helvetica, sans-serif";
+  let fontLabel = "Arial / Sans";
+
+  if (hasTamil) {
+    if (/tam003|bamini|latha/.test(fn)) {
+      fontFamily = "'TAM003', 'Noto Sans Tamil', sans-serif";
+      fontLabel = "TAM003 Tamil";
+    } else {
+      fontFamily = "'Noto Sans Tamil', 'Nirmala UI', sans-serif";
+      fontLabel = "Noto Sans Tamil";
+    }
+  } else if (/courier|mono|consolas|fixed|typewriter/.test(fn)) {
+    fontFamily = "'Courier New', Consolas, monospace";
+    fontLabel = "Courier (Mono)";
+  } else if ((/times|serif|georgia|garamond|cambria|palatino|minion|roman|book/.test(fn)) && !/sans/.test(fn)) {
+    fontFamily = "'Times New Roman', Georgia, serif";
+    fontLabel = "Times New Roman";
+  } else if (/calibri|segoe|verdana|tahoma/.test(fn)) {
+    fontFamily = "Calibri, 'Segoe UI', Arial, sans-serif";
+    fontLabel = "Calibri / Segoe";
+  }
+
+  return { fontFamily, fontLabel, bold, italic };
+}
+
+function pdfEdRgbToHex(r, g, b) {
+  const toHex = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function pdfEdSampleBlockColors(baseCanvas, x, y, w, h) {
+  try {
+    const ctx = baseCanvas.getContext('2d', { willReadFrequently: true });
+    const sx = Math.max(0, Math.floor(x - 3));
+    const sy = Math.max(0, Math.floor(y - 3));
+    const sw = Math.min(baseCanvas.width - sx, Math.max(4, Math.ceil(w + 6)));
+    const sh = Math.min(baseCanvas.height - sy, Math.max(4, Math.ceil(h + 6)));
+    if (sw <= 0 || sh <= 0) return { bgColor: '#ffffff', textColor: '#0f172a' };
+
+    const imgData = ctx.getImageData(sx, sy, sw, sh).data;
+    // Sample lightest 20% pixels -> background color; darkest 10% pixels -> ink color!
+    const pixels = [];
+    const step = Math.max(1, Math.floor((sw * sh) / 350));
+    for (let i = 0; i < sw * sh; i += step) {
+      const o = i * 4;
+      const r = imgData[o], g = imgData[o + 1], b = imgData[o + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      pixels.push({ r, g, b, lum });
+    }
+    if (pixels.length < 4) return { bgColor: '#ffffff', textColor: '#0f172a' };
+    pixels.sort((a, b) => a.lum - b.lum);
+
+    // Lightest pixel median for clean background match
+    const bgSlice = pixels.slice(Math.floor(pixels.length * 0.80));
+    const bgAvg = bgSlice.reduce((acc, p) => ({ r: acc.r + p.r, g: acc.g + p.g, b: acc.b + p.b }), { r: 0, g: 0, b: 0 });
+    const bgR = bgAvg.r / bgSlice.length, bgG = bgAvg.g / bgSlice.length, bgB = bgAvg.b / bgSlice.length;
+    const bgColor = (bgR > 242 && bgG > 242 && bgB > 242) ? '#ffffff' : pdfEdRgbToHex(bgR, bgG, bgB);
+
+    // Darkest pixel average for ink color
+    const inkSlice = pixels.slice(0, Math.max(2, Math.floor(pixels.length * 0.10)));
+    const inkAvg = inkSlice.reduce((acc, p) => ({ r: acc.r + p.r, g: acc.g + p.g, b: acc.b + p.b }), { r: 0, g: 0, b: 0 });
+    const iR = inkAvg.r / inkSlice.length, iG = inkAvg.g / inkSlice.length, iB = inkAvg.b / inkSlice.length;
+    const textColor = (iR < 55 && iG < 55 && iB < 55) ? '#0f172a' : pdfEdRgbToHex(iR, iG, iB);
+
+    return { bgColor, textColor };
+  } catch (e) {
+    return { bgColor: '#ffffff', textColor: '#0f172a' };
+  }
+}
+
+async function pdfEdExtractTextBlocks(pdfPage, vp, baseCanvas) {
+  try {
+    const tc = await pdfPage.getTextContent();
+    if (!tc || !Array.isArray(tc.items) || tc.items.length === 0) return [];
+    const styles = tc.styles || {};
+    const rawSpans = [];
+
+    for (const item of tc.items) {
+      const str = (item.str || '');
+      if (!str.trim()) continue;
+      // Convert PDF coordinates to viewport canvas coordinates
+      let tx = item.transform;
+      if (window.pdfjsLib && window.pdfjsLib.Util && window.pdfjsLib.Util.transform) {
+        tx = window.pdfjsLib.Util.transform(vp.transform, item.transform);
+      }
+      const fontSize = Math.max(8, Math.round(Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 14));
+      const x = tx[4];
+      const baselineY = tx[5];
+      const y = baselineY - fontSize * 0.92;
+      const w = Math.max(fontSize * 0.6, (item.width || 0) * vp.scale);
+      const h = Math.max(fontSize * 1.18, (item.height || 0) * vp.scale || fontSize * 1.18);
+
+      const stObj = styles[item.fontName] || {};
+      const fontMeta = pdfEdClassifyFont(str, item.fontName, stObj.fontFamily);
+      rawSpans.push({
+        text: str,
+        x, y, w, h,
+        fontSize,
+        fontFamily: fontMeta.fontFamily,
+        fontLabel: fontMeta.fontLabel,
+        bold: fontMeta.bold,
+        italic: fontMeta.italic
+      });
+    }
+
+    // Sort top-to-bottom, left-to-right and merge spans belonging to the same visual line/field
+    rawSpans.sort((a, b) => {
+      if (Math.abs(a.y - b.y) <= Math.min(a.fontSize, b.fontSize) * 0.45) return a.x - b.x;
+      return a.y - b.y;
+    });
+
+    const blocks = [];
+    for (const sp of rawSpans) {
+      const prev = blocks.length > 0 ? blocks[blocks.length - 1] : null;
+      const sameLine = prev &&
+        Math.abs(sp.y - prev.y) <= Math.min(sp.fontSize, prev.fontSize) * 0.45 &&
+        Math.abs(sp.fontSize - prev.fontSize) <= 3 &&
+        (sp.x - (prev.x + prev.w)) >= -sp.fontSize * 0.5 &&
+        (sp.x - (prev.x + prev.w)) <= sp.fontSize * 1.45;
+
+      if (sameLine) {
+        const gap = sp.x - (prev.x + prev.w);
+        const needSpace = gap > sp.fontSize * 0.18 && !prev.text.endsWith(' ') && !sp.text.startsWith(' ');
+        prev.text += (needSpace ? ' ' : '') + sp.text;
+        const rightEdge = Math.max(prev.x + prev.w, sp.x + sp.w);
+        prev.w = rightEdge - prev.x;
+        prev.h = Math.max(prev.h, sp.h);
+        if (/[\u0B80-\u0BFF]/.test(sp.text)) {
+          prev.fontFamily = sp.fontFamily;
+          prev.fontLabel = sp.fontLabel;
+        }
+      } else {
+        blocks.push(Object.assign({}, sp));
+      }
+    }
+
+    // Sample background & ink colors for each clean text block
+    for (const blk of blocks) {
+      blk.text = blk.text.trim();
+      const colors = pdfEdSampleBlockColors(baseCanvas, blk.x, blk.y, blk.w, blk.h);
+      blk.bgColor = colors.bgColor;
+      blk.color = colors.textColor;
+    }
+    return blocks.filter(b => b.text.length > 0);
+  } catch (e) {
+    console.warn('PDF text extraction notice:', e);
+    return [];
+  }
+}
+
+// =========================================================================
 // FILE LOADING: MULTI-PDF MERGE, IMAGE IMPORT & BLANK A4 PAGE
 // =========================================================================
 async function pdfEditorHandleFiles(fileList) {
@@ -9115,7 +9272,8 @@ async function pdfEditorHandleFiles(fileList) {
   }
 
   let addedPages = 0;
-  pdfEdToast(`⏳ Loading ${files.length} file(s) into PDF Editor...`, '#0284c7');
+  let totalDetectedLines = 0;
+  pdfEdToast(`⏳ Loading ${files.length} file(s) & detecting PDF fonts...`, '#0284c7');
 
   for (const file of files) {
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
@@ -9149,7 +9307,6 @@ async function pdfEditorHandleFiles(fileList) {
         for (let p = 1; p <= total; p++) {
           const pdfPage = await pdfDoc.getPage(p);
           const baseVp = pdfPage.getViewport({ scale: 1.0 });
-          // Target ~1240px width (crisp 150-200 DPI A4 editing without sluggish lag)
           const targetScale = Math.min(2.4, Math.max(1.4, 1240 / Math.max(300, baseVp.width)));
           const vp = pdfPage.getViewport({ scale: targetScale });
           const c = document.createElement('canvas');
@@ -9160,12 +9317,16 @@ async function pdfEditorHandleFiles(fileList) {
           ctx.fillRect(0, 0, c.width, c.height);
           await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
 
+          const textBlocks = await pdfEdExtractTextBlocks(pdfPage, vp, c);
+          totalDetectedLines += textBlocks.length;
+
           pdfEdState.pages.push({
             id: pdfEdNextId(),
             baseCanvas: c,
             width: c.width,
             height: c.height,
             rotation: 0,
+            textBlocks,
             items: [],
             undoStack: [],
             redoStack: [],
@@ -9196,6 +9357,7 @@ async function pdfEditorHandleFiles(fileList) {
           width: c.width,
           height: c.height,
           rotation: 0,
+          textBlocks: [],
           items: [],
           undoStack: [],
           redoStack: [],
@@ -9212,8 +9374,13 @@ async function pdfEditorHandleFiles(fileList) {
     if (pdfEdState.activeIdx < 0) pdfEdState.activeIdx = 0;
     pdfEdState.selectedItemId = null;
     pdfEditorRenderThumbs();
-    pdfEditorRenderActivePage();
-    pdfEdToast(`✅ Loaded ${addedPages} page(s)! Total pages: ${pdfEdState.pages.length}`);
+    if (totalDetectedLines > 0) {
+      pdfEditorSetTool('edit_pdf_text');
+      pdfEdToast(`🪄 Loaded ${addedPages} page(s) & detected ${totalDetectedLines} editable text lines with Auto Font Match! Click any line to edit!`);
+    } else {
+      pdfEditorRenderActivePage();
+      pdfEdToast(`✅ Loaded ${addedPages} page(s)! (Scanned image PDF — use Whiteout + Add Text or pick a Font)`);
+    }
   }
 }
 
@@ -9234,7 +9401,7 @@ function pdfEdLoadImageFromFile(file) {
 function pdfEditorAddBlankPage() {
   const c = document.createElement('canvas');
   c.width = 1240;
-  c.height = 1754; // Exact A4 ratio
+  c.height = 1754;
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, c.width, c.height);
@@ -9245,6 +9412,7 @@ function pdfEditorAddBlankPage() {
     width: c.width,
     height: c.height,
     rotation: 0,
+    textBlocks: [],
     items: [],
     undoStack: [],
     redoStack: [],
@@ -9264,6 +9432,7 @@ function pdfEditorSelectPage(idx) {
   if (idx < 0 || idx >= pdfEdState.pages.length) return;
   pdfEdState.activeIdx = idx;
   pdfEdState.selectedItemId = null;
+  pdfEdState.hoverTextBlockIdx = -1;
   pdfEdSyncSelectedUI();
   pdfEditorRenderThumbs();
   pdfEditorRenderActivePage();
@@ -9298,6 +9467,7 @@ function pdfEditorDuplicatePage(idx) {
     width: src.width,
     height: src.height,
     rotation: src.rotation,
+    textBlocks: (src.textBlocks || []).map(b => Object.assign({}, b)),
     items: clonedItems,
     undoStack: [],
     redoStack: [],
@@ -9327,7 +9497,6 @@ function pdfEditorDeletePage(idx) {
 function pdfEditorRotatePage(idx, degDelta) {
   const page = pdfEdState.pages[idx];
   if (!page) return;
-  // Physically rotate baseCanvas so coordinates stay simple & crisp!
   const src = page.baseCanvas;
   const rot = ((degDelta % 360) + 360) % 360;
   const c = document.createElement('canvas');
@@ -9346,6 +9515,7 @@ function pdfEditorRotatePage(idx, degDelta) {
   page.baseCanvas = c;
   page.width = c.width;
   page.height = c.height;
+  page.textBlocks = []; // Reset text overlay positions after physical rotation
   page.thumbUrl = c.toDataURL('image/jpeg', 0.55);
   pdfEditorRenderThumbs();
   if (idx === pdfEdState.activeIdx) pdfEditorRenderActivePage();
@@ -9414,12 +9584,14 @@ function pdfEdRefreshActiveThumb() {
 // =========================================================================
 function pdfEditorSetTool(toolName) {
   pdfEdState.tool = toolName;
+  pdfEdState.hoverTextBlockIdx = -1;
   document.querySelectorAll('.pdf-ed-tool-btn[data-tool]').forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-tool') === toolName);
   });
   const hints = {
-    select: '🖱️ Click any item to drag, resize or edit text',
-    text: '🔤 Click anywhere on the page to place English / Tamil text',
+    select: '🖱️ Click any added item to drag, resize or edit text',
+    edit_pdf_text: '🪄 Click any blue-boxed PDF text line to edit in-place with Auto Font Match!',
+    text: '🔤 Click anywhere to add English / Tamil text (Auto-Matches nearest PDF font!)',
     whiteout: '⬜ Drag across any text or mistake to cover it cleanly with white',
     pen: '✏️ Drag freely on the page to draw or write',
     highlight: '🖍️ Drag across text to highlight in soft yellow',
@@ -9432,8 +9604,9 @@ function pdfEditorSetTool(toolName) {
 
   const canvas = document.getElementById('pdfEdMainCanvas');
   if (canvas) {
-    canvas.style.cursor = toolName === 'select' ? 'default' : (toolName === 'text' ? 'text' : 'crosshair');
+    canvas.style.cursor = toolName === 'select' ? 'default' : ((toolName === 'text' || toolName === 'edit_pdf_text') ? 'text' : 'crosshair');
   }
+  pdfEditorRenderActivePage();
 }
 
 function pdfEditorPickColor(hex) {
@@ -9445,10 +9618,39 @@ function pdfEditorPickColor(hex) {
 function pdfEditorGetProps() {
   return {
     color: document.getElementById('pdfEdColorPicker')?.value || '#0f172a',
+    fontFamily: document.getElementById('pdfEdFontFamily')?.value || 'auto',
     fontSize: Math.max(8, Math.min(120, Number(document.getElementById('pdfEdFontSize')?.value || 22))),
     bold: Boolean(document.getElementById('pdfEdBoldToggle')?.checked),
+    italic: Boolean(document.getElementById('pdfEdItalicToggle')?.checked),
     whiteBg: Boolean(document.getElementById('pdfEdTextBgToggle')?.checked),
     strokeWidth: Math.max(1, Math.min(24, Number(document.getElementById('pdfEdStrokeWidth')?.value || 3)))
+  };
+}
+
+function pdfEdFindNearestBlockStyle(page, pt) {
+  const blocks = (page && page.textBlocks) ? page.textBlocks : [];
+  if (!blocks.length) {
+    return { fontFamily: "'Noto Sans Tamil', 'Nirmala UI', Arial, sans-serif", fontSize: null, bold: null, italic: null, bgColor: '#ffffff' };
+  }
+  let best = blocks[0];
+  let bestDist = Infinity;
+  for (const b of blocks) {
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const d = Math.hypot(pt.x - cx, pt.y - cy);
+    if (d < bestDist) {
+      bestDist = d;
+      best = b;
+    }
+  }
+  return {
+    fontFamily: best.fontFamily,
+    fontLabel: best.fontLabel,
+    fontSize: best.fontSize,
+    bold: best.bold,
+    italic: best.italic,
+    color: best.color,
+    bgColor: best.bgColor || '#ffffff'
   };
 }
 
@@ -9462,7 +9664,11 @@ function pdfEditorOnPropChange() {
     it.color = props.color;
     it.fontSize = props.fontSize;
     it.bold = props.bold;
+    it.italic = props.italic;
     it.whiteBg = props.whiteBg;
+    if (props.fontFamily && props.fontFamily !== 'auto') {
+      it.fontFamily = props.fontFamily;
+    }
   } else if (it.type === 'rect' || it.type === 'pen') {
     it.color = props.color;
     it.strokeWidth = props.strokeWidth;
@@ -9500,6 +9706,10 @@ function pdfEditorUpdateSelectedText(val) {
   const it = page.items.find(x => x.id === pdfEdState.selectedItemId);
   if (!it || (it.type !== 'text' && it.type !== 'date')) return;
   it.text = val;
+  // Auto-switch to Tamil font if user starts typing Tamil characters!
+  if (/[\u0B80-\u0BFF]/.test(val) && (!it.fontFamily || !/tamil|tam003/i.test(it.fontFamily))) {
+    it.fontFamily = "'Noto Sans Tamil', 'Nirmala UI', sans-serif";
+  }
   pdfEditorRenderActivePage();
 }
 
@@ -9513,16 +9723,21 @@ function pdfEdSyncSelectedUI() {
   if (delBtn) delBtn.style.display = it ? 'inline-flex' : 'none';
   if (it && (it.type === 'text' || it.type === 'date')) {
     if (txtStrip) txtStrip.style.display = 'flex';
-    if (txtInput) {
-      txtInput.value = it.text || '';
-    }
+    if (txtInput) txtInput.value = it.text || '';
     const cEl = document.getElementById('pdfEdColorPicker');
+    const fEl = document.getElementById('pdfEdFontFamily');
     const sEl = document.getElementById('pdfEdFontSize');
     const bEl = document.getElementById('pdfEdBoldToggle');
+    const iEl = document.getElementById('pdfEdItalicToggle');
     const wEl = document.getElementById('pdfEdTextBgToggle');
     if (cEl && it.color) cEl.value = it.color;
+    if (fEl && it.fontFamily) {
+      const optExists = Array.from(fEl.options).some(o => o.value === it.fontFamily);
+      fEl.value = optExists ? it.fontFamily : 'auto';
+    }
     if (sEl && it.fontSize) sEl.value = it.fontSize;
     if (bEl) bEl.checked = Boolean(it.bold);
+    if (iEl) iEl.checked = Boolean(it.italic);
     if (wEl) wEl.checked = Boolean(it.whiteBg);
   } else {
     if (txtStrip) txtStrip.style.display = 'none';
@@ -9532,6 +9747,16 @@ function pdfEdSyncSelectedUI() {
 // =========================================================================
 // RENDER ENGINE (CANVAS & CLEAN EXPORT)
 // =========================================================================
+function pdfEdBuildCssFont(it) {
+  const fs = it.fontSize || 24;
+  const weight = it.bold ? '700' : '400';
+  const style = it.italic ? 'italic ' : '';
+  const fam = (it.fontFamily && it.fontFamily !== 'auto')
+    ? it.fontFamily
+    : "'Noto Sans Tamil', 'Nirmala UI', Arial, sans-serif";
+  return `${style}${weight} ${fs}px ${fam}`;
+}
+
 function pdfEdMeasureItemBox(ctx, it) {
   if (it.type === 'whiteout' || it.type === 'rect' || it.type === 'image') {
     const x = Math.min(it.x, it.x + it.w);
@@ -9541,10 +9766,11 @@ function pdfEdMeasureItemBox(ctx, it) {
   if (it.type === 'text' || it.type === 'check' || it.type === 'date') {
     const fs = it.fontSize || 24;
     ctx.save();
-    ctx.font = `${it.bold ? '700' : '400'} ${fs}px "Noto Sans Tamil", "Nirmala UI", Arial, sans-serif`;
-    const txt = it.text || 'Text';
-    const w = Math.max(32, ctx.measureText(txt).width + 14);
-    const h = Math.round(fs * 1.32);
+    ctx.font = pdfEdBuildCssFont(it);
+    const txt = it.text || '';
+    const textW = ctx.measureText(txt || ' ').width + 10;
+    const w = Math.max(it.coverW || 0, Math.max(28, textW));
+    const h = Math.max(it.coverH || 0, Math.round(fs * 1.28));
     ctx.restore();
     return { x: it.x, y: it.y, w, h };
   }
@@ -9580,13 +9806,13 @@ function pdfEdDrawItem(ctx, it) {
     const fs = it.fontSize || 24;
     const b = pdfEdMeasureItemBox(ctx, it);
     if (it.whiteBg) {
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = it.bgColor || '#ffffff';
       ctx.fillRect(b.x - 3, b.y - 2, b.w + 6, b.h + 4);
     }
-    ctx.font = `${it.bold ? '700' : '400'} ${fs}px "Noto Sans Tamil", "Nirmala UI", Arial, sans-serif`;
+    ctx.font = pdfEdBuildCssFont(it);
     ctx.fillStyle = it.color || '#0f172a';
     ctx.textBaseline = 'top';
-    ctx.fillText(it.text || '', it.x + 5, it.y + Math.round(fs * 0.14));
+    ctx.fillText(it.text || '', it.x + 2, it.y + Math.round(fs * 0.10));
   } else if ((it.type === 'pen' || it.type === 'highlight') && it.points && it.points.length > 0) {
     ctx.beginPath();
     ctx.lineCap = 'round';
@@ -9610,7 +9836,7 @@ function pdfEdDrawItem(ctx, it) {
   ctx.restore();
 }
 
-function pdfEdRenderPageToOffscreenCanvas(page, pageIndex, showSelectionHandles) {
+function pdfEdRenderPageToOffscreenCanvas(page, pageIndex, showInteractiveOverlays) {
   const c = document.createElement('canvas');
   c.width = page.width;
   c.height = page.height;
@@ -9619,14 +9845,29 @@ function pdfEdRenderPageToOffscreenCanvas(page, pageIndex, showSelectionHandles)
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(page.baseCanvas, 0, 0);
 
+  // Subtle interactive click targets over detected PDF text blocks ONLY in "Edit PDF Text" mode (never exported!)
+  if (showInteractiveOverlays && pdfEdState.tool === 'edit_pdf_text' && Array.isArray(page.textBlocks) && page.textBlocks.length > 0) {
+    ctx.save();
+    for (let i = 0; i < page.textBlocks.length; i++) {
+      const b = page.textBlocks[i];
+      const isHover = i === pdfEdState.hoverTextBlockIdx;
+      ctx.fillStyle = isHover ? 'rgba(37, 99, 235, 0.16)' : 'rgba(56, 189, 248, 0.06)';
+      ctx.strokeStyle = isHover ? '#2563eb' : 'rgba(59, 130, 246, 0.40)';
+      ctx.lineWidth = isHover ? 2 : 1;
+      ctx.setLineDash(isHover ? [] : [4, 3]);
+      ctx.fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+      ctx.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
+    }
+    ctx.restore();
+  }
+
   for (const it of page.items) {
     pdfEdDrawItem(ctx, it);
   }
-  if (showSelectionHandles && pdfEdState.draftItem) {
+  if (showInteractiveOverlays && pdfEdState.draftItem) {
     pdfEdDrawItem(ctx, pdfEdState.draftItem);
   }
 
-  // Optional Auto Page Numbers
   const addNums = document.getElementById('pdfEdAutoPageNumbers')?.checked;
   if (addNums && pdfEdState.pages.length > 0) {
     ctx.save();
@@ -9638,8 +9879,7 @@ function pdfEdRenderPageToOffscreenCanvas(page, pageIndex, showSelectionHandles)
     ctx.restore();
   }
 
-  // Selection bounding box + bottom-right resize handle
-  if (showSelectionHandles && pdfEdState.selectedItemId) {
+  if (showInteractiveOverlays && pdfEdState.selectedItemId) {
     const sel = page.items.find(x => x.id === pdfEdState.selectedItemId);
     if (sel) {
       const b = pdfEdMeasureItemBox(ctx, sel);
@@ -9650,7 +9890,6 @@ function pdfEdRenderPageToOffscreenCanvas(page, pageIndex, showSelectionHandles)
       ctx.strokeRect(b.x - 4, b.y - 4, b.w + 8, b.h + 8);
       ctx.setLineDash([]);
       if (sel.type !== 'pen' && sel.type !== 'highlight') {
-        // Resize handle at bottom-right
         ctx.fillStyle = '#2563eb';
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2;
@@ -9684,7 +9923,6 @@ function pdfEditorRenderActivePage() {
   canvas.height = rendered.height;
   canvas.getContext('2d').drawImage(rendered, 0, 0);
 
-  // Responsive display scaling (fit cleanly inside stage * zoom)
   const stage = document.getElementById('pdfEdDarkStage');
   const maxFitW = stage ? Math.max(320, stage.clientWidth - 60) : 780;
   const baseScale = Math.min(1, maxFitW / page.width);
@@ -9695,7 +9933,7 @@ function pdfEditorRenderActivePage() {
 }
 
 // =========================================================================
-// INTERACTIVE POINTER EVENTS (CLICK, DRAG, RESIZE, DRAW)
+// INTERACTIVE POINTER EVENTS (CLICK-TO-EDIT PDF TEXT, DRAG, RESIZE, DRAW)
 // =========================================================================
 function pdfEdGetCanvasCoords(e) {
   const canvas = document.getElementById('pdfEdMainCanvas');
@@ -9706,10 +9944,20 @@ function pdfEdGetCanvasCoords(e) {
   };
 }
 
+function pdfEdHitTextBlock(page, pt) {
+  const blocks = (page && page.textBlocks) ? page.textBlocks : [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (pt.x >= b.x - 4 && pt.x <= b.x + b.w + 4 && pt.y >= b.y - 4 && pt.y <= b.y + b.h + 4) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function pdfEdHitTest(page, pt) {
   const canvas = document.getElementById('pdfEdMainCanvas');
   const ctx = canvas.getContext('2d');
-  // Check resize handle of currently selected item first
   if (pdfEdState.selectedItemId) {
     const sel = page.items.find(x => x.id === pdfEdState.selectedItemId);
     if (sel && sel.type !== 'pen' && sel.type !== 'highlight') {
@@ -9721,7 +9969,6 @@ function pdfEdHitTest(page, pt) {
       }
     }
   }
-  // Check top-most item hit
   for (let i = page.items.length - 1; i >= 0; i--) {
     const it = page.items[i];
     const b = pdfEdMeasureItemBox(ctx, it);
@@ -9738,6 +9985,54 @@ function pdfEdOnPointerDown(e) {
   const pt = pdfEdGetCanvasCoords(e);
   const props = pdfEditorGetProps();
   const tool = pdfEdState.tool;
+
+  // MAGIC CLICK-TO-EDIT EXISTING PDF TEXT WITH AUTO FONT MATCH!
+  if (tool === 'edit_pdf_text') {
+    // If clicking an already-edited item on top, select & edit it directly
+    const existingHit = pdfEdHitTest(page, pt);
+    if (existingHit && existingHit.item.type === 'text') {
+      pdfEdState.selectedItemId = existingHit.item.id;
+      pdfEdSyncSelectedUI();
+      pdfEditorRenderActivePage();
+      const inp = document.getElementById('pdfEdSelectedTextInput');
+      if (inp) { inp.focus(); inp.select(); }
+      return;
+    }
+    const blkIdx = pdfEdHitTextBlock(page, pt);
+    if (blkIdx !== -1) {
+      const b = page.textBlocks[blkIdx];
+      pdfEdPushUndo(page);
+      const newItem = {
+        id: pdfEdNextId(),
+        type: 'text',
+        x: b.x,
+        y: b.y,
+        text: b.text,
+        fontFamily: b.fontFamily,
+        fontSize: b.fontSize,
+        color: b.color || '#0f172a',
+        bold: Boolean(b.bold),
+        italic: Boolean(b.italic),
+        whiteBg: true,
+        bgColor: b.bgColor || '#ffffff',
+        coverW: Math.ceil(b.w + 4),
+        coverH: Math.ceil(b.h + 2)
+      };
+      page.items.push(newItem);
+      pdfEdState.selectedItemId = newItem.id;
+      pdfEdSyncSelectedUI();
+      pdfEditorRenderActivePage();
+      pdfEdRefreshActiveThumb();
+      pdfEdToast(`🪄 Matched Font: ${b.fontLabel}${b.bold ? ' Bold' : ''}${b.italic ? ' Italic' : ''} (${b.fontSize}px) — type your new text above!`);
+      const inp = document.getElementById('pdfEdSelectedTextInput');
+      if (inp) { inp.focus(); inp.select(); }
+    } else if (!page.textBlocks || page.textBlocks.length === 0) {
+      pdfEdToast('ℹ️ This page is a scanned image (no embedded PDF text). Use ⬜ Whiteout + 🔤 Add Text!', '#0284c7');
+    } else {
+      pdfEdToast('👆 Click directly inside any dashed blue text box to edit it with auto-matched font.', '#0284c7');
+    }
+    return;
+  }
 
   if (tool === 'select') {
     const hit = pdfEdHitTest(page, pt);
@@ -9763,16 +10058,32 @@ function pdfEdOnPointerDown(e) {
 
   if (tool === 'text') {
     pdfEdPushUndo(page);
+    let chosenFont = props.fontFamily;
+    let chosenSize = props.fontSize;
+    let chosenBold = props.bold;
+    let chosenItalic = props.italic;
+    let chosenBg = '#ffffff';
+    if (chosenFont === 'auto') {
+      const near = pdfEdFindNearestBlockStyle(page, pt);
+      chosenFont = near.fontFamily;
+      if (near.fontSize) chosenSize = near.fontSize;
+      if (near.bold !== null) chosenBold = near.bold;
+      if (near.italic !== null) chosenItalic = near.italic;
+      if (near.bgColor) chosenBg = near.bgColor;
+    }
     const newItem = {
       id: pdfEdNextId(),
       type: 'text',
       x: Math.max(10, pt.x - 10),
-      y: Math.max(10, pt.y - props.fontSize * 0.5),
+      y: Math.max(10, pt.y - chosenSize * 0.5),
       text: 'Type Text Here',
-      fontSize: props.fontSize,
+      fontFamily: chosenFont,
+      fontSize: chosenSize,
       color: props.color,
-      bold: props.bold,
-      whiteBg: props.whiteBg
+      bold: chosenBold,
+      italic: chosenItalic,
+      whiteBg: props.whiteBg,
+      bgColor: chosenBg
     };
     page.items.push(newItem);
     pdfEdState.selectedItemId = newItem.id;
@@ -9794,9 +10105,11 @@ function pdfEdOnPointerDown(e) {
       x: pt.x - fs * 0.4,
       y: pt.y - fs * 0.6,
       text: '✓',
+      fontFamily: 'Arial, sans-serif',
       fontSize: fs,
       color: props.color,
       bold: true,
+      italic: false,
       whiteBg: false
     };
     page.items.push(newItem);
@@ -9811,16 +10124,20 @@ function pdfEdOnPointerDown(e) {
     pdfEdPushUndo(page);
     const d = new Date();
     const dateStr = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const near = props.fontFamily === 'auto' ? pdfEdFindNearestBlockStyle(page, pt) : null;
     const newItem = {
       id: pdfEdNextId(),
       type: 'date',
       x: Math.max(10, pt.x - 10),
       y: Math.max(10, pt.y - props.fontSize * 0.5),
       text: dateStr,
-      fontSize: props.fontSize,
+      fontFamily: (near && near.fontFamily) ? near.fontFamily : (props.fontFamily !== 'auto' ? props.fontFamily : 'Arial, sans-serif'),
+      fontSize: (near && near.fontSize) ? near.fontSize : props.fontSize,
       color: props.color,
       bold: props.bold,
-      whiteBg: props.whiteBg
+      italic: props.italic,
+      whiteBg: props.whiteBg,
+      bgColor: (near && near.bgColor) ? near.bgColor : '#ffffff'
     };
     page.items.push(newItem);
     pdfEdState.selectedItemId = newItem.id;
@@ -9866,9 +10183,24 @@ function pdfEdOnPointerDown(e) {
 }
 
 function pdfEdOnPointerMove(e) {
-  if (!pdfEdState.dragging) return;
   const page = pdfEdGetActivePage();
   if (!page) return;
+
+  // Hover highlight feedback in Edit PDF Text mode
+  if (!pdfEdState.dragging && pdfEdState.tool === 'edit_pdf_text') {
+    const canvas = document.getElementById('pdfEdMainCanvas');
+    if (canvas && e.target === canvas) {
+      const pt = pdfEdGetCanvasCoords(e);
+      const hitIdx = pdfEdHitTextBlock(page, pt);
+      if (hitIdx !== pdfEdState.hoverTextBlockIdx) {
+        pdfEdState.hoverTextBlockIdx = hitIdx;
+        pdfEditorRenderActivePage();
+      }
+    }
+    return;
+  }
+
+  if (!pdfEdState.dragging) return;
   const pt = pdfEdGetCanvasCoords(e);
 
   if (pdfEdState.dragMode === 'move' && pdfEdState.selectedItemId && pdfEdState.dragOrigItem) {
@@ -10119,7 +10451,6 @@ function pdfEditorExportPDF() {
       const page = pdfEdState.pages[i];
       const rendered = pdfEdRenderPageToOffscreenCanvas(page, i, false);
       const isLand = rendered.width > rendered.height;
-      // Preserve exact page aspect ratio scaled to A4 width/height in mm
       const pageWmm = isLand ? 297 : 210;
       const pageHmm = Math.round((rendered.height / rendered.width) * pageWmm * 10) / 10;
 
