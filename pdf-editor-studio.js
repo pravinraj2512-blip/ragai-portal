@@ -134,12 +134,34 @@ function pdfEditorRedo() {
 }
 
 // =========================================================================
-// AUTO FONT DETECTION & PDF TEXT BLOCK EXTRACTION
+// AUTO FONT DETECTION (REAL PDF FONT DICT + VISUAL BOLD & EXACT SIZE CALIBRATION)
 // =========================================================================
+function pdfEdResolveRealFontName(pdfPage, rawFontName) {
+  let realName = rawFontName || '';
+  try {
+    if (pdfPage && pdfPage.commonObjs && typeof pdfPage.commonObjs.has === 'function' && pdfPage.commonObjs.has(rawFontName)) {
+      const fObj = pdfPage.commonObjs.get(rawFontName);
+      if (fObj) {
+        realName = [fObj.name, fObj.loadedName, fObj.fallbackName, rawFontName].filter(Boolean).join(' ');
+        if (fObj.bold) realName += ' Bold';
+        if (fObj.italic) realName += ' Italic';
+      }
+    } else if (pdfPage && pdfPage.commonObjs && typeof pdfPage.commonObjs.get === 'function') {
+      const fObj = pdfPage.commonObjs.get(rawFontName);
+      if (fObj && fObj.name) {
+        realName = `${fObj.name} ${fObj.loadedName || ''} ${rawFontName}`;
+        if (fObj.bold) realName += ' Bold';
+        if (fObj.italic) realName += ' Italic';
+      }
+    }
+  } catch (e) {}
+  return realName;
+}
+
 function pdfEdClassifyFont(str, rawFontName, styleFamily) {
   const hasTamil = /[\u0B80-\u0BFF]/.test(str || '');
   const fn = `${rawFontName || ''} ${styleFamily || ''}`.toLowerCase();
-  const bold = /bold|black|heavy|demi|semi|medi|bd\b|-b\b/.test(fn);
+  const bold = /bold|black|heavy|demi|semi|medi|bd\b|b\b|,bold|_bold|-b\b|700|800|900/.test(fn);
   const italic = /italic|oblique|-it\b|slant/.test(fn);
 
   let fontFamily = "Arial, Helvetica, sans-serif";
@@ -156,12 +178,15 @@ function pdfEdClassifyFont(str, rawFontName, styleFamily) {
   } else if (/courier|mono|consolas|fixed|typewriter/.test(fn)) {
     fontFamily = "'Courier New', Consolas, monospace";
     fontLabel = "Courier (Mono)";
-  } else if ((/times|serif|georgia|garamond|cambria|palatino|minion|roman|book/.test(fn)) && !/sans/.test(fn)) {
-    fontFamily = "'Times New Roman', Georgia, serif";
-    fontLabel = "Times New Roman";
   } else if (/calibri|segoe|verdana|tahoma/.test(fn)) {
     fontFamily = "Calibri, 'Segoe UI', Arial, sans-serif";
     fontLabel = "Calibri / Segoe";
+  } else if (/arial|helvetica|sans-serif|sans|tahoma|roboto|inter|open\s*sans|dejavu\s*sans|liberation\s*sans/.test(fn)) {
+    fontFamily = "Arial, Helvetica, sans-serif";
+    fontLabel = "Arial / Sans";
+  } else if (/times|georgia|garamond|cambria|palatino|minion|book|serif/.test(fn)) {
+    fontFamily = "'Times New Roman', Georgia, serif";
+    fontLabel = "Times New Roman";
   }
 
   return { fontFamily, fontLabel, bold, italic };
@@ -172,44 +197,120 @@ function pdfEdRgbToHex(r, g, b) {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-function pdfEdSampleBlockColors(baseCanvas, x, y, w, h) {
+// Check if a vertical table border line separates two horizontal spans on baseCanvas
+function pdfEdHasVerticalLineBetween(baseCanvas, x1, x2, y, h) {
+  try {
+    if (x2 <= x1 + 1) return false;
+    const ctx = baseCanvas.getContext('2d', { willReadFrequently: true });
+    const sx = Math.max(0, Math.floor(x1));
+    const ex = Math.min(baseCanvas.width - 1, Math.ceil(x2));
+    const sy = Math.max(0, Math.floor(y - h * 0.45));
+    const ey = Math.min(baseCanvas.height - 1, Math.ceil(y + h * 1.45));
+    const sw = ex - sx + 1;
+    const sh = ey - sy + 1;
+    if (sw <= 0 || sh < 8) return false;
+    const data = ctx.getImageData(sx, sy, sw, sh).data;
+    for (let cx = 0; cx < sw; cx++) {
+      let darkCount = 0;
+      for (let cy = 0; cy < sh; cy++) {
+        const o = (cy * sw + cx) * 4;
+        const lum = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+        if (lum < 150) darkCount++;
+      }
+      if (darkCount >= sh * 0.78) return true; // Continuous vertical table line detected!
+    }
+  } catch (e) {}
+  return false;
+}
+
+// Sample background color, ink color, tight ink vertical bounds, AND visual stroke boldness!
+function pdfEdAnalyzeBlockVisuals(baseCanvas, x, y, w, h, textLen) {
+  const fallback = { bgColor: '#ffffff', textColor: '#0f172a', visualBold: null, inkTopY: y, inkH: h };
   try {
     const ctx = baseCanvas.getContext('2d', { willReadFrequently: true });
-    const sx = Math.max(0, Math.floor(x - 3));
-    const sy = Math.max(0, Math.floor(y - 3));
-    const sw = Math.min(baseCanvas.width - sx, Math.max(4, Math.ceil(w + 6)));
-    const sh = Math.min(baseCanvas.height - sy, Math.max(4, Math.ceil(h + 6)));
-    if (sw <= 0 || sh <= 0) return { bgColor: '#ffffff', textColor: '#0f172a' };
+    const sx = Math.max(0, Math.floor(x));
+    const sy = Math.max(0, Math.floor(y));
+    const sw = Math.min(baseCanvas.width - sx, Math.max(4, Math.ceil(w)));
+    const sh = Math.min(baseCanvas.height - sy, Math.max(4, Math.ceil(h)));
+    if (sw <= 0 || sh <= 0) return fallback;
 
     const imgData = ctx.getImageData(sx, sy, sw, sh).data;
-    // Sample lightest 20% pixels -> background color; darkest 10% pixels -> ink color!
     const pixels = [];
-    const step = Math.max(1, Math.floor((sw * sh) / 350));
-    for (let i = 0; i < sw * sh; i += step) {
-      const o = i * 4;
-      const r = imgData[o], g = imgData[o + 1], b = imgData[o + 2];
-      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      pixels.push({ r, g, b, lum });
+    let darkCount = 0;
+    let firstInkRow = sh;
+    let lastInkRow = -1;
+
+    for (let py = 0; py < sh; py++) {
+      let rowDark = 0;
+      for (let px = 0; px < sw; px++) {
+        const o = (py * sw + px) * 4;
+        const r = imgData[o], g = imgData[o + 1], b = imgData[o + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum < 145) {
+          darkCount++;
+          rowDark++;
+        }
+        if ((py * sw + px) % Math.max(1, Math.floor((sw * sh) / 360)) === 0) {
+          pixels.push({ r, g, b, lum });
+        }
+      }
+      if (rowDark >= Math.max(2, Math.floor(textLen * 0.35))) {
+        if (py < firstInkRow) firstInkRow = py;
+        if (py > lastInkRow) lastInkRow = py;
+      }
     }
-    if (pixels.length < 4) return { bgColor: '#ffffff', textColor: '#0f172a' };
+
+    if (pixels.length < 4) return fallback;
     pixels.sort((a, b) => a.lum - b.lum);
 
-    // Lightest pixel median for clean background match
     const bgSlice = pixels.slice(Math.floor(pixels.length * 0.80));
     const bgAvg = bgSlice.reduce((acc, p) => ({ r: acc.r + p.r, g: acc.g + p.g, b: acc.b + p.b }), { r: 0, g: 0, b: 0 });
     const bgR = bgAvg.r / bgSlice.length, bgG = bgAvg.g / bgSlice.length, bgB = bgAvg.b / bgSlice.length;
-    const bgColor = (bgR > 242 && bgG > 242 && bgB > 242) ? '#ffffff' : pdfEdRgbToHex(bgR, bgG, bgB);
+    const bgColor = (bgR > 240 && bgG > 240 && bgB > 240) ? '#ffffff' : pdfEdRgbToHex(bgR, bgG, bgB);
 
-    // Darkest pixel average for ink color
-    const inkSlice = pixels.slice(0, Math.max(2, Math.floor(pixels.length * 0.10)));
+    const inkSlice = pixels.slice(0, Math.max(2, Math.floor(pixels.length * 0.08)));
     const inkAvg = inkSlice.reduce((acc, p) => ({ r: acc.r + p.r, g: acc.g + p.g, b: acc.b + p.b }), { r: 0, g: 0, b: 0 });
     const iR = inkAvg.r / inkSlice.length, iG = inkAvg.g / inkSlice.length, iB = inkAvg.b / inkSlice.length;
-    const textColor = (iR < 55 && iG < 55 && iB < 55) ? '#0f172a' : pdfEdRgbToHex(iR, iG, iB);
+    const textColor = (iR < 60 && iG < 60 && iB < 60) ? '#0f172a' : pdfEdRgbToHex(iR, iG, iB);
 
-    return { bgColor, textColor };
+    // Measure ink density inside the actual ink height band -> reliably distinguishes Bold vs Regular!
+    const activeH = (lastInkRow >= firstInkRow) ? Math.max(4, lastInkRow - firstInkRow + 1) : sh;
+    const inkDensity = darkCount / Math.max(1, sw * activeH);
+    // Bold text typically has >= 0.255 ink coverage inside its tight cap-height box; regular is ~0.13-0.21
+    let visualBold = null;
+    if (textLen >= 3 && activeH >= 7) {
+      if (inkDensity >= 0.245) visualBold = true;
+      else if (inkDensity <= 0.195) visualBold = false;
+    }
+
+    return {
+      bgColor,
+      textColor,
+      visualBold,
+      inkTopY: (lastInkRow >= firstInkRow) ? (sy + firstInkRow) : y,
+      inkH: activeH
+    };
   } catch (e) {
-    return { bgColor: '#ffffff', textColor: '#0f172a' };
+    return fallback;
   }
+}
+
+// Calibrate exact canvas fontSize so the original text matches the PDF's exact rendered width & cap height!
+function pdfEdCalibrateBlockFontSize(ctx, blk) {
+  const txt = (blk.text || '').trim();
+  if (!txt || txt.length < 2) return blk.fontSize;
+  let fs = blk.fontSize;
+  ctx.save();
+  ctx.font = `${blk.italic ? 'italic ' : ''}${blk.bold ? '700' : '400'} ${fs}px ${blk.fontFamily}`;
+  const measuredW = ctx.measureText(txt).width;
+  ctx.restore();
+  if (measuredW > 4 && blk.w > 4) {
+    const ratio = blk.w / measuredW;
+    // Smoothly calibrate within safe bounds so width matches the original PDF line tightly
+    const clampedRatio = Math.max(0.84, Math.min(1.18, ratio));
+    fs = Math.max(8, Math.round(fs * clampedRatio * 10) / 10);
+  }
+  return fs;
 }
 
 async function pdfEdExtractTextBlocks(pdfPage, vp, baseCanvas) {
@@ -222,49 +323,53 @@ async function pdfEdExtractTextBlocks(pdfPage, vp, baseCanvas) {
     for (const item of tc.items) {
       const str = (item.str || '');
       if (!str.trim()) continue;
-      // Convert PDF coordinates to viewport canvas coordinates
       let tx = item.transform;
       if (window.pdfjsLib && window.pdfjsLib.Util && window.pdfjsLib.Util.transform) {
         tx = window.pdfjsLib.Util.transform(vp.transform, item.transform);
       }
-      const fontSize = Math.max(8, Math.round(Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 14));
+      const rawFontPx = Math.max(8, Math.hypot(tx[2], tx[3]) || Math.hypot(tx[0], tx[1]) || 14);
+      const fontSize = Math.round(rawFontPx * 10) / 10;
       const x = tx[4];
       const baselineY = tx[5];
-      const y = baselineY - fontSize * 0.92;
-      const w = Math.max(fontSize * 0.6, (item.width || 0) * vp.scale);
-      const h = Math.max(fontSize * 1.18, (item.height || 0) * vp.scale || fontSize * 1.18);
+      const y = baselineY - rawFontPx * 0.88;
+      const w = Math.max(rawFontPx * 0.5, (item.width || 0) * vp.scale);
+      const h = Math.max(rawFontPx * 1.12, (item.height || 0) * vp.scale || rawFontPx * 1.12);
 
       const stObj = styles[item.fontName] || {};
-      const fontMeta = pdfEdClassifyFont(str, item.fontName, stObj.fontFamily);
+      const realFontName = pdfEdResolveRealFontName(pdfPage, item.fontName);
+      const fontMeta = pdfEdClassifyFont(str, realFontName, stObj.fontFamily);
       rawSpans.push({
         text: str,
         x, y, w, h,
+        baselineY,
         fontSize,
         fontFamily: fontMeta.fontFamily,
         fontLabel: fontMeta.fontLabel,
         bold: fontMeta.bold,
-        italic: fontMeta.italic
+        italic: fontMeta.italic,
+        fontId: item.fontName
       });
     }
 
-    // Sort top-to-bottom, left-to-right and merge spans belonging to the same visual line/field
     rawSpans.sort((a, b) => {
-      if (Math.abs(a.y - b.y) <= Math.min(a.fontSize, b.fontSize) * 0.45) return a.x - b.x;
+      if (Math.abs(a.y - b.y) <= Math.min(a.fontSize, b.fontSize) * 0.40) return a.x - b.x;
       return a.y - b.y;
     });
 
     const blocks = [];
     for (const sp of rawSpans) {
       const prev = blocks.length > 0 ? blocks[blocks.length - 1] : null;
+      const gap = prev ? (sp.x - (prev.x + prev.w)) : 9999;
       const sameLine = prev &&
-        Math.abs(sp.y - prev.y) <= Math.min(sp.fontSize, prev.fontSize) * 0.45 &&
-        Math.abs(sp.fontSize - prev.fontSize) <= 3 &&
-        (sp.x - (prev.x + prev.w)) >= -sp.fontSize * 0.5 &&
-        (sp.x - (prev.x + prev.w)) <= sp.fontSize * 1.45;
+        Math.abs(sp.baselineY - prev.baselineY) <= Math.min(sp.fontSize, prev.fontSize) * 0.35 &&
+        Math.abs(sp.fontSize - prev.fontSize) <= 2.5 &&
+        prev.fontId === sp.fontId &&
+        gap >= -sp.fontSize * 0.35 &&
+        gap <= sp.fontSize * 0.78 &&
+        !pdfEdHasVerticalLineBetween(baseCanvas, prev.x + prev.w, sp.x, Math.min(prev.y, sp.y), Math.max(prev.h, sp.h));
 
       if (sameLine) {
-        const gap = sp.x - (prev.x + prev.w);
-        const needSpace = gap > sp.fontSize * 0.18 && !prev.text.endsWith(' ') && !sp.text.startsWith(' ');
+        const needSpace = gap > sp.fontSize * 0.16 && !prev.text.endsWith(' ') && !sp.text.startsWith(' ');
         prev.text += (needSpace ? ' ' : '') + sp.text;
         const rightEdge = Math.max(prev.x + prev.w, sp.x + sp.w);
         prev.w = rightEdge - prev.x;
@@ -278,12 +383,22 @@ async function pdfEdExtractTextBlocks(pdfPage, vp, baseCanvas) {
       }
     }
 
-    // Sample background & ink colors for each clean text block
+    const measCtx = baseCanvas.getContext('2d');
     for (const blk of blocks) {
       blk.text = blk.text.trim();
-      const colors = pdfEdSampleBlockColors(baseCanvas, blk.x, blk.y, blk.w, blk.h);
-      blk.bgColor = colors.bgColor;
-      blk.color = colors.textColor;
+      const vis = pdfEdAnalyzeBlockVisuals(baseCanvas, blk.x, blk.y, blk.w, blk.h, blk.text.length);
+      blk.bgColor = vis.bgColor;
+      blk.color = vis.textColor;
+      // If PDF font name didn't explicitly flag bold, trust our pixel stroke-thickness detector!
+      if (!blk.bold && vis.visualBold === true) {
+        blk.bold = true;
+      }
+      // Calibrate exact visual font size to match original PDF width!
+      blk.fontSize = pdfEdCalibrateBlockFontSize(measCtx, blk);
+      // Align vertical y cleanly to match original ink top
+      if (vis.inkTopY && Math.abs(vis.inkTopY - blk.y) <= blk.fontSize * 0.45) {
+        blk.y = Math.max(0, vis.inkTopY - Math.round(blk.fontSize * 0.14));
+      }
     }
     return blocks.filter(b => b.text.length > 0);
   } catch (e) {
@@ -839,12 +954,12 @@ function pdfEdDrawItem(ctx, it) {
     const b = pdfEdMeasureItemBox(ctx, it);
     if (it.whiteBg) {
       ctx.fillStyle = it.bgColor || '#ffffff';
-      ctx.fillRect(b.x - 3, b.y - 2, b.w + 6, b.h + 4);
+      ctx.fillRect(b.x - 1, b.y - 1, b.w + 2, b.h + 1);
     }
     ctx.font = pdfEdBuildCssFont(it);
     ctx.fillStyle = it.color || '#0f172a';
     ctx.textBaseline = 'top';
-    ctx.fillText(it.text || '', it.x + 2, it.y + Math.round(fs * 0.10));
+    ctx.fillText(it.text || '', it.x, it.y + Math.round(fs * 0.08));
   } else if ((it.type === 'pen' || it.type === 'highlight') && it.points && it.points.length > 0) {
     ctx.beginPath();
     ctx.lineCap = 'round';
@@ -1047,8 +1162,8 @@ function pdfEdOnPointerDown(e) {
         italic: Boolean(b.italic),
         whiteBg: true,
         bgColor: b.bgColor || '#ffffff',
-        coverW: Math.ceil(b.w + 4),
-        coverH: Math.ceil(b.h + 2)
+        coverW: Math.ceil(b.w + 2),
+        coverH: Math.ceil(b.h)
       };
       page.items.push(newItem);
       pdfEdState.selectedItemId = newItem.id;
