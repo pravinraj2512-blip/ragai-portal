@@ -2385,7 +2385,8 @@
         <div class="pdf-ed-toolbar">
           <div class="pdf-ed-tool-group">
             <button type="button" class="pdf-ed-tool-btn active" data-tool="select" onclick="pdfEditorSetTool('select')" title="Select, Move &amp; Resize Items">🖱️ Select</button>
-            <button type="button" class="pdf-ed-tool-btn" data-tool="text" onclick="pdfEditorSetTool('text')" title="Click anywhere to type English / Tamil text">🔤 Text</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="edit_pdf_text" onclick="pdfEditorSetTool('edit_pdf_text')" title="Click any existing text in a digital PDF to edit in-place with automatic font matching!">🪄 Edit PDF Text</button>
+            <button type="button" class="pdf-ed-tool-btn" data-tool="text" onclick="pdfEditorSetTool('text')" title="Click anywhere to type English / Tamil text">🔤 Add Text</button>
             <button type="button" class="pdf-ed-tool-btn" data-tool="whiteout" onclick="pdfEditorSetTool('whiteout')" title="Drag to cover/erase text with white box">⬜ Whiteout</button>
             <button type="button" class="pdf-ed-tool-btn" data-tool="pen" onclick="pdfEditorSetTool('pen')" title="Freehand Pen Draw">✏️ Pen</button>
             <button type="button" class="pdf-ed-tool-btn" data-tool="highlight" onclick="pdfEditorSetTool('highlight')" title="Yellow Highlighter">🖍️ Highlight</button>
@@ -2421,15 +2422,30 @@
             </div>
 
             <span style="color:#cbd5e1;">|</span>
-            <label style="font-size:12px; font-weight:800; color:#334155;">Size:</label>
-            <input type="number" id="pdfEdFontSize" value="22" min="8" max="120" onchange="pdfEditorOnPropChange()" style="width:58px; padding:3px 6px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px; font-weight:700;">
+            <label style="font-size:12px; font-weight:800; color:#334155;">Font:</label>
+            <select id="pdfEdFontFamily" onchange="pdfEditorOnPropChange()" style="padding:3px 7px; border:1px solid #cbd5e1; border-radius:6px; font-size:12px; font-weight:700; max-width:165px;">
+              <option value="auto">🪄 Auto Match PDF</option>
+              <option value="Arial, Helvetica, sans-serif">Arial / Sans</option>
+              <option value="'Times New Roman', Georgia, serif">Times New Roman</option>
+              <option value="Calibri, 'Segoe UI', Arial, sans-serif">Calibri / Segoe</option>
+              <option value="'Courier New', Consolas, monospace">Courier (Mono)</option>
+              <option value="'Noto Sans Tamil', 'Nirmala UI', sans-serif">தமிழ் (Noto Tamil)</option>
+              <option value="'TAM003', 'Noto Sans Tamil', sans-serif">தமிழ் (TAM003)</option>
+            </select>
 
-            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:800; color:#334155; cursor:pointer;">
+            <label style="font-size:12px; font-weight:800; color:#334155;">Size:</label>
+            <input type="number" id="pdfEdFontSize" value="22" min="8" max="120" onchange="pdfEditorOnPropChange()" style="width:54px; padding:3px 6px; border:1px solid #cbd5e1; border-radius:6px; font-size:12.5px; font-weight:700;">
+
+            <label style="display:inline-flex; align-items:center; gap:3px; font-size:12px; font-weight:800; color:#334155; cursor:pointer;">
               <input type="checkbox" id="pdfEdBoldToggle" checked onchange="pdfEditorOnPropChange()"> Bold
             </label>
 
-            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:800; color:#334155; cursor:pointer;" title="Adds a solid white background behind text to cleanly cover old text">
-              <input type="checkbox" id="pdfEdTextBgToggle" onchange="pdfEditorOnPropChange()"> White BG
+            <label style="display:inline-flex; align-items:center; gap:3px; font-size:12px; font-weight:800; color:#334155; cursor:pointer;">
+              <input type="checkbox" id="pdfEdItalicToggle" onchange="pdfEditorOnPropChange()"> <em>Italic</em>
+            </label>
+
+            <label style="display:inline-flex; align-items:center; gap:3px; font-size:12px; font-weight:800; color:#334155; cursor:pointer;" title="Adds a solid background cover behind text to cleanly replace old text">
+              <input type="checkbox" id="pdfEdTextBgToggle" onchange="pdfEditorOnPropChange()"> Cover BG
             </label>
 
             <span style="color:#cbd5e1;">|</span>
@@ -3415,7 +3431,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=64"></script>
+  <script src="./portal-main.js?v=65"></script>
 </body>
 
 </html>
