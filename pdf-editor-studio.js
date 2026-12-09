@@ -13,10 +13,14 @@ const pdfEdState = {
   activeIdx: -1,
   tool: 'select',      // select | edit_pdf_text | text | whiteout | pen | highlight | rect | check | date
   selectedItemId: null,
+  inlineEditItemId: null,
+  inlineEditBlockIdx: -1,
   hoverTextBlockIdx: -1,
+  ocrRunning: false,
   zoom: 1.0,
   fileNameBase: 'Edited_Document',
   dragging: false,
+  dragMoved: false,
   dragMode: null,      // 'move' | 'resize' | 'draw_box' | 'draw_pen'
   dragStartX: 0,
   dragStartY: 0,
@@ -38,7 +42,27 @@ function pdfEdToast(msg, color) {
   }
 }
 
+function pdfEdPreloadTamilFonts() {
+  try {
+    if (window.PortalAppsEngine && typeof window.PortalAppsEngine.ensureTam003FontLoaded === 'function') {
+      window.PortalAppsEngine.ensureTam003FontLoaded();
+    }
+    if (document.fonts && typeof document.fonts.load === 'function') {
+      Promise.all([
+        document.fonts.load('400 20px "Noto Sans Tamil"'),
+        document.fonts.load('700 20px "Noto Sans Tamil"'),
+        document.fonts.load('400 20px "NotoSansTamilJathagam"'),
+        document.fonts.load('700 20px "NotoSansTamilCard"'),
+        document.fonts.load('400 20px "TAM003"')
+      ]).then(() => {
+        if (pdfEdGetActivePage()) pdfEditorRenderActivePage();
+      }).catch(() => {});
+    }
+  } catch (e) {}
+}
+
 function initPdfEditorApp() {
+  pdfEdPreloadTamilFonts();
   if (!pdfEdState.initialized) {
     pdfEdState.initialized = true;
     const canvas = document.getElementById('pdfEdMainCanvas');
@@ -65,6 +89,13 @@ function initPdfEditorApp() {
       if ((e.key === 'Delete' || e.key === 'Backspace') && pdfEdState.selectedItemId) {
         e.preventDefault();
         pdfEditorDeleteSelected();
+      } else if (pdfEdState.selectedItemId && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 2;
+        if (e.key === 'ArrowLeft') pdfEditorNudgeSelected(-step, 0);
+        else if (e.key === 'ArrowRight') pdfEditorNudgeSelected(step, 0);
+        else if (e.key === 'ArrowUp') pdfEditorNudgeSelected(0, -step);
+        else if (e.key === 'ArrowDown') pdfEditorNudgeSelected(0, step);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         pdfEditorUndo();
@@ -136,6 +167,66 @@ function pdfEditorRedo() {
 // =========================================================================
 // AUTO FONT DETECTION (REAL PDF FONT DICT + VISUAL BOLD & EXACT SIZE CALIBRATION)
 // =========================================================================
+function pdfEdHasLoadedFont(fontFaceName) {
+  if (!fontFaceName || !document.fonts) return false;
+  try {
+    for (const f of document.fonts) {
+      if (f.status === 'loaded' && (f.family === fontFaceName || f.family === `"${fontFaceName}"` || f.family === `'${fontFaceName}'`)) {
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function pdfEditorLoadCustomFontFile(file) {
+  if (!file) return;
+  try {
+    const ab = await file.arrayBuffer();
+    const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9 _-]/g, '').trim() || 'CustomFont';
+    const faceName = `RAGAI_Custom_${baseName.replace(/\s+/g, '_')}`;
+    const ff = new FontFace(faceName, ab);
+    await ff.load();
+    document.fonts.add(ff);
+
+    const grp = document.getElementById('pdfEdCustomFontGroup');
+    const sel = document.getElementById('pdfEdFontFamily');
+    const famValue = `'${faceName}', 'Noto Sans Tamil', Arial, sans-serif`;
+    if (grp && sel) {
+      grp.style.display = '';
+      if (!Array.from(sel.options).some(o => o.value === famValue)) {
+        const opt = document.createElement('option');
+        opt.value = famValue;
+        opt.textContent = `✨ ${baseName} (Custom)`;
+        grp.appendChild(opt);
+      }
+      sel.value = famValue;
+      pdfEditorOnPropChange();
+    }
+    pdfEdToast(`✅ Loaded custom font "${baseName}"! Ready to type & edit.`);
+  } catch (err) {
+    console.error('Custom font load error:', err);
+    pdfEdToast('⚠️ Could not load font file. Please select a valid .TTF or .OTF font.', '#e11d48');
+  }
+}
+
+function pdfEditorNudgeSelected(dx, dy) {
+  const page = pdfEdGetActivePage();
+  if (!page || !pdfEdState.selectedItemId) return;
+  const it = page.items.find(x => x.id === pdfEdState.selectedItemId);
+  if (!it) return;
+  pdfEditorCommitInlineEditor();
+  pdfEdPushUndo(page);
+  if (it.points) {
+    it.points = it.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+  } else {
+    it.x += dx;
+    it.y += dy;
+  }
+  pdfEditorRenderActivePage();
+  pdfEdRefreshActiveThumb();
+}
+
 function pdfEdResolveRealFontName(pdfPage, rawFontName) {
   let realName = rawFontName || '';
   try {
@@ -160,33 +251,36 @@ function pdfEdResolveRealFontName(pdfPage, rawFontName) {
 
 function pdfEdClassifyFont(str, rawFontName, styleFamily) {
   const hasTamil = /[\u0B80-\u0BFF]/.test(str || '');
-  const fn = `${rawFontName || ''} ${styleFamily || ''}`.toLowerCase();
-  const bold = /bold|black|heavy|demi|semi|medi|bd\b|b\b|,bold|_bold|-b\b|700|800|900/.test(fn);
-  const italic = /italic|oblique|-it\b|slant/.test(fn);
+  const realFn = String(rawFontName || '').toLowerCase();
+  // Note: PDF.js often sets generic styleFamily='serif' for unknown embedded sans-serif fonts (like Tally Arial!).
+  // Only trust 'serif' if the ACTUAL PDF font dictionary name explicitly names a serif face!
+  const fn = `${realFn} ${styleFamily || ''}`.toLowerCase();
+  const bold = /bold|black|heavy|demi|semi|medi|bd\b|,bold|_bold|-b\b|700|800|900/.test(realFn);
+  const italic = /italic|oblique|-it\b|slant/.test(realFn);
 
   let fontFamily = "Arial, Helvetica, sans-serif";
   let fontLabel = "Arial / Sans";
 
   if (hasTamil) {
-    if (/tam003|bamini|latha/.test(fn)) {
-      fontFamily = "'TAM003', 'Noto Sans Tamil', sans-serif";
+    if (/tam003|bamini/.test(fn)) {
+      fontFamily = "TAM003_MIXED";
       fontLabel = "TAM003 Tamil";
     } else {
-      fontFamily = "'Noto Sans Tamil', 'Nirmala UI', sans-serif";
+      fontFamily = "'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', 'Latha', sans-serif";
       fontLabel = "Noto Sans Tamil";
     }
   } else if (/courier|mono|consolas|fixed|typewriter/.test(fn)) {
     fontFamily = "'Courier New', Consolas, monospace";
     fontLabel = "Courier (Mono)";
-  } else if (/calibri|segoe|verdana|tahoma/.test(fn)) {
+  } else if (/calibri|segoe|verdana|tahoma/.test(realFn)) {
     fontFamily = "Calibri, 'Segoe UI', Arial, sans-serif";
     fontLabel = "Calibri / Segoe";
-  } else if (/arial|helvetica|sans-serif|sans|tahoma|roboto|inter|open\s*sans|dejavu\s*sans|liberation\s*sans/.test(fn)) {
-    fontFamily = "Arial, Helvetica, sans-serif";
-    fontLabel = "Arial / Sans";
-  } else if (/times|georgia|garamond|cambria|palatino|minion|book|serif/.test(fn)) {
+  } else if (/times|georgia|garamond|cambria|palatino|minion|book|roman/.test(realFn) && !/sans/.test(realFn)) {
     fontFamily = "'Times New Roman', Georgia, serif";
     fontLabel = "Times New Roman";
+  } else {
+    fontFamily = "Arial, Helvetica, sans-serif";
+    fontLabel = "Arial / Sans";
   }
 
   return { fontFamily, fontLabel, bold, italic };
@@ -223,9 +317,9 @@ function pdfEdHasVerticalLineBetween(baseCanvas, x1, x2, y, h) {
   return false;
 }
 
-// Sample background color, ink color, tight ink vertical bounds, AND visual stroke boldness!
+// Sample background color, ink color, tight ink 2D bounds (top/bottom/left/right), AND visual stroke boldness!
 function pdfEdAnalyzeBlockVisuals(baseCanvas, x, y, w, h, textLen) {
-  const fallback = { bgColor: '#ffffff', textColor: '#0f172a', visualBold: null, inkTopY: y, inkH: h };
+  const fallback = { bgColor: '#ffffff', textColor: '#0f172a', visualBold: null, inkTopY: y, inkH: h, inkLeftX: x, inkW: w, darkRatio: 0 };
   try {
     const ctx = baseCanvas.getContext('2d', { willReadFrequently: true });
     const sx = Math.max(0, Math.floor(x));
@@ -239,6 +333,7 @@ function pdfEdAnalyzeBlockVisuals(baseCanvas, x, y, w, h, textLen) {
     let darkCount = 0;
     let firstInkRow = sh;
     let lastInkRow = -1;
+    const colDark = new Int32Array(sw);
 
     for (let py = 0; py < sh; py++) {
       let rowDark = 0;
@@ -249,14 +344,28 @@ function pdfEdAnalyzeBlockVisuals(baseCanvas, x, y, w, h, textLen) {
         if (lum < 145) {
           darkCount++;
           rowDark++;
+          colDark[px]++;
         }
         if ((py * sw + px) % Math.max(1, Math.floor((sw * sh) / 360)) === 0) {
           pixels.push({ r, g, b, lum });
         }
       }
-      if (rowDark >= Math.max(2, Math.floor(textLen * 0.35))) {
+      // Ignore horizontal table border lines (rows that are >75% solid dark pixels) so they NEVER inflate inkH!
+      const isBorderLine = (sw >= 24 && rowDark >= sw * 0.75);
+      if (!isBorderLine && rowDark >= Math.max(1, Math.floor(textLen * 0.30))) {
         if (py < firstInkRow) firstInkRow = py;
         if (py > lastInkRow) lastInkRow = py;
+      }
+    }
+
+    // Tight horizontal ink bounds (ignoring continuous vertical border lines)
+    let firstInkCol = sw;
+    let lastInkCol = -1;
+    for (let px = 0; px < sw; px++) {
+      const isVBorder = (sh >= 14 && colDark[px] >= sh * 0.85);
+      if (!isVBorder && colDark[px] >= 1) {
+        if (px < firstInkCol) firstInkCol = px;
+        if (px > lastInkCol) lastInkCol = px;
       }
     }
 
@@ -275,12 +384,14 @@ function pdfEdAnalyzeBlockVisuals(baseCanvas, x, y, w, h, textLen) {
 
     // Measure ink density inside the actual ink height band -> reliably distinguishes Bold vs Regular!
     const activeH = (lastInkRow >= firstInkRow) ? Math.max(4, lastInkRow - firstInkRow + 1) : sh;
-    const inkDensity = darkCount / Math.max(1, sw * activeH);
-    // Bold text typically has >= 0.255 ink coverage inside its tight cap-height box; regular is ~0.13-0.21
+    const activeW = (lastInkCol >= firstInkCol) ? Math.max(4, lastInkCol - firstInkCol + 1) : sw;
+    const inkDensity = darkCount / Math.max(1, activeW * activeH);
+    const boxDarkRatio = darkCount / Math.max(1, sw * sh);
+    // Bold sans-serif typically has >= 0.215 ink coverage inside its tight cap-height box; regular is ~0.12-0.175
     let visualBold = null;
-    if (textLen >= 3 && activeH >= 7) {
-      if (inkDensity >= 0.245) visualBold = true;
-      else if (inkDensity <= 0.195) visualBold = false;
+    if (textLen >= 2 && activeH >= 6) {
+      if (inkDensity >= 0.215) visualBold = true;
+      else if (inkDensity <= 0.175) visualBold = false;
     }
 
     return {
@@ -288,29 +399,63 @@ function pdfEdAnalyzeBlockVisuals(baseCanvas, x, y, w, h, textLen) {
       textColor,
       visualBold,
       inkTopY: (lastInkRow >= firstInkRow) ? (sy + firstInkRow) : y,
-      inkH: activeH
+      inkH: activeH,
+      inkLeftX: (lastInkCol >= firstInkCol) ? (sx + firstInkCol) : x,
+      inkW: activeW,
+      darkRatio: boxDarkRatio
     };
   } catch (e) {
     return fallback;
   }
 }
 
-// Calibrate exact canvas fontSize so the original text matches the PDF's exact rendered width & cap height!
-function pdfEdCalibrateBlockFontSize(ctx, blk) {
+// Calibrate exact canvas fontSize:
+// - For Digital PDFs (fromPdfTransform=true): RETAIN PDF.js's exact rawFontPx (only gently shrink if wider than box, NEVER grow!)
+// - For Scanned/OCR Images (fromPdfTransform=false): solve exact pixel height via actualBoundingBoxAscent+Descent AND width!
+function pdfEdCalibrateBlockFontSize(ctx, blk, fromPdfTransform = false) {
   const txt = (blk.text || '').trim();
-  if (!txt || txt.length < 2) return blk.fontSize;
-  let fs = blk.fontSize;
+  if (!txt) return blk.fontSize;
+  const hasTamil = /[\u0B80-\u0BFF]/.test(txt);
+  const testFs = 24;
   ctx.save();
-  ctx.font = `${blk.italic ? 'italic ' : ''}${blk.bold ? '700' : '400'} ${fs}px ${blk.fontFamily}`;
-  const measuredW = ctx.measureText(txt).width;
+  ctx.font = `${blk.italic ? 'italic ' : ''}${blk.bold ? '700' : '400'} ${testFs}px ${blk.fontFamily === 'TAM003_MIXED' ? "'Noto Sans Tamil', sans-serif" : blk.fontFamily}`;
+  const m = ctx.measureText(txt);
   ctx.restore();
-  if (measuredW > 4 && blk.w > 4) {
-    const ratio = blk.w / measuredW;
-    // Smoothly calibrate within safe bounds so width matches the original PDF line tightly
-    const clampedRatio = Math.max(0.84, Math.min(1.18, ratio));
-    fs = Math.max(8, Math.round(fs * clampedRatio * 10) / 10);
+
+  const w24 = m.width || 0;
+  const h24 = ((m.actualBoundingBoxAscent || 0) + (m.actualBoundingBoxDescent || 0)) || 0;
+  const targetH = (blk.inkH && blk.inkH >= 5) ? blk.inkH : (blk.coverH ? Math.max(5, blk.coverH - 2) : 0);
+  const targetW = (blk.w && blk.w >= 8) ? blk.w : 0;
+
+  if (fromPdfTransform && blk.rawFontPx && blk.rawFontPx >= 6) {
+    // Keep the PDF's EXACT mathematical font size! Only tighten slightly if fallback font renders wider/taller than original box.
+    let fs = blk.rawFontPx;
+    if (w24 > 4 && targetW > 4 && txt.length >= 2) {
+      const renderedW = (w24 / testFs) * fs;
+      if (renderedW > targetW * 1.03) {
+        fs = fs * Math.max(0.75, targetW / renderedW);
+      }
+    }
+    if (hasTamil && h24 > 3 && targetH > 3) {
+      const renderedH = (h24 / testFs) * fs;
+      if (renderedH > targetH * 1.02) {
+        fs = fs * Math.max(0.70, targetH / renderedH);
+      }
+    }
+    return Math.max(6, Math.min(120, Math.round(fs * 2) / 2));
   }
-  return fs;
+
+  // Scanned / OCR image: match exact visual pixel height & width (never grow bigger than original image!)
+  const fsByH = (h24 > 3 && targetH > 3) ? (testFs * (targetH / h24)) : blk.fontSize;
+  const fsByW = (w24 > 4 && targetW > 4 && txt.length >= 2) ? (testFs * (targetW / w24)) : fsByH;
+  let calibrated = hasTamil
+    ? Math.min(fsByH * 0.90, fsByW * 0.98)
+    : Math.min(fsByH * 0.98, Math.max(fsByH * 0.78, fsByW));
+
+  if (targetH > 4) {
+    calibrated = Math.min(calibrated, targetH * (hasTamil ? 0.84 : 1.25));
+  }
+  return Math.max(6, Math.min(120, Math.round(calibrated * 2) / 2));
 }
 
 async function pdfEdExtractTextBlocks(pdfPage, vp, baseCanvas) {
@@ -338,13 +483,16 @@ async function pdfEdExtractTextBlocks(pdfPage, vp, baseCanvas) {
       const stObj = styles[item.fontName] || {};
       const realFontName = pdfEdResolveRealFontName(pdfPage, item.fontName);
       const fontMeta = pdfEdClassifyFont(str, realFontName, stObj.fontFamily);
+      const embeddedLoaded = pdfEdHasLoadedFont(item.fontName) ? item.fontName : '';
       rawSpans.push({
         text: str,
         x, y, w, h,
         baselineY,
+        rawFontPx,
         fontSize,
         fontFamily: fontMeta.fontFamily,
         fontLabel: fontMeta.fontLabel,
+        embeddedFont: embeddedLoaded,
         bold: fontMeta.bold,
         italic: fontMeta.italic,
         fontId: item.fontName
@@ -389,16 +537,17 @@ async function pdfEdExtractTextBlocks(pdfPage, vp, baseCanvas) {
       const vis = pdfEdAnalyzeBlockVisuals(baseCanvas, blk.x, blk.y, blk.w, blk.h, blk.text.length);
       blk.bgColor = vis.bgColor;
       blk.color = vis.textColor;
-      // If PDF font name didn't explicitly flag bold, trust our pixel stroke-thickness detector!
+      blk.inkH = vis.inkH;
       if (!blk.bold && vis.visualBold === true) {
         blk.bold = true;
       }
-      // Calibrate exact visual font size to match original PDF width!
-      blk.fontSize = pdfEdCalibrateBlockFontSize(measCtx, blk);
-      // Align vertical y cleanly to match original ink top
-      if (vis.inkTopY && Math.abs(vis.inkTopY - blk.y) <= blk.fontSize * 0.45) {
-        blk.y = Math.max(0, vis.inkTopY - Math.round(blk.fontSize * 0.14));
-      }
+      // Store PIXEL-TIGHT vertical cover bounds [coverY, coverH] so we NEVER hide or overlap the row below!
+      blk.coverY = Math.max(0, vis.inkTopY - 1);
+      blk.coverH = Math.max(8, vis.inkH + 2);
+      blk.y = blk.coverY;
+      blk.h = blk.coverH;
+      // Calibrate EXACT pixel font size retaining original PDF.js rawFontPx!
+      blk.fontSize = pdfEdCalibrateBlockFontSize(measCtx, blk, true);
     }
     return blocks.filter(b => b.text.length > 0);
   } catch (e) {
@@ -521,13 +670,304 @@ async function pdfEditorHandleFiles(fileList) {
     if (pdfEdState.activeIdx < 0) pdfEdState.activeIdx = 0;
     pdfEdState.selectedItemId = null;
     pdfEditorRenderThumbs();
-    if (totalDetectedLines > 0) {
+    // Detect legacy non-Unicode Tamil PDFs (e.g. Bamini / TAM003 / Vanavil) whose extracted text is gibberish symbols!
+    const activeP = pdfEdGetActivePage();
+    const isGarbledLegacy = pdfEdLooksGarbledLegacyFont(activeP ? activeP.textBlocks : []);
+    if (totalDetectedLines > 0 && !isGarbledLegacy) {
       pdfEditorSetTool('edit_pdf_text');
-      pdfEdToast(`🪄 Loaded ${addedPages} page(s) & detected ${totalDetectedLines} editable text lines with Auto Font Match! Click any line to edit!`);
+      pdfEdToast(`🪄 Loaded ${addedPages} page(s) & detected ${totalDetectedLines} editable lines! Click any word to type directly like Microsoft Word!`);
     } else {
-      pdfEditorRenderActivePage();
-      pdfEdToast(`✅ Loaded ${addedPages} page(s)! (Scanned image PDF — use Whiteout + Add Text or pick a Font)`);
+      pdfEditorSetTool('edit_pdf_text');
+      pdfEdToast(
+        isGarbledLegacy
+          ? `🔍 Legacy Tamil font PDF detected — running English + தமிழ் OCR so you can edit cleanly in Tamil!`
+          : `🔍 Scanned/Image PDF detected — running automatic English + தமிழ் OCR...`,
+        '#0284c7'
+      );
+      pdfEditorRunOcrOnActivePage();
     }
+  }
+}
+
+function pdfEdLooksGarbledLegacyFont(blocks) {
+  if (!Array.isArray(blocks) || blocks.length === 0) return false;
+  const sample = blocks.map(b => b.text || '').join(' ');
+  if (sample.length < 12) return false;
+  // If real Tamil Unicode is already present, it's a clean Unicode Tamil PDF!
+  if (/[\u0B80-\u0BFF]/.test(sample)) return false;
+  // Legacy Tamil encodings (TAM003/TAB/TACE/Bamini/Vanavil) produce lots of Latin-1 extended / PUA / weird punctuation glyphs
+  const weirdChars = (sample.match(/[\u00A1-\u024F\uE000-\uF8FF\u2018-\u203A\u0152-\u0178]/g) || []).length;
+  return (weirdChars / sample.length) > 0.14;
+}
+
+// =========================================================================
+// BUILT-IN OCR ENGINE (Tesseract.js) — MAKES SCANNED PDFs EDITABLE LIKE WORD!
+// =========================================================================
+function pdfEdEnsureTesseractLoaded() {
+  return new Promise((resolve, reject) => {
+    if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') {
+      resolve(window.Tesseract);
+      return;
+    }
+    const existing = document.getElementById('ragaiTesseractCdnScript');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.Tesseract));
+      existing.addEventListener('error', reject);
+      return;
+    }
+    const s = document.createElement('script');
+    s.id = 'ragaiTesseractCdnScript';
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload = () => resolve(window.Tesseract);
+    s.onerror = () => reject(new Error('Could not load OCR engine from CDN'));
+    document.head.appendChild(s);
+  });
+}
+
+// Detect whether an OCR word box sits inside a dense photo / logo / dark border artifact (not clean text!)
+function pdfEdIsPhotoOrNoiseWord(baseCanvas, x, y, w, h, txt, conf) {
+  try {
+    if (!txt || h < 6 || w < 3) return true;
+    if (h > baseCanvas.height * 0.25 || w > baseCanvas.width * 0.95) return true;
+    if (conf < 26) return true;
+    const isShort = txt.length <= 2;
+    const isPunctOnly = /^[^a-zA-Z0-9\u0B80-\u0BFF]+$/.test(txt);
+    if (isPunctOnly && conf < 78) return true;
+    if (isShort && conf < 62) return true;
+
+    const ctx = baseCanvas.getContext('2d', { willReadFrequently: true });
+    const cw = baseCanvas.width, ch = baseCanvas.height;
+
+    const sampleDarkRatio = (rx, ry, rw, rh) => {
+      const sx = Math.max(0, Math.floor(rx));
+      const sy = Math.max(0, Math.floor(ry));
+      const sw = Math.min(cw - sx, Math.max(1, Math.ceil(rw)));
+      const sh = Math.min(ch - sy, Math.max(1, Math.ceil(rh)));
+      if (sw <= 0 || sh <= 0) return 0;
+      const d = ctx.getImageData(sx, sy, sw, sh).data;
+      let dark = 0;
+      const total = sw * sh;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        if (lum < 140) dark++;
+      }
+      return dark / Math.max(1, total);
+    };
+
+    const innerDark = sampleDarkRatio(x, y, w, h);
+    // Solid dark photo blobs / thick borders have > 62% dark fill
+    if (innerDark > 0.62 && conf < 85) return true;
+    if (isShort && innerDark > 0.50 && conf < 78) return true;
+
+    // Check thin strips immediately ABOVE and BELOW the word:
+    // Real text has clean background whitespace above/below; portrait photos & emblems have continuous dark pixels above AND below!
+    const stripH = Math.max(4, Math.min(14, Math.round(h * 0.45)));
+    const aboveDark = (y - stripH - 2 >= 0) ? sampleDarkRatio(x, y - stripH - 2, w, stripH) : 0;
+    const belowDark = (y + h + 2 + stripH <= ch) ? sampleDarkRatio(x, y + h + 2, w, stripH) : 0;
+
+    if (aboveDark > 0.34 && belowDark > 0.34 && conf < 86) return true;
+    if ((aboveDark > 0.48 || belowDark > 0.48) && (isShort || conf < 76)) return true;
+
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function pdfEditorRunOcrOnActivePage() {
+  const page = pdfEdGetActivePage();
+  if (!page) {
+    pdfEdToast('⚠️ Please open a PDF or image first.', '#f59e0b');
+    return;
+  }
+  if (pdfEdState.ocrRunning) {
+    pdfEdToast('⏳ OCR is already scanning this page...', '#0284c7');
+    return;
+  }
+  pdfEdState.ocrRunning = true;
+  const ocrBtn = document.getElementById('pdfEdOcrBtn');
+  const origBtnTxt = ocrBtn ? ocrBtn.textContent : '🔍 OCR Scan';
+  if (ocrBtn) { ocrBtn.textContent = '⏳ OCR 0%...'; ocrBtn.disabled = true; }
+
+  try {
+    const Tess = await pdfEdEnsureTesseractLoaded();
+    const worker = await Tess.createWorker(['eng', 'tam'], 1, {
+      logger: (m) => {
+        if (m && ocrBtn) {
+          if (m.status === 'recognizing text') {
+            ocrBtn.textContent = `⏳ OCR ${Math.round((m.progress || 0) * 100)}%`;
+          } else if (m.status && m.status.includes('loading')) {
+            ocrBtn.textContent = `⏳ Loading தமிழ்...`;
+          }
+        }
+      }
+    });
+    const res = await worker.recognize(page.baseCanvas);
+    await worker.terminate();
+
+    const measCtx = page.baseCanvas.getContext('2d');
+    const rawWords = (res && res.data && Array.isArray(res.data.words) && res.data.words.length > 0)
+      ? res.data.words
+      : [];
+
+    // Step 1: Filter out photo / emblem / border noise words so photos NEVER merge with or shift real text!
+    const cleanWords = [];
+    for (const wd of rawWords) {
+      if (!wd || !wd.bbox) continue;
+      const txt = (wd.text || '').replace(/\s+/g, ' ').trim();
+      const x = wd.bbox.x0;
+      const y = wd.bbox.y0;
+      const w = Math.max(1, wd.bbox.x1 - wd.bbox.x0);
+      const h = Math.max(1, wd.bbox.y1 - wd.bbox.y0);
+      const conf = Number(wd.confidence || 0);
+      if (pdfEdIsPhotoOrNoiseWord(page.baseCanvas, x, y, w, h, txt, conf)) continue;
+      cleanWords.push({ text: txt, x, y, w, h, right: x + w, bottom: y + h, midY: y + h / 2, conf });
+    }
+
+    // Step 2: Cluster clean words into exact horizontal text blocks WITHOUT bridging across photos or columns!
+    cleanWords.sort((a, b) => {
+      if (Math.abs(a.midY - b.midY) <= Math.min(a.h, b.h) * 0.45) return a.x - b.x;
+      return a.midY - b.midY;
+    });
+
+    const clusters = [];
+    for (const wd of cleanWords) {
+      let bestCluster = null;
+      let bestGap = Infinity;
+      for (const cl of clusters) {
+        const minH = Math.min(wd.h, cl.medH);
+        const maxH = Math.max(wd.h, cl.medH);
+        const vOverlap = Math.min(wd.bottom, cl.bottom) - Math.max(wd.y, cl.y);
+        const sameRow = (Math.abs(wd.midY - cl.midY) <= minH * 0.48) && (vOverlap >= minH * 0.25);
+        const similarH = (maxH / Math.max(1, minH)) <= 1.65;
+        const gap = wd.x - cl.right;
+        // Strict horizontal word gap: normal space is 0.2x-0.6x line height; never bridge across photo/column gaps!
+        const closeHoriz = gap >= -minH * 0.30 && gap <= maxH * 1.15;
+        if (sameRow && similarH && closeHoriz && gap < bestGap) {
+          if (!pdfEdHasVerticalLineBetween(page.baseCanvas, cl.right, wd.x, Math.min(cl.y, wd.y), Math.max(cl.bottom, wd.bottom) - Math.min(cl.y, wd.y))) {
+            bestGap = gap;
+            bestCluster = cl;
+          }
+        }
+      }
+      if (bestCluster) {
+        bestCluster.words.push(wd);
+        bestCluster.x = Math.min(bestCluster.x, wd.x);
+        bestCluster.y = Math.min(bestCluster.y, wd.y);
+        bestCluster.right = Math.max(bestCluster.right, wd.right);
+        bestCluster.bottom = Math.max(bestCluster.bottom, wd.bottom);
+        const hs = bestCluster.words.map(k => k.h).sort((a, b) => a - b);
+        bestCluster.medH = hs[Math.floor(hs.length / 2)];
+        bestCluster.midY = (bestCluster.y + bestCluster.bottom) / 2;
+      } else {
+        clusters.push({
+          words: [wd],
+          x: wd.x,
+          y: wd.y,
+          right: wd.right,
+          bottom: wd.bottom,
+          medH: wd.h,
+          midY: wd.midY
+        });
+      }
+    }
+
+    // Step 3: Build pixel-locked editable text blocks from each clean cluster
+    const ocrBlocks = [];
+    for (const cl of clusters) {
+      cl.words.sort((a, b) => a.x - b.x);
+      // Trim suspicious leading 1-2 char photo-edge outlier if separated by a slightly wider gap
+      while (cl.words.length >= 2) {
+        const first = cl.words[0];
+        const second = cl.words[1];
+        const gap = second.x - first.right;
+        if (first.text.length <= 2 && first.conf < 76 && gap > cl.medH * 0.45) {
+          cl.words.shift();
+        } else {
+          break;
+        }
+      }
+      const txt = cl.words.map(k => k.text).join(' ').replace(/\s+/g, ' ').trim();
+      if (!txt) continue;
+
+      const rawX = Math.min(...cl.words.map(k => k.x));
+      const rawY = Math.min(...cl.words.map(k => k.y));
+      const rawRight = Math.max(...cl.words.map(k => k.right));
+      const rawBottom = Math.max(...cl.words.map(k => k.bottom));
+      const rawW = Math.max(8, rawRight - rawX);
+      const rawH = Math.max(8, rawBottom - rawY);
+
+      const vis = pdfEdAnalyzeBlockVisuals(page.baseCanvas, rawX, rawY, rawW, rawH, txt.length);
+      const hasTamil = /[\u0B80-\u0BFF]/.test(txt);
+      // Lock X and Y tightly to actual ink pixels so clicked text NEVER shifts left/right/up/down!
+      const tightX = (vis.inkLeftX >= rawX && vis.inkLeftX < rawRight - 2) ? vis.inkLeftX : rawX;
+      const tightW = Math.max(8, Math.min(rawRight - tightX, vis.inkW));
+      const tightInkH = Math.max(6, Math.min(rawH, vis.inkH));
+      const tightY = Math.max(0, vis.inkTopY - 1);
+      const tightCoverH = Math.max(8, tightInkH + 2);
+
+      const blk = {
+        text: txt,
+        x: tightX,
+        y: tightY,
+        w: tightW,
+        h: tightCoverH,
+        inkH: tightInkH,
+        coverY: tightY,
+        coverH: tightCoverH,
+        fontSize: Math.max(7, Math.round(tightInkH * (hasTamil ? 0.78 : 1.08))),
+        fontFamily: hasTamil ? "'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', 'Latha', sans-serif" : "Arial, Helvetica, sans-serif",
+        fontLabel: hasTamil ? "Noto Sans Tamil" : "Arial / Sans",
+        bold: vis.visualBold === true,
+        italic: false,
+        color: vis.textColor,
+        bgColor: vis.bgColor
+      };
+      blk.fontSize = pdfEdCalibrateBlockFontSize(measCtx, blk, false);
+      ocrBlocks.push(blk);
+    }
+
+    // Fallback to raw lines ONLY if word-level filtering produced 0 blocks on an unusual document
+    if (ocrBlocks.length === 0 && res && res.data && Array.isArray(res.data.lines)) {
+      for (const ln of res.data.lines) {
+        const txt = (ln.text || '').replace(/\s+/g, ' ').trim();
+        if (!txt || !ln.bbox) continue;
+        const x = ln.bbox.x0, y = ln.bbox.y0;
+        const w = Math.max(12, ln.bbox.x1 - ln.bbox.x0);
+        const h = Math.max(10, ln.bbox.y1 - ln.bbox.y0);
+        const vis = pdfEdAnalyzeBlockVisuals(page.baseCanvas, x, y, w, h, txt.length);
+        const hasTamil = /[\u0B80-\u0BFF]/.test(txt);
+        const blk = {
+          text: txt,
+          x: vis.inkLeftX,
+          y: Math.max(0, vis.inkTopY - 1),
+          w: Math.max(8, vis.inkW),
+          h: Math.max(8, vis.inkH + 2),
+          inkH: vis.inkH,
+          coverY: Math.max(0, vis.inkTopY - 1),
+          coverH: Math.max(8, vis.inkH + 2),
+          fontSize: Math.max(7, Math.round(vis.inkH * (hasTamil ? 0.78 : 1.08))),
+          fontFamily: hasTamil ? "'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', 'Latha', sans-serif" : "Arial, Helvetica, sans-serif",
+          fontLabel: hasTamil ? "Noto Sans Tamil" : "Arial / Sans",
+          bold: vis.visualBold === true,
+          italic: false,
+          color: vis.textColor,
+          bgColor: vis.bgColor
+        };
+        blk.fontSize = pdfEdCalibrateBlockFontSize(measCtx, blk, false);
+        ocrBlocks.push(blk);
+      }
+    }
+
+    page.textBlocks = ocrBlocks;
+    pdfEditorSetTool('edit_pdf_text');
+    pdfEdToast(`✅ English + தமிழ் OCR Complete! Found ${ocrBlocks.length} clean text blocks — click any text to edit in-place!`);
+  } catch (err) {
+    console.error('OCR error:', err);
+    pdfEdToast('⚠️ OCR failed: ' + (err.message || err), '#e11d48');
+  } finally {
+    pdfEdState.ocrRunning = false;
+    if (ocrBtn) { ocrBtn.textContent = origBtnTxt; ocrBtn.disabled = false; }
   }
 }
 
@@ -577,6 +1017,7 @@ function pdfEditorAddBlankPage() {
 // =========================================================================
 function pdfEditorSelectPage(idx) {
   if (idx < 0 || idx >= pdfEdState.pages.length) return;
+  pdfEditorCommitInlineEditor();
   pdfEdState.activeIdx = idx;
   pdfEdState.selectedItemId = null;
   pdfEdState.hoverTextBlockIdx = -1;
@@ -730,6 +1171,7 @@ function pdfEdRefreshActiveThumb() {
 // TOOLS & PROPERTIES
 // =========================================================================
 function pdfEditorSetTool(toolName) {
+  pdfEditorCommitInlineEditor();
   pdfEdState.tool = toolName;
   pdfEdState.hoverTextBlockIdx = -1;
   document.querySelectorAll('.pdf-ed-tool-btn[data-tool]').forEach(btn => {
@@ -815,6 +1257,7 @@ function pdfEditorOnPropChange() {
     it.whiteBg = props.whiteBg;
     if (props.fontFamily && props.fontFamily !== 'auto') {
       it.fontFamily = props.fontFamily;
+      it.embeddedFont = ''; // User explicitly chose a different font from the dropdown
     }
   } else if (it.type === 'rect' || it.type === 'pen') {
     it.color = props.color;
@@ -824,6 +1267,7 @@ function pdfEditorOnPropChange() {
 }
 
 function pdfEditorZoom(delta) {
+  pdfEditorCommitInlineEditor();
   pdfEdState.zoom = Math.max(0.45, Math.min(2.2, Math.round((pdfEdState.zoom + delta) * 100) / 100));
   const lbl = document.getElementById('pdfEdZoomLbl');
   if (lbl) lbl.textContent = `${Math.round(pdfEdState.zoom * 100)}%`;
@@ -898,10 +1342,93 @@ function pdfEdBuildCssFont(it) {
   const fs = it.fontSize || 24;
   const weight = it.bold ? '700' : '400';
   const style = it.italic ? 'italic ' : '';
-  const fam = (it.fontFamily && it.fontFamily !== 'auto')
+  const hasTamil = /[\u0B80-\u0BFF]/.test(it.text || '');
+  let fam = (it.fontFamily && it.fontFamily !== 'auto')
     ? it.fontFamily
-    : "'Noto Sans Tamil', 'Nirmala UI', Arial, sans-serif";
+    : "'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', Arial, sans-serif";
+  if (fam === 'TAM003_MIXED') {
+    fam = "'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', sans-serif";
+  } else if (hasTamil && !/tamil/i.test(fam)) {
+    fam = `${fam}, 'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', 'Latha', sans-serif`;
+  }
+  // If this PDF text block has its own exact embedded PDF font face loaded by PDF.js, prioritize it first!
+  if (it.embeddedFont && !hasTamil && it.fontFamily !== 'TAM003_MIXED') {
+    fam = `'${it.embeddedFont}', ${fam}`;
+  }
   return `${style}${weight} ${fs}px ${fam}`;
+}
+
+function pdfEdSplitTam003Runs(text) {
+  const runs = [];
+  const re = /([\u0B80-\u0BFF\u200C\u200D]+)|([^\u0B80-\u0BFF\u200C\u200D]+)/g;
+  let m;
+  while ((m = re.exec(text || '')) !== null) {
+    if (m[1]) runs.push({ isTamil: true, text: m[1] });
+    else if (m[2]) runs.push({ isTamil: false, text: m[2] });
+  }
+  return runs;
+}
+
+function pdfEdMeasureTextWidth(ctx, it) {
+  const txt = it.text || '';
+  const fs = it.fontSize || 24;
+  const weight = it.bold ? '700' : '400';
+  const style = it.italic ? 'italic ' : '';
+  if (it.fontFamily === 'TAM003_MIXED' && window.PortalAppsEngine && typeof window.PortalAppsEngine.unicodeToTam003 === 'function' && /[\u0B80-\u0BFF]/.test(txt)) {
+    let totalW = 0;
+    for (const run of pdfEdSplitTam003Runs(txt)) {
+      if (run.isTamil) {
+        const enc = window.PortalAppsEngine.unicodeToTam003(run.text);
+        ctx.font = `${style}${weight} ${Math.round(fs * 1.18)}px "TAM003"`;
+        totalW += ctx.measureText(enc).width;
+      } else {
+        ctx.font = `${style}${weight} ${fs}px Calibri, Arial, sans-serif`;
+        totalW += ctx.measureText(run.text).width;
+      }
+    }
+    return totalW;
+  }
+  ctx.font = pdfEdBuildCssFont(it);
+  return ctx.measureText(txt || ' ').width;
+}
+
+function pdfEdDrawTextContent(ctx, it, x, midY) {
+  const txt = it.text || '';
+  const fs = it.fontSize || 24;
+  const weight = it.bold ? '700' : '400';
+  const style = it.italic ? 'italic ' : '';
+  ctx.fillStyle = it.color || '#0f172a';
+
+  if (it.fontFamily === 'TAM003_MIXED' && window.PortalAppsEngine && typeof window.PortalAppsEngine.unicodeToTam003 === 'function' && /[\u0B80-\u0BFF]/.test(txt)) {
+    ctx.textBaseline = 'middle';
+    let curX = x;
+    for (const run of pdfEdSplitTam003Runs(txt)) {
+      if (run.isTamil) {
+        const enc = window.PortalAppsEngine.unicodeToTam003(run.text);
+        ctx.font = `${style}${weight} ${Math.round(fs * 1.18)}px "TAM003"`;
+        ctx.fillText(enc, curX, midY);
+        curX += ctx.measureText(enc).width;
+      } else {
+        ctx.font = `${style}${weight} ${fs}px Calibri, Arial, sans-serif`;
+        ctx.fillText(run.text, curX, midY);
+        curX += ctx.measureText(run.text).width;
+      }
+    }
+    return;
+  }
+
+  ctx.font = pdfEdBuildCssFont(it);
+  ctx.textBaseline = 'alphabetic';
+  const m = ctx.measureText(txt);
+  if (m && typeof m.actualBoundingBoxAscent === 'number' && typeof m.actualBoundingBoxDescent === 'number' && (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) > 1) {
+    // Center the ACTUAL ink pixels (works accurately for both English & Tamil vowel signs!) and keep left ink pixel locked at x
+    const drawY = midY + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    const drawX = x + (typeof m.actualBoundingBoxLeft === 'number' && m.actualBoundingBoxLeft > 0 ? m.actualBoundingBoxLeft : 0);
+    ctx.fillText(txt, drawX, drawY);
+  } else {
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, x, midY);
+  }
 }
 
 function pdfEdMeasureItemBox(ctx, it) {
@@ -913,11 +1440,9 @@ function pdfEdMeasureItemBox(ctx, it) {
   if (it.type === 'text' || it.type === 'check' || it.type === 'date') {
     const fs = it.fontSize || 24;
     ctx.save();
-    ctx.font = pdfEdBuildCssFont(it);
-    const txt = it.text || '';
-    const textW = ctx.measureText(txt || ' ').width + 10;
-    const w = Math.max(it.coverW || 0, Math.max(28, textW));
-    const h = Math.max(it.coverH || 0, Math.round(fs * 1.28));
+    const textW = pdfEdMeasureTextWidth(ctx, it) + 6;
+    const w = Math.max(it.coverW || 0, Math.max(24, textW));
+    const h = it.coverH ? it.coverH : Math.round(fs * 1.24);
     ctx.restore();
     return { x: it.x, y: it.y, w, h };
   }
@@ -950,16 +1475,16 @@ function pdfEdDrawItem(ctx, it) {
     const b = pdfEdMeasureItemBox(ctx, it);
     ctx.drawImage(it.imgObj, b.x, b.y, b.w, b.h);
   } else if (it.type === 'text' || it.type === 'check' || it.type === 'date') {
-    const fs = it.fontSize || 24;
     const b = pdfEdMeasureItemBox(ctx, it);
     if (it.whiteBg) {
       ctx.fillStyle = it.bgColor || '#ffffff';
-      ctx.fillRect(b.x - 1, b.y - 1, b.w + 2, b.h + 1);
+      // Pixel-tight cover: NEVER spills below the row into the next line!
+      ctx.fillRect(b.x - 1, b.y, b.w + 2, b.h);
     }
-    ctx.font = pdfEdBuildCssFont(it);
-    ctx.fillStyle = it.color || '#0f172a';
-    ctx.textBaseline = 'top';
-    ctx.fillText(it.text || '', it.x, it.y + Math.round(fs * 0.08));
+    // Skip drawing canvas text ONLY while the live Word-style inline <input> is actively sitting over it
+    if (pdfEdState.inlineEditItemId !== it.id) {
+      pdfEdDrawTextContent(ctx, it, it.x, b.y + b.h / 2 + 0.5);
+    }
   } else if ((it.type === 'pen' || it.type === 'highlight') && it.points && it.points.length > 0) {
     ctx.beginPath();
     ctx.lineCap = 'round';
@@ -1133,50 +1658,35 @@ function pdfEdOnPointerDown(e) {
   const props = pdfEditorGetProps();
   const tool = pdfEdState.tool;
 
-  // MAGIC CLICK-TO-EDIT EXISTING PDF TEXT WITH AUTO FONT MATCH!
+  // MAGIC CLICK-TO-EDIT EXISTING PDF TEXT + DIRECT DRAG-TO-MOVE ALREADY EDITED ITEMS!
   if (tool === 'edit_pdf_text') {
-    // If clicking an already-edited item on top, select & edit it directly
     const existingHit = pdfEdHitTest(page, pt);
-    if (existingHit && existingHit.item.type === 'text') {
+    if (existingHit) {
+      // Allow dragging/moving & resizing already-edited text right inside Edit PDF Text mode! (Double-click to re-edit inline!)
+      pdfEditorCommitInlineEditor();
       pdfEdState.selectedItemId = existingHit.item.id;
+      pdfEdState.dragging = true;
+      pdfEdState.dragMoved = false;
+      pdfEdState.dragMode = existingHit.mode;
+      pdfEdState.dragStartX = pt.x;
+      pdfEdState.dragStartY = pt.y;
+      pdfEdState.dragOrigItem = Object.assign({}, existingHit.item, {
+        points: existingHit.item.points ? existingHit.item.points.map(p => ({ x: p.x, y: p.y })) : null
+      });
       pdfEdSyncSelectedUI();
       pdfEditorRenderActivePage();
-      const inp = document.getElementById('pdfEdSelectedTextInput');
-      if (inp) { inp.focus(); inp.select(); }
       return;
     }
     const blkIdx = pdfEdHitTextBlock(page, pt);
     if (blkIdx !== -1) {
-      const b = page.textBlocks[blkIdx];
-      pdfEdPushUndo(page);
-      const newItem = {
-        id: pdfEdNextId(),
-        type: 'text',
-        x: b.x,
-        y: b.y,
-        text: b.text,
-        fontFamily: b.fontFamily,
-        fontSize: b.fontSize,
-        color: b.color || '#0f172a',
-        bold: Boolean(b.bold),
-        italic: Boolean(b.italic),
-        whiteBg: true,
-        bgColor: b.bgColor || '#ffffff',
-        coverW: Math.ceil(b.w + 2),
-        coverH: Math.ceil(b.h)
-      };
-      page.items.push(newItem);
-      pdfEdState.selectedItemId = newItem.id;
+      pdfEditorStartEditingTextBlock(page, blkIdx);
+    } else if (!page.textBlocks || page.textBlocks.length === 0) {
+      pdfEdToast('🔍 No text blocks yet — click "🔍 OCR (Eng+தமிழ்)" in the toolbar to scan this PDF!', '#0284c7');
+    } else {
+      pdfEditorCommitInlineEditor();
+      pdfEdState.selectedItemId = null;
       pdfEdSyncSelectedUI();
       pdfEditorRenderActivePage();
-      pdfEdRefreshActiveThumb();
-      pdfEdToast(`🪄 Matched Font: ${b.fontLabel}${b.bold ? ' Bold' : ''}${b.italic ? ' Italic' : ''} (${b.fontSize}px) — type your new text above!`);
-      const inp = document.getElementById('pdfEdSelectedTextInput');
-      if (inp) { inp.focus(); inp.select(); }
-    } else if (!page.textBlocks || page.textBlocks.length === 0) {
-      pdfEdToast('ℹ️ This page is a scanned image (no embedded PDF text). Use ⬜ Whiteout + 🔤 Add Text!', '#0284c7');
-    } else {
-      pdfEdToast('👆 Click directly inside any dashed blue text box to edit it with auto-matched font.', '#0284c7');
     }
     return;
   }
@@ -1184,9 +1694,9 @@ function pdfEdOnPointerDown(e) {
   if (tool === 'select') {
     const hit = pdfEdHitTest(page, pt);
     if (hit) {
-      pdfEdPushUndo(page);
       pdfEdState.selectedItemId = hit.item.id;
       pdfEdState.dragging = true;
+      pdfEdState.dragMoved = false;
       pdfEdState.dragMode = hit.mode;
       pdfEdState.dragStartX = pt.x;
       pdfEdState.dragStartY = pt.y;
@@ -1355,6 +1865,12 @@ function pdfEdOnPointerMove(e) {
     if (!it) return;
     const dx = pt.x - pdfEdState.dragStartX;
     const dy = pt.y - pdfEdState.dragStartY;
+    // 4px click deadzone so clicking a text block NEVER accidentally nudges its position!
+    if (!pdfEdState.dragMoved) {
+      if (Math.hypot(dx, dy) < 4) return;
+      pdfEdState.dragMoved = true;
+      pdfEdPushUndo(page);
+    }
     if (it.points && pdfEdState.dragOrigItem.points) {
       it.points = pdfEdState.dragOrigItem.points.map(p => ({ x: p.x + dx, y: p.y + dy }));
     } else {
@@ -1367,6 +1883,11 @@ function pdfEdOnPointerMove(e) {
     if (!it) return;
     const dx = pt.x - pdfEdState.dragStartX;
     const dy = pt.y - pdfEdState.dragStartY;
+    if (!pdfEdState.dragMoved) {
+      if (Math.hypot(dx, dy) < 3) return;
+      pdfEdState.dragMoved = true;
+      pdfEdPushUndo(page);
+    }
     if (it.type === 'text' || it.type === 'check' || it.type === 'date') {
       const origFs = pdfEdState.dragOrigItem.fontSize || 24;
       it.fontSize = Math.max(10, Math.min(140, Math.round(origFs + dy * 0.5)));
@@ -1420,8 +1941,9 @@ function pdfEdOnPointerUp() {
     pdfEditorRenderActivePage();
     pdfEdRefreshActiveThumb();
   } else if (page && (pdfEdState.dragMode === 'move' || pdfEdState.dragMode === 'resize')) {
-    pdfEdRefreshActiveThumb();
+    if (pdfEdState.dragMoved) pdfEdRefreshActiveThumb();
   }
+  pdfEdState.dragMoved = false;
   pdfEdState.dragMode = null;
   pdfEdState.dragOrigItem = null;
 }
@@ -1434,8 +1956,139 @@ function pdfEdOnDoubleClick(e) {
   if (hit && (hit.item.type === 'text' || hit.item.type === 'date')) {
     pdfEdState.selectedItemId = hit.item.id;
     pdfEdSyncSelectedUI();
-    const inp = document.getElementById('pdfEdSelectedTextInput');
-    if (inp) { inp.focus(); inp.select(); }
+    pdfEditorOpenInlineEditor(hit.item, hit.item.srcBlockIdx ?? -1);
+  }
+}
+
+// =========================================================================
+// WORD-STYLE DIRECT ON-CANVAS INLINE TEXT EDITOR (TYPE RIGHT ON THE PDF!)
+// =========================================================================
+function pdfEditorStartEditingTextBlock(page, blkIdx) {
+  if (!page || !page.textBlocks || !page.textBlocks[blkIdx]) return;
+  const b = page.textBlocks[blkIdx];
+  // Reuse existing edited item if this exact block was already edited!
+  let item = page.items.find(it => it.type === 'text' && it.srcBlockIdx === blkIdx);
+  if (!item) {
+    pdfEdPushUndo(page);
+    item = {
+      id: pdfEdNextId(),
+      type: 'text',
+      srcBlockIdx: blkIdx,
+      x: b.x,
+      y: b.coverY !== undefined ? b.coverY : b.y,
+      text: b.text,
+      fontFamily: b.fontFamily,
+      embeddedFont: b.embeddedFont || '',
+      fontSize: b.fontSize,
+      color: b.color || '#0f172a',
+      bold: Boolean(b.bold),
+      italic: Boolean(b.italic),
+      whiteBg: true,
+      bgColor: b.bgColor || '#ffffff',
+      coverW: Math.ceil(b.w + 2),
+      coverH: Math.ceil(b.coverH || b.h)
+    };
+    page.items.push(item);
+  }
+  pdfEdState.selectedItemId = item.id;
+  pdfEdSyncSelectedUI();
+  pdfEditorOpenInlineEditor(item, blkIdx);
+  pdfEdToast(`✏️ Editing Directly (${b.fontLabel}${b.bold ? ' Bold' : ''} • ${b.fontSize}px) — Press Enter to finish or Tab for next field!`);
+}
+
+function pdfEditorOpenInlineEditor(item, blockIdx = -1) {
+  const inp = document.getElementById('pdfEdInlineEditor');
+  const canvas = document.getElementById('pdfEdMainCanvas');
+  if (!inp || !canvas || !item) return;
+
+  pdfEdState.inlineEditItemId = item.id;
+  pdfEdState.inlineEditBlockIdx = blockIdx;
+  pdfEditorRenderActivePage();
+
+  const scaleX = parseFloat(canvas.style.width) / canvas.width || 1;
+  const scaleY = parseFloat(canvas.style.height) / canvas.height || 1;
+  const ctx = canvas.getContext('2d');
+  const b = pdfEdMeasureItemBox(ctx, item);
+
+  // Exact pixel lock: offset by border width (-1.5px) with box-sizing: content-box & padding: 0 so text NEVER jumps when clicked!
+  const leftPx = Math.round(b.x * scaleX * 10) / 10 - 1.5;
+  const topPx = Math.round(b.y * scaleY * 10) / 10 - 1.5;
+  const widthPx = Math.max(28, Math.round(b.w * scaleX) + 8);
+  const heightPx = Math.max(10, Math.round(b.h * scaleY));
+  const dispFontPx = Math.max(6, item.fontSize * scaleY);
+
+  inp.value = item.text || '';
+  inp.style.boxSizing = 'content-box';
+  inp.style.padding = '0';
+  inp.style.left = `${leftPx}px`;
+  inp.style.top = `${topPx}px`;
+  inp.style.width = `${widthPx}px`;
+  inp.style.height = `${heightPx}px`;
+  inp.style.lineHeight = `${heightPx}px`;
+  inp.style.fontFamily = (item.fontFamily && item.fontFamily !== 'auto' && item.fontFamily !== 'TAM003_MIXED')
+    ? `${item.fontFamily}, 'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', sans-serif`
+    : "'Noto Sans Tamil', 'NotoSansTamilJathagam', 'Nirmala UI', Arial, sans-serif";
+  inp.style.fontSize = `${dispFontPx}px`;
+  inp.style.fontWeight = item.bold ? '700' : '400';
+  inp.style.fontStyle = item.italic ? 'italic' : 'normal';
+  inp.style.color = item.color || '#0f172a';
+  inp.style.background = item.bgColor || '#ffffff';
+  inp.style.display = 'block';
+
+  setTimeout(() => {
+    inp.focus();
+    inp.setSelectionRange(inp.value.length, inp.value.length);
+  }, 15);
+}
+
+function pdfEditorOnInlineInput(val) {
+  const page = pdfEdGetActivePage();
+  const inp = document.getElementById('pdfEdInlineEditor');
+  const canvas = document.getElementById('pdfEdMainCanvas');
+  if (!page || !pdfEdState.inlineEditItemId) return;
+  const item = page.items.find(x => x.id === pdfEdState.inlineEditItemId);
+  if (!item) return;
+
+  item.text = val;
+  if (/[\u0B80-\u0BFF]/.test(val) && (!item.fontFamily || !/tamil|tam003/i.test(item.fontFamily))) {
+    item.fontFamily = "'Noto Sans Tamil', 'Nirmala UI', sans-serif";
+    if (inp) inp.style.fontFamily = item.fontFamily;
+  }
+  const topInp = document.getElementById('pdfEdSelectedTextInput');
+  if (topInp) topInp.value = val;
+
+  // Auto-grow inline box width smoothly as user types longer text (just like Microsoft Word!)
+  if (inp && canvas) {
+    const scaleX = parseFloat(canvas.style.width) / canvas.width || 1;
+    const b = pdfEdMeasureItemBox(canvas.getContext('2d'), item);
+    inp.style.width = `${Math.max(60, Math.round(b.w * scaleX) + 18)}px`;
+  }
+}
+
+function pdfEditorOnInlineKeydown(e) {
+  if (e.key === 'Enter' || e.key === 'Escape') {
+    e.preventDefault();
+    pdfEditorCommitInlineEditor();
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    const page = pdfEdGetActivePage();
+    const curIdx = pdfEdState.inlineEditBlockIdx;
+    pdfEditorCommitInlineEditor();
+    if (page && page.textBlocks && page.textBlocks.length > 0 && curIdx >= 0) {
+      const nextIdx = (curIdx + (e.shiftKey ? -1 : 1) + page.textBlocks.length) % page.textBlocks.length;
+      pdfEditorStartEditingTextBlock(page, nextIdx);
+    }
+  }
+}
+
+function pdfEditorCommitInlineEditor() {
+  const inp = document.getElementById('pdfEdInlineEditor');
+  if (inp) inp.style.display = 'none';
+  if (pdfEdState.inlineEditItemId) {
+    pdfEdState.inlineEditItemId = null;
+    pdfEdState.inlineEditBlockIdx = -1;
+    pdfEditorRenderActivePage();
+    pdfEdRefreshActiveThumb();
   }
 }
 
