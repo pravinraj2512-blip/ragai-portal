@@ -1184,11 +1184,11 @@
         return c;
       }
 
-      // Step 1: Background illumination field calculation (Downsample + Max-Dilation + Blur)
+      // Step 1: Edge-Preserving Background Illumination Field (Prevents White A4 Margin Bleed into Card Edges!)
       let bgData = null;
       if (shadowStrength > 0) {
-        const sw = 64;
-        const sh = Math.max(16, Math.round(64 * h / w));
+        const sw = 128;
+        const sh = Math.max(24, Math.round(128 * h / w));
         const smallC = document.createElement('canvas');
         smallC.width = sw;
         smallC.height = sh;
@@ -1196,40 +1196,197 @@
         smallCtx.drawImage(c, 0, 0, sw, sh);
         const sImgData = smallCtx.getImageData(0, 0, sw, sh);
         const sData = sImgData.data;
+        const totalCells = sw * sh;
 
-        const dilR = new Uint8Array(sw * sh);
-        const dilG = new Uint8Array(sw * sh);
-        const dilB = new Uint8Array(sw * sh);
-        const rad = 3;
+        // 1A. Detect pure-white A4 sheet margins surrounding cards/scans via BFS flood-fill from page borders
+        const isPureWhite = new Uint8Array(totalCells);
+        for (let i = 0; i < totalCells; i++) {
+          const p = i << 2;
+          const r = sData[p], g = sData[p + 1], b = sData[p + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+          if (lum >= 244 && chroma <= 12) isPureWhite[i] = 1;
+        }
+
+        const marginMask = new Uint8Array(totalCells);
+        const queue = new Int32Array(totalCells);
+        let qHead = 0, qTail = 0;
+        const trySeed = (sx, sy) => {
+          if (sx < 0 || sx >= sw || sy < 0 || sy >= sh) return;
+          const idx = sy * sw + sx;
+          if (isPureWhite[idx] && !marginMask[idx]) {
+            marginMask[idx] = 1;
+            queue[qTail++] = idx;
+          }
+        };
+        for (let sx = 0; sx < sw; sx++) {
+          trySeed(sx, 0); trySeed(sx, 1);
+          trySeed(sx, sh - 1); trySeed(sx, sh - 2);
+        }
+        for (let sy = 0; sy < sh; sy++) {
+          trySeed(0, sy); trySeed(1, sy);
+          trySeed(sw - 1, sy); trySeed(sw - 2, sy);
+        }
+        while (qHead < qTail) {
+          const cur = queue[qHead++];
+          const cx = cur % sw;
+          const cy = (cur / sw) | 0;
+          if (cx > 0) { const n = cur - 1; if (isPureWhite[n] && !marginMask[n]) { marginMask[n] = 1; queue[qTail++] = n; } }
+          if (cx + 1 < sw) { const n = cur + 1; if (isPureWhite[n] && !marginMask[n]) { marginMask[n] = 1; queue[qTail++] = n; } }
+          if (cy > 0) { const n = cur - sw; if (isPureWhite[n] && !marginMask[n]) { marginMask[n] = 1; queue[qTail++] = n; } }
+          if (cy + 1 < sh) { const n = cur + sw; if (isPureWhite[n] && !marginMask[n]) { marginMask[n] = 1; queue[qTail++] = n; } }
+        }
+
+        // 1B. Identify solid card / scanned document regions (2-cell erosion + 1-cell dilation)
+        // Thin typed text directly on a pure-white letter disappears under 2-cell erosion so text stays crisp black,
+        // while solid ID cards / DL / photos placed on A4 survive intact with their 1-cell anti-aliased white border excluded!
+        const eroded = new Uint8Array(totalCells);
+        for (let sy = 0; sy < sh; sy++) {
+          const y0 = Math.max(0, sy - 2), y1 = Math.min(sh - 1, sy + 2);
+          for (let sx = 0; sx < sw; sx++) {
+            const x0 = Math.max(0, sx - 2), x1 = Math.min(sw - 1, sx + 2);
+            let allNonMargin = 1;
+            for (let y = y0; y <= y1 && allNonMargin; y++) {
+              const rOff = y * sw;
+              for (let x = x0; x <= x1; x++) {
+                if (marginMask[rOff + x]) { allNonMargin = 0; break; }
+              }
+            }
+            eroded[sy * sw + sx] = allNonMargin;
+          }
+        }
+
+        const solidInner = new Uint8Array(totalCells);
+        let solidCount = 0;
+        for (let sy = 0; sy < sh; sy++) {
+          const y0 = Math.max(0, sy - 1), y1 = Math.min(sh - 1, sy + 1);
+          for (let sx = 0; sx < sw; sx++) {
+            const x0 = Math.max(0, sx - 1), x1 = Math.min(sw - 1, sx + 1);
+            let anyEroded = 0;
+            for (let y = y0; y <= y1 && !anyEroded; y++) {
+              const rOff = y * sw;
+              for (let x = x0; x <= x1; x++) {
+                if (eroded[rOff + x]) { anyEroded = 1; break; }
+              }
+            }
+            if (anyEroded && !marginMask[sy * sw + sx]) {
+              solidInner[sy * sw + sx] = 1;
+              solidCount++;
+            }
+          }
+        }
+
+        const hasWhiteMarginCards = (qTail > totalCells * 0.04 && solidCount > totalCells * 0.02);
+
+        const dilR = new Uint8Array(totalCells);
+        const dilG = new Uint8Array(totalCells);
+        const dilB = new Uint8Array(totalCells);
+        const rad = 3; // 7x7 window at sw=128 (~55px) -> skips over text strokes while tracking shadows right to card edges!
 
         for (let sy = 0; sy < sh; sy++) {
           const minY = Math.max(0, sy - rad);
           const maxY = Math.min(sh - 1, sy + rad);
           for (let sx = 0; sx < sw; sx++) {
+            const oIdx = sy * sw + sx;
             const minX = Math.max(0, sx - rad);
             const maxX = Math.min(sw - 1, sx + rad);
+            const restrictToCard = hasWhiteMarginCards && solidInner[oIdx] === 1;
             let maxR = 0, maxG = 0, maxB = 0;
             for (let y = minY; y <= maxY; y++) {
               const rOffset = y * sw;
               for (let x = minX; x <= maxX; x++) {
-                const pIdx = (rOffset + x) << 2;
+                const nIdx = rOffset + x;
+                if (restrictToCard && !solidInner[nIdx]) continue;
+                const pIdx = nIdx << 2;
                 if (sData[pIdx] > maxR) maxR = sData[pIdx];
                 if (sData[pIdx + 1] > maxG) maxG = sData[pIdx + 1];
                 if (sData[pIdx + 2] > maxB) maxB = sData[pIdx + 2];
               }
             }
-            const oIdx = sy * sw + sx;
             dilR[oIdx] = maxR;
             dilG[oIdx] = maxG;
             dilB[oIdx] = maxB;
           }
         }
 
-        for (let i = 0; i < sw * sh; i++) {
+        // 1C. Smooth illumination inside cards (masked box blur so pure-white margins NEVER leak inward!)
+        let smR = new Uint8Array(dilR);
+        let smG = new Uint8Array(dilG);
+        let smB = new Uint8Array(dilB);
+        for (let sy = 0; sy < sh; sy++) {
+          const y0 = Math.max(0, sy - 1), y1 = Math.min(sh - 1, sy + 1);
+          for (let sx = 0; sx < sw; sx++) {
+            const oIdx = sy * sw + sx;
+            const x0 = Math.max(0, sx - 1), x1 = Math.min(sw - 1, sx + 1);
+            const restrictToCard = hasWhiteMarginCards && solidInner[oIdx] === 1;
+            let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+            for (let y = y0; y <= y1; y++) {
+              const rOff = y * sw;
+              for (let x = x0; x <= x1; x++) {
+                const nIdx = rOff + x;
+                if (restrictToCard && !solidInner[nIdx]) continue;
+                sumR += dilR[nIdx];
+                sumG += dilG[nIdx];
+                sumB += dilB[nIdx];
+                cnt++;
+              }
+            }
+            if (cnt > 0) {
+              smR[oIdx] = (sumR / cnt) | 0;
+              smG[oIdx] = (sumG / cnt) | 0;
+              smB[oIdx] = (sumB / cnt) | 0;
+            }
+          }
+        }
+
+        // 1D. Extrude card edge illumination 4 cells outward over the 1-cell card border into the white margin
+        // so bilinear upscaling to full resolution NEVER mixes 255 white margin back into the card edges!
+        if (hasWhiteMarginCards) {
+          let validMask = new Uint8Array(solidInner);
+          for (let pass = 0; pass < 4; pass++) {
+            const nextMask = new Uint8Array(validMask);
+            const nextR = new Uint8Array(smR);
+            const nextG = new Uint8Array(smG);
+            const nextB = new Uint8Array(smB);
+            for (let sy = 0; sy < sh; sy++) {
+              const y0 = Math.max(0, sy - 1), y1 = Math.min(sh - 1, sy + 1);
+              for (let sx = 0; sx < sw; sx++) {
+                const oIdx = sy * sw + sx;
+                if (validMask[oIdx]) continue;
+                const x0 = Math.max(0, sx - 1), x1 = Math.min(sw - 1, sx + 1);
+                let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
+                for (let y = y0; y <= y1; y++) {
+                  const rOff = y * sw;
+                  for (let x = x0; x <= x1; x++) {
+                    const nIdx = rOff + x;
+                    if (validMask[nIdx]) {
+                      sumR += smR[nIdx];
+                      sumG += smG[nIdx];
+                      sumB += smB[nIdx];
+                      cnt++;
+                    }
+                  }
+                }
+                if (cnt > 0) {
+                  nextR[oIdx] = (sumR / cnt) | 0;
+                  nextG[oIdx] = (sumG / cnt) | 0;
+                  nextB[oIdx] = (sumB / cnt) | 0;
+                  nextMask[oIdx] = 1;
+                }
+              }
+            }
+            validMask = nextMask;
+            smR = nextR;
+            smG = nextG;
+            smB = nextB;
+          }
+        }
+
+        for (let i = 0; i < totalCells; i++) {
           const p = i << 2;
-          sData[p] = dilR[i];
-          sData[p + 1] = dilG[i];
-          sData[p + 2] = dilB[i];
+          sData[p] = smR[i];
+          sData[p + 1] = smG[i];
+          sData[p + 2] = smB[i];
           sData[p + 3] = 255;
         }
         smallCtx.putImageData(sImgData, 0, 0);
@@ -1240,7 +1397,7 @@
         const bgCtx = bgCanvas.getContext('2d');
         bgCtx.imageSmoothingEnabled = true;
         bgCtx.imageSmoothingQuality = 'high';
-        bgCtx.filter = 'blur(12px)';
+        bgCtx.filter = hasWhiteMarginCards ? 'blur(3px)' : 'blur(8px)';
         bgCtx.drawImage(smallC, 0, 0, w, h);
         bgData = bgCtx.getImageData(0, 0, w, h).data;
       }
@@ -1263,19 +1420,28 @@
         let baseG = g;
         let baseB = b;
 
-        // Illumination leveling / Shadow removal
+        // Illumination leveling / Shadow removal (with dark photo/QR protection)
         if (shadowStrength > 0 && bgData) {
-          const bR = Math.max(15, bgData[i]);
-          const bG = Math.max(15, bgData[i + 1]);
-          const bB = Math.max(15, bgData[i + 2]);
+          const bR = Math.max(52, bgData[i]);
+          const bG = Math.max(52, bgData[i + 1]);
+          const bB = Math.max(52, bgData[i + 2]);
+          const bLum = 0.299 * bR + 0.587 * bG + 0.114 * bB;
+          // Protect solid black hair / dark QR blocks from turning gray, while cleaning shadowed paper/card edges cleanly!
+          const darkGuard = Math.max(0.0, Math.min(1.0, (bLum - 48.0) / 42.0));
+          const effS = sNorm * darkGuard;
+          const effInv = 1.0 - effS;
 
-          const nR = Math.min(255, (r * targetWhite / bR) | 0);
-          const nG = Math.min(255, (g * targetWhite / bG) | 0);
-          const nB = Math.min(255, (b * targetWhite / bB) | 0);
+          const gainR = Math.min(3.2, targetWhite / bR);
+          const gainG = Math.min(3.2, targetWhite / bG);
+          const gainB = Math.min(3.2, targetWhite / bB);
 
-          baseR = (r * invS + nR * sNorm);
-          baseG = (g * invS + nG * sNorm);
-          baseB = (b * invS + nB * sNorm);
+          const nR = Math.min(255, (r * gainR) | 0);
+          const nG = Math.min(255, (g * gainG) | 0);
+          const nB = Math.min(255, (b * gainB) | 0);
+
+          baseR = (r * effInv + nR * effS);
+          baseG = (g * effInv + nG * effS);
+          baseB = (b * effInv + nB * effS);
         }
 
         // Magic Text Clarity (Deepen faint / grey ink strokes with Color Protection)
