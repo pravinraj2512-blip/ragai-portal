@@ -7578,11 +7578,15 @@ function refreshIdCardStudioPreview() {
   const btnStage1 = document.getElementById('btnStagePrintSide1');
   if (!mainCanvas) return;
 
-  // Always show Side 1 (Front) & Side 2 (Back) side-by-side!
+  // Default: show Side 1 (Front) & Side 2 (Back) side-by-side + 2-Step Print buttons!
+  const twoStepWrap = document.getElementById('idTwoStepPrintBtns');
+  const mainPrintBtn = document.getElementById('btnIdMainDirectPrint');
   if (stageGrid) stageGrid.style.gridTemplateColumns = '1fr 1fr';
   if (col2) col2.style.display = 'flex';
   if (btnStage1) btnStage1.style.display = 'inline-flex';
   if (page2Canvas) page2Canvas.style.display = 'block';
+  if (twoStepWrap) twoStepWrap.style.display = 'grid';
+  if (mainPrintBtn) mainPrintBtn.textContent = '🖨️ Direct Print Both Sides Together (Auto-Duplex)';
 
   // Keep the visual Multi-Card Queue UI synced on every preview refresh
   renderIdCardBatchQueueUI();
@@ -7642,7 +7646,7 @@ function refreshIdCardStudioPreview() {
     return result;
   };
 
-  // MODE 1: 4x6 PAPER (FRONT ON SIDE 1, FLIP PAPER & BACK ON SIDE 2 — 1 OR 2 CARDS AT A TIME)
+  // MODE 1: 4x6 PAPER (1 CARD TOP / 2 CARDS STACKED DOUBLE-SIDED / 1 CARD SINGLE SHEET TOP FRONT + BOTTOM BACK)
   if (mode === '4x6_double_sided') {
     const DPI = 600;
     const MM_TO_PX = DPI / 25.4;
@@ -7652,6 +7656,50 @@ function refreshIdCardStudioPreview() {
     const cardH = Math.round(54.0 * MM_TO_PX);      // 1276 px (54.0 mm)
 
     const slotsMode = document.getElementById('idDoubleSidedSlots')?.value || '1_centered';
+
+    // OPTION 3: SINGLE 4x6 SHEET — SAME CARD FRONT ON TOP & BACK ON BOTTOM (NO PAPER FLIP NEEDED!)
+    if (slotsMode === '1_front_back_single') {
+      const pair = getCardsForCount(1)[0];
+      mainCanvas.width = portraitW;
+      mainCanvas.height = portraitH;
+      const ctx = mainCanvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, portraitW, portraitH);
+
+      const gapPx = Math.round(10.0 * MM_TO_PX);
+      const totalH = cardH * 2 + gapPx;
+      const startX = Math.round((portraitW - cardW) / 2);
+      const topSlotY = Math.round((portraitH - totalH) / 2);
+
+      // Top = FRONT of card, Bottom = BACK of the same card!
+      drawCardWithGuidesOnSheet(ctx, pair.frontCanvas, startX, topSlotY, cardW, cardH, borderMode, false);
+      drawCardWithGuidesOnSheet(ctx, pair.backCanvas, startX, topSlotY + cardH + gapPx, cardW, cardH, borderMode, false);
+
+      // Show single centered 4x6 preview (hide Side 2 & hide 2-step Flip buttons!)
+      if (stageGrid) stageGrid.style.gridTemplateColumns = '1fr';
+      if (col2) col2.style.display = 'none';
+      if (btnStage1) btnStage1.style.display = 'none';
+      if (twoStepWrap) twoStepWrap.style.display = 'none';
+      if (mainPrintBtn) mainPrintBtn.textContent = '🖨️ Direct Print Single 4×6 Sheet (Top Front + Bottom Back)';
+
+      if (headEl) headEl.textContent = 'Live 4×6 Single Sheet Preview (Top: FRONT • Bottom: BACK)';
+      if (subEl) subEl.textContent = 'Prints BOTH Front (Top) and Back (Bottom) on ONE single 4×6 photo sheet — no paper flip needed! Cut & fold/laminate cleanly.';
+      if (badgeEl) badgeEl.textContent = '🖼️ 4×6" Single Sheet (Front + Back)';
+      if (cap1) cap1.textContent = 'SINGLE 4×6 SHEET: TOP = FRONT • BOTTOM = BACK (85.6 × 54.0 mm)';
+
+      idCardStudioState.lastSheetMeta = {
+        mode: '4x6_single_front_back',
+        pageCssSize: '4in 6in portrait',
+        widthMm: 101.6,
+        heightMm: 152.4,
+        orientation: 'portrait',
+        twoPage: false
+      };
+      return;
+    }
+
     const numCardsOn4x6 = slotsMode === '2_stacked' ? 2 : 1;
     const cardsList = getCardsForCount(numCardsOn4x6);
 
