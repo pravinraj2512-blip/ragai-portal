@@ -7802,54 +7802,74 @@ function refreshIdCardStudioPreview() {
       const botSlotY = topSlotY + cardH + gapPx;
 
       // Top = FRONT of card, Bottom = BACK of the same card!
-      drawCardWithGuidesOnSheet(ctx, pair.frontCanvas, startX, topSlotY, cardW, cardH, borderMode, false);
-      drawCardWithGuidesOnSheet(ctx, pair.backCanvas, startX, botSlotY, cardW, cardH, borderMode, false);
+      // Pass 'bleed_only' so optional +1.0mm Smooth Bleed still works cleanly while our Choice A dotted scissor guides draw cleanly IN FRONT!
+      drawCardWithGuidesOnSheet(ctx, pair.frontCanvas, startX, topSlotY, cardW, cardH, 'bleed_only', false);
+      drawCardWithGuidesOnSheet(ctx, pair.backCanvas, startX, botSlotY, cardW, cardH, 'bleed_only', false);
 
-      // SCISSOR CUT GUIDES: Crisp dashed perimeter cut lines around BOTH Front & Back + Center Horizontal Scissor Line!
+      // CHOICE A SCISSOR CUT GUIDES (ALWAYS DRAWN LAST — IN FRONT OF CARDS & BLEED!):
+      // 1) High-contrast crisp dotted border (• • • •) around BOTH Front & Back at exact 85.6 x 54.0 mm
+      // 2) Full edge-to-edge dotted scissor entry lines from all 4 edges of the 4x6 paper!
       ctx.save();
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([18, 12]);
-      // Exact 85.6 x 54.0 mm dashed scissor cut border around Top (FRONT) & Bottom (BACK)
-      ctx.strokeRect(startX, topSlotY, cardW, cardH);
-      ctx.strokeRect(startX, botSlotY, cardW, cardH);
+      const edgePad = 24;
+      const rightX = startX + cardW;
+      const topEndY = topSlotY + cardH;
+      const botEndY = botSlotY + cardH;
 
-      // Center horizontal scissor split line between Front (Top) and Back (Bottom)
-      const midGapY = Math.round(topSlotY + cardH + gapPx / 2);
-      const linePad = Math.max(40, Math.round(startX * 0.45));
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([22, 14]);
-      ctx.beginPath();
-      ctx.moveTo(linePad + 54, midGapY);
-      ctx.lineTo(portraitW - linePad - 54, midGapY);
-      ctx.stroke();
+      // Helper to stroke crisp round dots (• • • •) with subtle white halo so they are 100% visible over dark/colored edges & bleed!
+      const strokeHighContrastDots = (drawPathsFn, dotSize, dotGap, withWhiteHalo) => {
+        ctx.lineCap = 'round';
+        ctx.setLineDash([1, dotGap]);
+        if (withWhiteHalo) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.lineWidth = dotSize + 3.5;
+          drawPathsFn();
+        }
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = dotSize;
+        drawPathsFn();
+      };
 
-      // Subtle vertical edge extension guides into the top & bottom white margins for easy straight scissor entry
-      const extLen = Math.round(5.0 * MM_TO_PX);
-      const extGap = Math.round(2.0 * MM_TO_PX);
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([12, 10]);
-      ctx.beginPath();
-      // Left & Right vertical guide entry ticks (top & bottom margins)
-      ctx.moveTo(startX, topSlotY - extGap - extLen); ctx.lineTo(startX, topSlotY - extGap);
-      ctx.moveTo(startX + cardW, topSlotY - extGap - extLen); ctx.lineTo(startX + cardW, topSlotY - extGap);
-      ctx.moveTo(startX, botSlotY + cardH + extGap); ctx.lineTo(startX, botSlotY + cardH + extGap + extLen);
-      ctx.moveTo(startX + cardW, botSlotY + cardH + extGap); ctx.lineTo(startX + cardW, botSlotY + cardH + extGap + extLen);
-      ctx.stroke();
+      // Step 1: Full edge-to-edge dotted scissor entry lines extending to all 4 edges of the 4x6 paper
+      strokeHighContrastDots(() => {
+        ctx.beginPath();
+        // 2 Vertical entry lines (top margin -> gap -> bottom margin)
+        ctx.moveTo(startX, edgePad); ctx.lineTo(startX, topSlotY - 8);
+        ctx.moveTo(rightX, edgePad); ctx.lineTo(rightX, topSlotY - 8);
+        ctx.moveTo(startX, topEndY + 8); ctx.lineTo(startX, botSlotY - 8);
+        ctx.moveTo(rightX, topEndY + 8); ctx.lineTo(rightX, botSlotY - 8);
+        ctx.moveTo(startX, botEndY + 8); ctx.lineTo(startX, portraitH - edgePad);
+        ctx.moveTo(rightX, botEndY + 8); ctx.lineTo(rightX, portraitH - edgePad);
 
-      // Crisp ✂ scissor icons on left & right of the center cut line + clean margin label
+        // 4 Horizontal entry lines (left paper edge -> card edge, and right card edge -> right paper edge)
+        const hYs = [topSlotY, topEndY, botSlotY, botEndY];
+        for (let i = 0; i < hYs.length; i++) {
+          const hy = hYs[i];
+          ctx.moveTo(edgePad, hy); ctx.lineTo(startX - 8, hy);
+          ctx.moveTo(rightX + 8, hy); ctx.lineTo(portraitW - edgePad, hy);
+        }
+        ctx.stroke();
+      }, 3.6, 18, true);
+
+      // Step 2: High-contrast crisp dotted cutting box (• • • •) directly on exact 85.6 x 54.0 mm perimeter of BOTH Front & Back
+      strokeHighContrastDots(() => {
+        ctx.beginPath();
+        ctx.rect(startX, topSlotY, cardW, cardH);
+        ctx.rect(startX, botSlotY, cardW, cardH);
+        ctx.stroke();
+      }, 4.4, 18, true);
+
+      // Step 3: Clean ✂ scissor marks in the outer white margin (never touching the cards!)
       ctx.setLineDash([]);
       ctx.fillStyle = '#334155';
-      ctx.font = '700 46px "Segoe UI Symbol", "Arial Unicode MS", sans-serif';
+      ctx.font = '700 42px "Segoe UI Symbol", "Arial Unicode MS", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('✂', linePad + 22, midGapY + 2);
-      ctx.fillText('✂', portraitW - linePad - 22, midGapY + 2);
-
-      ctx.font = '800 28px Inter, Arial, sans-serif';
-      ctx.fillStyle = '#64748b';
-      ctx.fillText('✂  CUT ALONG DASHED LINE (FRONT TOP  •  BACK BOTTOM)', portraitW / 2, topSlotY - Math.round(8.5 * MM_TO_PX));
+      // Scissor marks along left margin next to Front & Back cut lines
+      ctx.fillText('✂', Math.round(startX * 0.45), topSlotY - 34);
+      ctx.fillText('✂', Math.round(startX * 0.45), botSlotY - 34);
+      // Scissor marks along top margin beside vertical cut lines
+      ctx.fillText('✂', startX - 36, Math.round(topSlotY * 0.36));
+      ctx.fillText('✂', rightX + 36, Math.round(topSlotY * 0.36));
       ctx.restore();
 
       // Show single centered 4x6 preview (hide Side 2 & hide 2-step Flip buttons!)
