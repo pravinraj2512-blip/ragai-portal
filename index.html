@@ -1945,12 +1945,12 @@
             Sheet</strong>, <strong>Direct PVC Card</strong>, or <strong>A4 Dragon Sheet</strong> at exact `85.6 × 54.0
           mm` CR80 size.</p>
 
-        <!-- Input Source Switcher: Universal PDF or Sheet Image (Auto-Crop) vs Pre-Cropped Front/Back Photos -->
+        <!-- Input Source Switcher: Load PDF / Sheet (Manual Mark) vs Separate Front & Back Photos -->
         <div
           style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:#f1f5f9; padding:5px; border-radius:10px; margin-bottom:12px;">
           <button type="button" id="btnIdSrcPdf" class="btn btn-primary btn-sm" style="justify-content:center;"
             onclick="switchIdCardSourceTab('pdf')">
-            📄 Full PDF or Image (Auto-Cut)
+            📄 Load PDF (Manual Mark)
           </button>
           <button type="button" id="btnIdSrcImg" class="btn btn-outline btn-sm"
             style="justify-content:center; background:#fff;" onclick="switchIdCardSourceTab('images')">
@@ -1958,11 +1958,11 @@
           </button>
         </div>
 
-        <!-- TAB A: UPLOAD E-CARD PDF OR FULL SCREENSHOT/IMAGE (WITH SMART AUTO-DETECT + VISUAL DRAG BOX CROP) -->
+        <!-- TAB A: LOAD PDF OR FULL SHEET & MARK FRONT / BACK MANUALLY -->
         <div id="idSrcPanelPdf"
           style="background:#f8fafc; border:1.5px dashed #94a3b8; border-radius:12px; padding:11px; margin-bottom:12px;">
           <label style="font-size:12.5px; font-weight:800; color:#0f172a; display:block; margin-bottom:5px;">
-            1. 📂 Upload e-Aadhaar / e-PAN / Voter (PDF or Image/Screenshot)
+            1. 📂 Load ID Card PDF or Full Sheet Image
           </label>
           <input type="file" id="idPdfFileInput" accept=".pdf,application/pdf,image/*" class="form-input"
             style="margin-bottom:8px;" onchange="handleIdCardPdfUpload(this)">
@@ -1974,37 +1974,13 @@
               PDF</button>
           </div>
 
-          <div style="font-size:11.5px; font-weight:800; color:#1e3a8a; margin-bottom:5px;">
-            ✂️ Smart Auto-Detect &amp; Visual Drag-Box Crop (Works for Image &amp; PDF):
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-            <button type="button" class="btn btn-success btn-sm" onclick="applyIdPdfAutoCropPreset('smart_auto')"
-              title="Automatically detects outer card borders and scissor cut line on any uploaded image or PDF"
-              style="justify-content:center;">
-              🪄 Smart Auto-Detect Cut
-            </button>
-            <button type="button" class="btn btn-amber btn-sm" onclick="openIdPdfManualCropperModal()"
-              title="Adjust Green (Front) & Blue (Back) crop boxes directly on your image/PDF with your mouse"
-              style="justify-content:center;">
-              ✂️ Drag Box Cropper
-            </button>
-          </div>
-          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:5px;">
-            <button type="button" class="btn btn-outline btn-sm"
-              style="font-size:11px; padding:5px 4px; justify-content:center; background:#fff;"
-              onclick="applyIdPdfAutoCropPreset('aadhaar')">
-              🪪 e-Aadhaar
-            </button>
-            <button type="button" class="btn btn-outline btn-sm"
-              style="font-size:11px; padding:5px 4px; justify-content:center; background:#fff;"
-              onclick="applyIdPdfAutoCropPreset('pan')">
-              💳 e-PAN
-            </button>
-            <button type="button" class="btn btn-outline btn-sm"
-              style="font-size:11px; padding:5px 4px; justify-content:center; background:#fff;"
-              onclick="applyIdPdfAutoCropPreset('voter')">
-              🗳️ Voter / E-Shram
-            </button>
+          <button type="button" class="btn btn-amber btn-sm" onclick="openIdPdfManualCropperModal('dual', false)"
+            title="Draw Green (Front) & Blue (Back) boxes manually on your loaded PDF or image"
+            style="width:100%; justify-content:center; padding:8px 10px; font-size:12.5px;">
+            ✂️ Mark FRONT &amp; BACK Manually on Loaded PDF
+          </button>
+          <div style="font-size:11px; color:#475569; margin-top:6px; line-height:1.35;">
+            💡 Upload your PDF/image above — the marker opens automatically so you can draw <strong>🟢 Front</strong> and <strong>🔵 Back</strong> cleanly!
           </div>
         </div>
 
@@ -2078,27 +2054,32 @@
             </button>
           </div>
 
-          <!-- OPTION A: 4x6 Paper Card Count (1 Card or 2 Cards at a Time) -->
+          <!-- OPTION A: 4x6 Paper Card Count (1 Card or 2 Cards at a Time — Visual Multi-Card Bar!) -->
           <div id="idSubOpts4x6Clean"
-            style="background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:8px;">
+            style="background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:9px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <label style="font-size:11.5px; font-weight:800; color:#1e40af; margin:0;">How Many Cards on 4×6
-                Paper:</label>
+              <label style="font-size:11.5px; font-weight:800; color:#1e40af; margin:0;">Cards on 4×6 Paper:</label>
               <select id="idDoubleSidedSlots" class="form-select"
                 style="width:auto; min-width:175px; padding:5px 10px; font-size:12.5px; font-weight:800;"
                 onchange="refreshIdCardStudioPreview()">
                 <option value="1_centered" selected>1 Card (Top of 4×6 Sheet)</option>
-                <option value="2_stacked">2 Cards at a Time (Top + Bottom)</option>
+                <option value="2_stacked">2 Cards (Top + Bottom)</option>
               </select>
             </div>
-            <div
-              style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:6px; border-top:1px dashed #e2e8f0;">
-              <span style="font-size:11px; font-weight:700; color:#334155;" id="lblId4x6QueueInfo">Want 2 different
-                people's cards?</span>
-              <div style="display:flex; gap:5px;">
-                <button type="button" class="q-btn size-btn" onclick="addCurrentIdCardToBatchQueue()">➕ Save Card &amp;
-                  Add Next</button>
-                <button type="button" class="q-btn" onclick="clearIdCardA4Batch()">Clear</button>
+            <!-- Easy Visual Multi-Card Queue (Print 2 Different People on One 4x6 Sheet) -->
+            <div style="margin-top:8px; padding-top:8px; border-top:1.5px dashed #cbd5e1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
+                <span style="font-size:11.5px; font-weight:800; color:#0f172a;" id="lblId4x6QueueInfo">
+                  👥 Print 2 Different Customers on 1 Sheet?
+                </span>
+                <button type="button" id="btnIdClearQueue4x6" class="q-btn" style="display:none; color:#b91c1c;" onclick="clearIdCardA4Batch()">🧹 Clear Saved</button>
+              </div>
+              <div id="idQueueThumbs4x6" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;"></div>
+              <button type="button" id="btnIdAddNext4x6" class="btn btn-success btn-sm" style="width:100%; justify-content:center; padding:7px 10px; font-size:12px;" onclick="addCurrentIdCardToBatchQueue()">
+                ➕ Lock Card 1 on Sheet &amp; Upload Card 2
+              </button>
+              <div id="idQueueHint4x6" style="font-size:10.5px; color:#475569; margin-top:4px; line-height:1.35;">
+                Step 1: Upload Card 1 ➡️ Step 2: Click the green button above ➡️ Step 3: Upload Card 2 (both appear together on the sheet!).
               </div>
             </div>
           </div>
@@ -2114,12 +2095,11 @@
             </div>
           </div>
 
-          <!-- OPTION C: A4 Paper Card Count (1 to 10 Cards at a Time — Front on Side 1, Back on Side 2) -->
+          <!-- OPTION C: A4 Paper Card Count (1 to 10 Cards at a Time — Visual Multi-Card Bar!) -->
           <div id="idSubOptsA4Clean"
-            style="display:none; background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:8px;">
+            style="display:none; background:#ffffff; border:1px solid #bfdbfe; border-radius:8px; padding:9px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <label style="font-size:11.5px; font-weight:800; color:#1e40af; margin:0;">Cards to Print on A4 (Max
-                10):</label>
+              <label style="font-size:11.5px; font-weight:800; color:#1e40af; margin:0;">Cards on A4 (Max 10):</label>
               <select id="idA4CardCountSelect" class="form-select"
                 style="width:auto; min-width:175px; padding:5px 10px; font-size:12.5px; font-weight:800;"
                 onchange="refreshIdCardStudioPreview()">
@@ -2133,29 +2113,30 @@
                 <option value="10" selected>10 Cards (Full A4 Sheet)</option>
               </select>
             </div>
-            <div
-              style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; padding-top:6px; border-top:1px dashed #e2e8f0;">
-              <span style="font-size:11px; font-weight:800; color:#1e3a8a;" id="lblIdBatchCount">Queue: 1 Card
-                Loaded</span>
-              <div style="display:flex; gap:5px;">
-                <button type="button" class="q-btn size-btn" onclick="addCurrentIdCardToBatchQueue()">➕ Save Card &amp;
-                  Add Next</button>
-                <button type="button" class="q-btn" onclick="clearIdCardA4Batch()">Clear</button>
+            <div style="margin-top:8px; padding-top:8px; border-top:1.5px dashed #cbd5e1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px;">
+                <span style="font-size:11.5px; font-weight:800; color:#0f172a;" id="lblIdBatchCount">
+                  👥 Print Multiple Customers on A4 (Up to 10)
+                </span>
+                <button type="button" id="btnIdClearQueueA4" class="q-btn" style="display:none; color:#b91c1c;" onclick="clearIdCardA4Batch()">🧹 Clear Saved</button>
+              </div>
+              <div id="idQueueThumbsA4" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;"></div>
+              <button type="button" id="btnIdAddNextA4" class="btn btn-success btn-sm" style="width:100%; justify-content:center; padding:7px 10px; font-size:12px;" onclick="addCurrentIdCardToBatchQueue()">
+                ➕ Lock Card 1 on A4 &amp; Upload Next Card
+              </button>
+              <div id="idQueueHintA4" style="font-size:10.5px; color:#475569; margin-top:4px; line-height:1.35;">
+                Lock each customer's card to add it to the A4 sheet, then upload the next customer's ID card.
               </div>
             </div>
           </div>
         </div>
 
-        <!-- STEP 3: FULL CARD & SELECTIVE PHOTO-ONLY BRIGHTNESS / CONTRAST -->
+        <!-- STEP 3: FULL CARD & OPTIONAL PHOTO-ONLY BRIGHTNESS / CONTRAST -->
         <div
           style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px 12px; margin-bottom:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <strong style="font-size:12px; color:#0f172a;">3. ✨ Brightness &amp; Contrast (Card + Photo Spot)</strong>
-            <div style="display:flex; gap:5px;">
-              <button type="button" class="btn btn-amber btn-sm" style="padding:3px 8px; font-size:11px;"
-                onclick="openIdPhotoZoneAdjustModal()">🎯 Mark Photo &amp; Brighten</button>
-              <button type="button" class="q-btn" onclick="resetIdCardEnhancements()">↺ Reset</button>
-            </div>
+            <strong style="font-size:12px; color:#0f172a;">3. ✨ Brightness &amp; Contrast</strong>
+            <button type="button" class="q-btn" onclick="resetIdCardEnhancements()">↺ Reset</button>
           </div>
           <input type="hidden" id="idCardBorderMode" value="corner_marks_only">
           <input type="checkbox" id="chkIdMirrorPrint" style="display:none;">
@@ -2180,39 +2161,41 @@
             </div>
           </div>
 
-          <!-- Selective Face / Photo Area Alone Brightness & Contrast -->
+          <!-- OPTIONAL Selective Face / Photo Area Alone Brightness & Contrast (OFF BY DEFAULT!) -->
           <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:9px; padding:8px 10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
               <label
-                style="font-size:11.5px; font-weight:800; color:#92400e; display:flex; align-items:center; gap:5px; cursor:pointer; margin:0;">
-                <input type="checkbox" id="chkIdPhotoZoneEnable" checked onchange="refreshIdCardStudioPreview()"
-                  style="width:14px; height:14px;">
-                <span>🧑 Photo / Face Area Alone (Brighten Dark Face Photo)</span>
+                style="font-size:11.5px; font-weight:800; color:#92400e; display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+                <input type="checkbox" id="chkIdPhotoZoneEnable" onchange="onToggleIdPhotoZoneOptional(this.checked)"
+                  style="width:15px; height:15px;">
+                <span>🧑 Brighten Photo / Face Area Only (Optional)</span>
               </label>
-              <button type="button" class="q-btn size-btn"
-                style="background:#fef3c7; border-color:#f59e0b; color:#b45309; font-weight:800;"
-                onclick="openIdPhotoZoneAdjustModal()">
+              <button type="button" id="btnIdRemarkPhotoPlace" class="q-btn size-btn"
+                style="display:none; background:#fef3c7; border-color:#f59e0b; color:#b45309; font-weight:800;"
+                onclick="openIdPhotoZoneAdjustModal(true)">
                 🎯 Mark Photo Place
               </button>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <div>
-                <div
-                  style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
-                  <span>🌟 Photo Brightness</span>
-                  <span id="lblIdPhotoBrightVal" style="color:#d97706;">+25%</span>
+            <div id="idPhotoZoneSlidersWrap" style="display:none; margin-top:7px; padding-top:7px; border-top:1px dashed #fcd34d;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div>
+                  <div
+                    style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
+                    <span>🌟 Photo Brightness</span>
+                    <span id="lblIdPhotoBrightVal" style="color:#d97706;">+25%</span>
+                  </div>
+                  <input type="range" id="idPhotoZoneBrightSlider" min="-40" max="100" value="25" style="width:100%;"
+                    oninput="onIdPhotoZoneSliderInput()">
                 </div>
-                <input type="range" id="idPhotoZoneBrightSlider" min="-40" max="100" value="25" style="width:100%;"
-                  oninput="onIdPhotoZoneSliderInput()">
-              </div>
-              <div>
-                <div
-                  style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
-                  <span>✨ Photo Contrast</span>
-                  <span id="lblIdPhotoContrastVal" style="color:#b45309;">+15%</span>
+                <div>
+                  <div
+                    style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
+                    <span>✨ Photo Contrast</span>
+                    <span id="lblIdPhotoContrastVal" style="color:#b45309;">+15%</span>
+                  </div>
+                  <input type="range" id="idPhotoZoneContrastSlider" min="-40" max="100" value="15" style="width:100%;"
+                    oninput="onIdPhotoZoneSliderInput()">
                 </div>
-                <input type="range" id="idPhotoZoneContrastSlider" min="-40" max="100" value="15" style="width:100%;"
-                  oninput="onIdPhotoZoneSliderInput()">
               </div>
             </div>
           </div>
@@ -2556,70 +2539,65 @@
       </div>
     </div>
 
-    <!-- IDEA 3: SMART AUTO-DETECT + DUAL DRAGGABLE & RESIZABLE BOX CROPPER MODAL -->
+    <!-- MANUAL PDF FRONT & BACK MARKER MODAL (ZERO AUTO-CUT GUESSING!) -->
     <div id="idPdfCropModal" class="modal-overlay">
       <div class="modal-box wide" style="max-width:1060px;">
         <div class="modal-header">
           <div>
-            <h3>✂️ Smart Visual ID Card Cropper (Move / Resize Green FRONT &amp; Blue BACK Boxes)</h3>
-            <p style="font-size:12px; color:#64748b;">Drag inside the <strong>🟢 GREEN Box (FRONT)</strong> or
-              <strong>🔵 BLUE Box (BACK)</strong> to move it, or drag any corner/edge handle to resize. Click <strong>✅
-                Apply Crop to ID Cards</strong> when ready!</p>
+            <h3>✂️ Mark FRONT &amp; BACK Manually on Loaded PDF</h3>
+            <p id="lblCropModalStepBanner" style="font-size:12.5px; font-weight:800; color:#047857; margin-top:2px;">
+              🟢 STEP 1: Click &amp; drag a GREEN box around the FRONT card on the PDF below.
+            </p>
           </div>
           <div style="display:flex; gap:8px;">
-            <button type="button" class="btn btn-success btn-sm" onclick="applyDualBoxCropAndClose()">✅ Apply Crop to ID
-              Cards</button>
+            <button type="button" class="btn btn-success btn-sm" onclick="applyDualBoxCropAndClose()">✅ Apply to Print Sheet</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('idPdfCropModal')">✖ Close</button>
           </div>
         </div>
 
-        <!-- Top Smart Preset & Tool Bar inside Cropper -->
+        <!-- Clean Manual Marking & Zoom Toolbar (No Auto-Cut Buttons) -->
         <div
           style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; background:#f1f5f9; padding:8px 12px; border-radius:10px;">
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <span style="font-size:11.5px; font-weight:800; color:#0f172a;">1-Click Snap:</span>
-            <button type="button" class="btn btn-success btn-sm" onclick="snapCropBoxesToPreset('smart_auto')">🪄 Smart
-              Auto-Detect</button>
+            <button type="button" id="btnCropTargetFront" class="btn btn-primary btn-sm"
+              onclick="setIdManualCropTarget('front')" style="background:#059669; border-color:#059669;">
+              🟢 Mark FRONT
+            </button>
+            <button type="button" id="btnCropTargetBack" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setIdManualCropTarget('back')">
+              🔵 Mark BACK
+            </button>
             <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="snapCropBoxesToPreset('aadhaar')">🪪 e-Aadhaar</button>
-            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="snapCropBoxesToPreset('pan')">💳 e-PAN</button>
-            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="snapCropBoxesToPreset('voter')">🗳️ Voter / Top</button>
+              onclick="resetManualPdfCropBoxes()" title="Clear both boxes and mark again from Step 1">
+              🔄 Clear &amp; Re-Mark
+            </button>
+            <div id="idCropPdfPageSwitcher" style="display:none; align-items:center; gap:4px; margin-left:6px; padding-left:8px; border-left:1.5px solid #cbd5e1;">
+              <span style="font-size:11px; font-weight:800; color:#334155;">PDF Page:</span>
+              <button type="button" id="btnCropPagePrev" class="btn btn-outline btn-sm" style="background:#fff; padding:3px 7px;" onclick="switchIdCropPdfPage(-1)">◀</button>
+              <span id="lblCropPdfPageNum" style="font-size:11.5px; font-weight:900; color:#0f172a;">1 / 1</span>
+              <button type="button" id="btnCropPageNext" class="btn btn-outline btn-sm" style="background:#fff; padding:3px 7px;" onclick="switchIdCropPdfPage(1)">▶</button>
+            </div>
           </div>
 
           <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-            <span style="font-size:11.5px; font-weight:800; color:#1e3a8a;">🔍 View Zoom:</span>
-            <button type="button" id="btnCropZoomCards" class="btn btn-primary btn-sm"
-              onclick="setCropModalViewZoom('focus_cards')"
-              title="Automatically zooms right into the ID Card area so it fills the screen!">🔍 Zoom Into
-              Cards</button>
-            <button type="button" id="btnCropZoomFull" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="setCropModalViewZoom('full_page')" title="Show full document sheet">📄 Full Sheet</button>
+            <span style="font-size:11.5px; font-weight:800; color:#1e3a8a;">🔍 Zoom:</span>
+            <button type="button" id="btnCropZoomFull" class="btn btn-primary btn-sm"
+              onclick="setCropModalViewZoom('full_page')" title="Show full PDF page">📄 Full Page</button>
+            <button type="button" id="btnCropZoomCards" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setCropModalViewZoom('focus_cards')" title="Zoom tightly into your marked Front & Back boxes">🔍 Zoom Marked</button>
             <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 8px;"
               onclick="stepCropModalZoom(1.25)" title="Zoom In">➕</button>
             <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 8px;"
               onclick="stepCropModalZoom(0.8)" title="Zoom Out">➖</button>
           </div>
-
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <button type="button" id="btnCropTargetFront" class="btn btn-primary btn-sm"
-              onclick="setIdManualCropTarget('front')" style="background:#059669; border-color:#059669;">🟢 Draw
-              Front</button>
-            <button type="button" id="btnCropTargetBack" class="btn btn-outline btn-sm"
-              onclick="setIdManualCropTarget('back')">🔵 Draw Back</button>
-            <button type="button" class="btn btn-amber btn-sm" onclick="openIdPhotoZoneAdjustModal()"
-              title="Mark the portrait photo area alone and increase its brightness/contrast">🎯 Mark Photo &amp;
-              Brighten</button>
-          </div>
         </div>
 
-        <!-- Two-Column Workspace: Left = Auto-Zoomed Document with Draggable Boxes & 3.5x Precision Loupe, Right = Live Extracted Front & Back Previews -->
+        <!-- Two-Column Workspace: Left = PDF Page with Manual Draw + 3.2x Zoom Loupe, Right = Live Marked Previews -->
         <div style="display:grid; grid-template-columns:1fr 270px; gap:14px; align-items:start;">
           <div id="idCropScrollContainer"
             style="max-height:66vh; overflow:auto; background:#0f172a; padding:12px; border-radius:12px; display:flex; justify-content:center; align-items:center; position:relative;">
             <canvas id="idPdfManualCropCanvas"
-              style="cursor:move; max-width:100%; max-height:62vh; width:auto; height:auto; background:#fff; box-shadow:0 8px 25px rgba(0,0,0,0.45);"></canvas>
+              style="cursor:crosshair; max-width:100%; max-height:62vh; width:auto; height:auto; background:#fff; box-shadow:0 8px 25px rgba(0,0,0,0.45);"></canvas>
           </div>
 
           <!-- Live Extracted Cards Side Panel inside Modal -->
@@ -2627,7 +2605,7 @@
             style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:10px;">
             <div
               style="font-size:12px; font-weight:800; color:#0f172a; text-align:center; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
-              👀 Live Crop Preview (85.6×54 mm)
+              👀 Live Marked Preview (85.6×54 mm)
             </div>
             <div>
               <div style="font-size:11px; font-weight:800; color:#059669; margin-bottom:4px;">🟢 FRONT CARD PREVIEW:
@@ -2643,7 +2621,7 @@
             </div>
             <span id="lblCropInstruction"
               style="font-size:11px; font-weight:700; color:#475569; text-align:center; line-height:1.35;">
-              💡 Drag any corner or edge of the Green / Blue boxes to adjust the exact cut!
+              👉 Drag a GREEN box over the FRONT card, then a BLUE box over the BACK card.
             </span>
             <button type="button" class="btn btn-success" style="width:100%; justify-content:center;"
               onclick="applyDualBoxCropAndClose()">
@@ -2654,53 +2632,47 @@
       </div>
     </div>
 
-    <!-- SELECTIVE PHOTO PLACE MARKER & BRIGHTNESS / CONTRAST BOOSTER MODAL -->
+    <!-- OPTIONAL: MARK EXACT PHOTO PLACE & BRIGHTNESS / CONTRAST BOOSTER MODAL -->
     <div id="idPhotoZoneModal" class="modal-overlay">
       <div class="modal-box wide" style="max-width:860px;">
         <div class="modal-header">
           <div>
-            <h3>🎯 Mark Photo Place Alone &amp; Increase Brightness / Contrast</h3>
-            <p style="font-size:12px; color:#64748b;">Drag or resize the <strong>🟡 GOLD Box</strong> over the person's
-              face/photo on the Front ID Card (or drag a new box with your mouse). Adjust the sliders below to brighten
-              only the selected photo area without washing out the card text!</p>
+            <h3>🎯 Mark Exact Photo Place (Optional Brightening)</h3>
+            <p id="lblPhotoZoneModalPrompt" style="font-size:12.5px; font-weight:800; color:#b45309; margin-top:2px;">
+              👉 Click &amp; drag directly around the person's exact face/photo on this ID card below!
+            </p>
           </div>
           <div style="display:flex; gap:8px;">
-            <button type="button" class="btn btn-success btn-sm" onclick="closeModal('idPhotoZoneModal')">✅ Done &amp;
-              Apply</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('idPhotoZoneModal')">✖
-              Close</button>
+            <button type="button" class="btn btn-success btn-sm" onclick="closeIdPhotoZoneModal(true)">✅ Apply Marked Photo</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="closeIdPhotoZoneModal(false)">✖ Cancel</button>
           </div>
         </div>
 
         <div
           style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; background:#fffbeb; border:1px solid #fcd34d; padding:8px 12px; border-radius:10px;">
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <span style="font-size:11.5px; font-weight:800; color:#92400e;">1-Click Photo Position:</span>
-            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="setIdPhotoZonePreset('aadhaar_left')">🪪 Aadhaar Left Photo</button>
-            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="setIdPhotoZonePreset('pan_left')">💳 PAN Left Photo</button>
-            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="setIdPhotoZonePreset('right_photo')">➡️ Right Side Photo</button>
             <button type="button" id="btnDrawNewPhotoZone" class="btn btn-amber btn-sm"
-              onclick="startDrawingNewIdPhotoZone()">✏️ Draw New Photo Box</button>
+              onclick="startDrawingNewIdPhotoZone()">✏️ Re-Draw Photo Box</button>
+            <span style="font-size:11.5px; font-weight:700; color:#78350f;">
+              Drag your mouse directly over the exact photo on the card — then adjust brightness on the right.
+            </span>
           </div>
           <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
-            onclick="resetIdPhotoZoneSliders()">↺ Reset Photo Sliders</button>
+            onclick="resetIdPhotoZoneSliders()">↺ Reset Sliders</button>
         </div>
 
         <div style="display:grid; grid-template-columns:1fr 260px; gap:14px; align-items:start;">
           <div
             style="background:#0f172a; padding:14px; border-radius:12px; display:flex; justify-content:center; align-items:center;">
             <canvas id="idPhotoZoneEditorCanvas" width="856" height="540"
-              style="max-width:100%; max-height:52vh; width:auto; height:auto; background:#fff; border-radius:8px; box-shadow:0 8px 25px rgba(0,0,0,0.45); cursor:move;"></canvas>
+              style="max-width:100%; max-height:52vh; width:auto; height:auto; background:#fff; border-radius:8px; box-shadow:0 8px 25px rgba(0,0,0,0.45); cursor:crosshair;"></canvas>
           </div>
 
           <div
             style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:12px;">
             <div
               style="font-size:12.5px; font-weight:800; color:#0f172a; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
-              🌟 Selected Photo Place Sliders
+              🌟 Marked Photo Sliders
             </div>
 
             <div>
@@ -2725,13 +2697,12 @@
 
             <div
               style="background:#fffbeb; border:1px dashed #f59e0b; border-radius:8px; padding:8px; font-size:11px; color:#78350f; line-height:1.4;">
-              💡 <strong>Tip:</strong> Only the area inside the <strong>🟡 GOLD Box</strong> gets this extra brightness
-              &amp; contrast boost. The rest of the ID card (text, QR code, and white background) stays 100% sharp!
+              💡 <strong>Tip:</strong> Only the exact rectangle you mark gets brightened. Card text, QR code, and background stay 100% untouched!
             </div>
 
             <button type="button" class="btn btn-success" style="width:100%; justify-content:center;"
-              onclick="closeModal('idPhotoZoneModal')">
-              ✅ Apply to ID Card Print Sheet
+              onclick="closeIdPhotoZoneModal(true)">
+              ✅ Apply to This ID Card
             </button>
           </div>
         </div>
@@ -3462,7 +3433,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=73"></script>
+  <script src="./portal-main.js?v=74"></script>
 </body>
 
 </html>
