@@ -7413,65 +7413,63 @@ function buildSingleCr80CardTile(side) {
  *     while keeping horizontal header bands (orange/green) and bottom lines (red) 100% straight at the exact Y level!
  */
 function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirrorMode) {
-  const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'bleed_smooth_pad';
-  const bleedPx = (borderMode !== 'none' && bleedMode !== 'none')
-    ? Math.max(12, Math.round(w * (1.5 / 85.6)))
+  const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'none';
+  const bleedPx = (borderMode !== 'none' && bleedMode === 'bleed_smooth_pad')
+    ? Math.max(8, Math.round(w * (1.0 / 85.6)))
     : 0;
 
-  // Step 1: Paint the smooth +1.5mm Outer Background-Color Bleed Halo outside (x, y, w, h)
+  // Step 1: Paint seamless +1.0mm Outer Background-Color Bleed directly touching (x, y, w, h) ONLY when user enables Optional Bleed!
   if (bleedPx > 0 && tileCanvas) {
     const sw = tileCanvas.width;
     const sh = tileCanvas.height;
     const sampleInset = Math.max(2, Math.round(sw * 0.002));
     const sampleStrip = Math.max(4, Math.round(sw * 0.004));
+    const seamOverlap = Math.max(3, Math.round(w * 0.0025)); // Overlaps any tiny 1-2px light crop edge so ZERO white gap/distance appears!
 
-    // Downsample top & bottom edge strips to 24x1 px so any white text tips near the top/bottom edge
-    // average into a smooth solid background color without vertical barcode streaks!
     const hStrip = document.createElement('canvas');
     hStrip.width = 24;
     hStrip.height = 1;
     const hCtx = hStrip.getContext('2d');
     hCtx.imageSmoothingEnabled = true;
 
-    // Top outer bleed halo (y - bleedPx .. y)
+    // Top outer bleed (flush with top edge, zero gap)
     hCtx.clearRect(0, 0, 24, 1);
     hCtx.drawImage(tileCanvas, 0, sampleInset, sw, sampleStrip, 0, 0, 24, 1);
-    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y - bleedPx, w + bleedPx * 2, bleedPx + 2);
+    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y - bleedPx, w + bleedPx * 2, bleedPx + seamOverlap);
 
-    // Bottom outer bleed halo (y + h .. y + h + bleedPx)
+    // Bottom outer bleed (flush with bottom edge, zero gap)
     hCtx.clearRect(0, 0, 24, 1);
     hCtx.drawImage(tileCanvas, 0, sh - sampleInset - sampleStrip, sw, sampleStrip, 0, 0, 24, 1);
-    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y + h - 2, w + bleedPx * 2, bleedPx + 2);
+    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y + h - seamOverlap, w + bleedPx * 2, bleedPx + seamOverlap);
 
-    // Left & Right outer bleed halos: keep full vertical resolution (sh) so horizontal header bands (orange/green)
-    // and bottom red lines stay at the exact same Y height with ZERO step, while sampling a 1px vertical column
-    // so horizontal pattern texture doesn't streak!
     const vStrip = document.createElement('canvas');
     vStrip.width = 1;
     vStrip.height = sh;
     const vCtx = vStrip.getContext('2d');
     vCtx.imageSmoothingEnabled = true;
 
-    // Left outer bleed halo (x - bleedPx .. x)
+    // Left outer bleed (flush with left edge, zero gap)
     vCtx.clearRect(0, 0, 1, sh);
     vCtx.drawImage(tileCanvas, sampleInset, 0, sampleStrip, sh, 0, 0, 1, sh);
-    ctx.drawImage(vStrip, 0, 0, 1, sh, x - bleedPx, y, bleedPx + 2, h);
+    ctx.drawImage(vStrip, 0, 0, 1, sh, x - bleedPx, y, bleedPx + seamOverlap, h);
 
-    // Right outer bleed halo (x + w .. x + w + bleedPx)
+    // Right outer bleed (flush with right edge, zero gap)
     vCtx.clearRect(0, 0, 1, sh);
     vCtx.drawImage(tileCanvas, sw - sampleInset - sampleStrip, 0, sampleStrip, sh, 0, 0, 1, sh);
-    ctx.drawImage(vStrip, 0, 0, 1, sh, x + w - 2, y, bleedPx + 2, h);
+    ctx.drawImage(vStrip, 0, 0, 1, sh, x + w - seamOverlap, y, bleedPx + seamOverlap, h);
   }
 
-  // Step 2: Draw the 100% uncropped card inside the exact 85.6 x 54.0 mm box (x, y, w, h)
-  // so NOT A SINGLE INNER LETTER is ever pushed outside the die-cutter line!
+  // Step 2: Draw the card inside the exact 85.6 x 54.0 mm box (x, y, w, h)
+  // When optional bleed is active, trim 2px of raw outer crop rim so card meets bleed seamlessly with ZERO white gap!
   ctx.save();
+  const trimSrcX = (bleedPx > 0 && tileCanvas) ? Math.max(2, Math.round(tileCanvas.width * 0.002)) : 0;
+  const trimSrcY = (bleedPx > 0 && tileCanvas) ? Math.max(2, Math.round(tileCanvas.height * 0.002)) : 0;
   if (mirrorMode) {
     ctx.translate(x + w, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(tileCanvas, 0, 0, w, h);
+    ctx.drawImage(tileCanvas, trimSrcX, trimSrcY, tileCanvas.width - trimSrcX * 2, tileCanvas.height - trimSrcY * 2, 0, 0, w, h);
   } else {
-    ctx.drawImage(tileCanvas, x, y, w, h);
+    ctx.drawImage(tileCanvas, trimSrcX, trimSrcY, tileCanvas.width - trimSrcX * 2, tileCanvas.height - trimSrcY * 2, x, y, w, h);
   }
   ctx.restore();
 
