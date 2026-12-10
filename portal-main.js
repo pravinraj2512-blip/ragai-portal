@@ -7412,89 +7412,217 @@ function buildSingleCr80CardTile(side) {
  *     on the left/right strips, which melts away any letter tips near the edge into a pure, smooth background color
  *     while keeping horizontal header bands (orange/green) and bottom lines (red) 100% straight at the exact Y level!
  */
+/**
+ * Seamlessly fills white rounded-corner notches (e.g. PAN / DL / Smart Card curved corners)
+ * on a working copy of tileCanvas ONLY when Optional Bleed is enabled, so all 4 corners bleed
+ * smoothly with zero white triangle/gap!
+ */
+function buildCornerFilledBleedSource(tileCanvas) {
+  const sw = tileCanvas.width;
+  const sh = tileCanvas.height;
+  const out = document.createElement('canvas');
+  out.width = sw;
+  out.height = sh;
+  const ctx = out.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(tileCanvas, 0, 0);
+
+  // Inspect only the 4 small corner squares (~5.5mm each -> ~6.5% of card width)
+  const cSize = Math.max(24, Math.min(180, Math.round(sw * 0.068)));
+  const corners = [
+    { ox: 0, oy: 0, sx: 0, sy: 0 },
+    { ox: sw - cSize, oy: 0, sx: cSize - 1, sy: 0 },
+    { ox: 0, oy: sh - cSize, sx: 0, sy: cSize - 1 },
+    { ox: sw - cSize, oy: sh - cSize, sx: cSize - 1, sy: cSize - 1 }
+  ];
+
+  const cornerColors = [];
+  for (let ci = 0; ci < 4; ci++) {
+    const { ox, oy, sx, sy } = corners[ci];
+    const imgData = ctx.getImageData(ox, oy, cSize, cSize);
+    const d = imgData.data;
+    const total = cSize * cSize;
+
+    const isWhiteLike = (idx) => {
+      const p = idx << 2;
+      const r = d[p], g = d[p + 1], b = d[p + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      return lum >= 220 && chroma <= 26;
+    };
+
+    const seedIdx = sy * cSize + sx;
+    const visited = new Uint8Array(total);
+    let fillColor = null;
+
+    if (isWhiteLike(seedIdx)) {
+      const q = new Int32Array(total);
+      let qh = 0, qt = 0;
+      visited[seedIdx] = 1;
+      q[qt++] = seedIdx;
+
+      let rimR = 0, rimG = 0, rimB = 0, rimCnt = 0;
+      while (qh < qt) {
+        const cur = q[qh++];
+        const cx = cur % cSize;
+        const cy = (cur / cSize) | 0;
+        const nbrs = [];
+        if (cx > 0) nbrs.push(cur - 1);
+        if (cx + 1 < cSize) nbrs.push(cur + 1);
+        if (cy > 0) nbrs.push(cur - cSize);
+        if (cy + 1 < cSize) nbrs.push(cur + cSize);
+
+        for (let k = 0; k < nbrs.length; k++) {
+          const n = nbrs[k];
+          if (visited[n]) continue;
+          if (isWhiteLike(n)) {
+            visited[n] = 1;
+            q[qt++] = n;
+          } else {
+            const p = n << 2;
+            rimR += d[p]; rimG += d[p + 1]; rimB += d[p + 2]; rimCnt++;
+          }
+        }
+      }
+
+      // Only fill if it's a real rounded corner notch on a colored/shaded card (not an all-white card!)
+      if (rimCnt >= 12 && qt < total * 0.72) {
+        const rAvg = Math.round(rimR / rimCnt);
+        const gAvg = Math.round(rimG / rimCnt);
+        const bAvg = Math.round(rimB / rimCnt);
+        fillColor = [rAvg, gAvg, bAvg];
+
+        // Fill the white corner notch + 2px anti-aliased fringe seamlessly with the card's corner color
+        for (let i = 0; i < total; i++) {
+          if (visited[i]) {
+            const p = i << 2;
+            d[p] = rAvg; d[p + 1] = gAvg; d[p + 2] = bAvg; d[p + 3] = 255;
+          }
+        }
+        ctx.putImageData(imgData, ox, oy);
+      }
+    }
+
+    if (!fillColor) {
+      // Sample actual corner color slightly inset from the corner
+      const insetX = sx === 0 ? Math.min(cSize - 1, 6) : Math.max(0, cSize - 7);
+      const insetY = sy === 0 ? Math.min(cSize - 1, 6) : Math.max(0, cSize - 7);
+      const p = (insetY * cSize + insetX) << 2;
+      fillColor = [d[p], d[p + 1], d[p + 2]];
+    }
+    cornerColors.push(`rgb(${fillColor[0]},${fillColor[1]},${fillColor[2]})`);
+  }
+
+  return { canvas: out, cornerColors };
+}
+
 function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirrorMode) {
   const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'none';
   const bleedPx = (borderMode !== 'none' && bleedMode === 'bleed_smooth_pad')
     ? Math.max(8, Math.round(w * (1.0 / 85.6)))
     : 0;
 
-  // Step 1: Paint seamless +1.0mm Outer Background-Color Bleed directly touching (x, y, w, h) ONLY when user enables Optional Bleed!
+  let drawSrc = tileCanvas;
+
+  // Step 1: Paint seamless +1.0mm Outer Background-Color Bleed INCLUDING ALL 4 CORNERS (zero white corner notch!)
   if (bleedPx > 0 && tileCanvas) {
-    const sw = tileCanvas.width;
-    const sh = tileCanvas.height;
+    const filled = buildCornerFilledBleedSource(tileCanvas);
+    drawSrc = filled.canvas;
+    const [tlCol, trCol, blCol, brCol] = filled.cornerColors;
+
+    const sw = drawSrc.width;
+    const sh = drawSrc.height;
     const sampleInset = Math.max(2, Math.round(sw * 0.002));
     const sampleStrip = Math.max(4, Math.round(sw * 0.004));
-    const seamOverlap = Math.max(3, Math.round(w * 0.0025)); // Overlaps any tiny 1-2px light crop edge so ZERO white gap/distance appears!
+    const seamOverlap = Math.max(3, Math.round(w * 0.0025));
 
+    // Paint all 4 outer corner bleed squares first so corners are 100% solid matching color!
+    ctx.save();
+    ctx.fillStyle = tlCol;
+    ctx.fillRect(x - bleedPx, y - bleedPx, bleedPx + seamOverlap, bleedPx + seamOverlap);
+    ctx.fillStyle = trCol;
+    ctx.fillRect(x + w - seamOverlap, y - bleedPx, bleedPx + seamOverlap, bleedPx + seamOverlap);
+    ctx.fillStyle = blCol;
+    ctx.fillRect(x - bleedPx, y + h - seamOverlap, bleedPx + seamOverlap, bleedPx + seamOverlap);
+    ctx.fillStyle = brCol;
+    ctx.fillRect(x + w - seamOverlap, y + h - seamOverlap, bleedPx + seamOverlap, bleedPx + seamOverlap);
+    ctx.restore();
+
+    // Smooth Top & Bottom outer bleed strips (full card width, seamlessly meeting corners!)
     const hStrip = document.createElement('canvas');
-    hStrip.width = 24;
+    hStrip.width = 48;
     hStrip.height = 1;
     const hCtx = hStrip.getContext('2d');
     hCtx.imageSmoothingEnabled = true;
 
-    // Top outer bleed (flush with top edge, zero gap)
-    hCtx.clearRect(0, 0, 24, 1);
-    hCtx.drawImage(tileCanvas, 0, sampleInset, sw, sampleStrip, 0, 0, 24, 1);
-    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y - bleedPx, w + bleedPx * 2, bleedPx + seamOverlap);
+    hCtx.clearRect(0, 0, 48, 1);
+    hCtx.drawImage(drawSrc, 0, sampleInset, sw, sampleStrip, 0, 0, 48, 1);
+    ctx.drawImage(hStrip, 0, 0, 48, 1, x, y - bleedPx, w, bleedPx + seamOverlap);
 
-    // Bottom outer bleed (flush with bottom edge, zero gap)
-    hCtx.clearRect(0, 0, 24, 1);
-    hCtx.drawImage(tileCanvas, 0, sh - sampleInset - sampleStrip, sw, sampleStrip, 0, 0, 24, 1);
-    ctx.drawImage(hStrip, 0, 0, 24, 1, x - bleedPx, y + h - seamOverlap, w + bleedPx * 2, bleedPx + seamOverlap);
+    hCtx.clearRect(0, 0, 48, 1);
+    hCtx.drawImage(drawSrc, 0, sh - sampleInset - sampleStrip, sw, sampleStrip, 0, 0, 48, 1);
+    ctx.drawImage(hStrip, 0, 0, 48, 1, x, y + h - seamOverlap, w, bleedPx + seamOverlap);
 
+    // Smooth Left & Right outer bleed strips (full card height, seamlessly meeting corners!)
     const vStrip = document.createElement('canvas');
     vStrip.width = 1;
     vStrip.height = sh;
     const vCtx = vStrip.getContext('2d');
     vCtx.imageSmoothingEnabled = true;
 
-    // Left outer bleed (flush with left edge, zero gap)
     vCtx.clearRect(0, 0, 1, sh);
-    vCtx.drawImage(tileCanvas, sampleInset, 0, sampleStrip, sh, 0, 0, 1, sh);
+    vCtx.drawImage(drawSrc, sampleInset, 0, sampleStrip, sh, 0, 0, 1, sh);
     ctx.drawImage(vStrip, 0, 0, 1, sh, x - bleedPx, y, bleedPx + seamOverlap, h);
 
-    // Right outer bleed (flush with right edge, zero gap)
     vCtx.clearRect(0, 0, 1, sh);
-    vCtx.drawImage(tileCanvas, sw - sampleInset - sampleStrip, 0, sampleStrip, sh, 0, 0, 1, sh);
+    vCtx.drawImage(drawSrc, sw - sampleInset - sampleStrip, 0, sampleStrip, sh, 0, 0, 1, sh);
     ctx.drawImage(vStrip, 0, 0, 1, sh, x + w - seamOverlap, y, bleedPx + seamOverlap, h);
   }
 
   // Step 2: Draw the card inside the exact 85.6 x 54.0 mm box (x, y, w, h)
-  // When optional bleed is active, trim 2px of raw outer crop rim so card meets bleed seamlessly with ZERO white gap!
   ctx.save();
-  const trimSrcX = (bleedPx > 0 && tileCanvas) ? Math.max(2, Math.round(tileCanvas.width * 0.002)) : 0;
-  const trimSrcY = (bleedPx > 0 && tileCanvas) ? Math.max(2, Math.round(tileCanvas.height * 0.002)) : 0;
+  const trimSrcX = (bleedPx > 0 && drawSrc) ? Math.max(2, Math.round(drawSrc.width * 0.002)) : 0;
+  const trimSrcY = (bleedPx > 0 && drawSrc) ? Math.max(2, Math.round(drawSrc.height * 0.002)) : 0;
   if (mirrorMode) {
     ctx.translate(x + w, y);
     ctx.scale(-1, 1);
-    ctx.drawImage(tileCanvas, trimSrcX, trimSrcY, tileCanvas.width - trimSrcX * 2, tileCanvas.height - trimSrcY * 2, 0, 0, w, h);
+    ctx.drawImage(drawSrc, trimSrcX, trimSrcY, drawSrc.width - trimSrcX * 2, drawSrc.height - trimSrcY * 2, 0, 0, w, h);
   } else {
-    ctx.drawImage(tileCanvas, trimSrcX, trimSrcY, tileCanvas.width - trimSrcX * 2, tileCanvas.height - trimSrcY * 2, x, y, w, h);
+    ctx.drawImage(drawSrc, trimSrcX, trimSrcY, drawSrc.width - trimSrcX * 2, drawSrc.height - trimSrcY * 2, x, y, w, h);
   }
   ctx.restore();
 
+  // Step 3 (ALWAYS DRAWN LAST — IN FRONT OF BLEED!): Corner Crop / Cut Marks!
   if (borderMode === 'corner_marks_only') {
-    // OPTION 3: Corner Crop Marks Only (NO border line touching the card at all!)
-    // Placed outside the +1.5mm bleed zone, pointing directly at the true 85.6 x 54.0 mm die-cutter corner lines (x, y, w, h)!
     ctx.save();
-    const gap = Math.max(10, bleedPx + 8); // Sit cleanly outside the +1.5mm bleed zone
-    const tick = Math.max(28, Math.round(w * (1.6 / 85.6)));
+    // Keep corner cut marks visibly IN FRONT right outside the exact 85.6 x 54.0 mm corner (over the bleed & into the margin!)
+    const startGap = bleedPx > 0 ? 4 : 10;
+    const tick = Math.max(28, Math.round(w * (1.8 / 85.6))) + bleedPx;
+    const drawCornerPaths = () => {
+      ctx.beginPath();
+      // Top-left corner marks (pointing at exact x, y)
+      ctx.moveTo(x - startGap - tick, y); ctx.lineTo(x - startGap, y);
+      ctx.moveTo(x, y - startGap - tick); ctx.lineTo(x, y - startGap);
+      // Top-right corner marks (pointing at exact x + w, y)
+      ctx.moveTo(x + w + startGap, y); ctx.lineTo(x + w + startGap + tick, y);
+      ctx.moveTo(x + w, y - startGap - tick); ctx.lineTo(x + w, y - startGap);
+      // Bottom-left corner marks (pointing at exact x, y + h)
+      ctx.moveTo(x - startGap - tick, y + h); ctx.lineTo(x - startGap, y + h);
+      ctx.moveTo(x, y + h + startGap); ctx.lineTo(x, y + h + startGap + tick);
+      // Bottom-right corner marks (pointing at exact x + w, y + h)
+      ctx.moveTo(x + w + startGap, y + h); ctx.lineTo(x + w + startGap + tick, y + h);
+      ctx.moveTo(x + w, y + h + startGap); ctx.lineTo(x + w, y + h + startGap + tick);
+      ctx.stroke();
+    };
+    // Subtle crisp white halo behind dark mark when bleed is ON so corner marks stay 100% visible IN FRONT of dark/colored bleed!
+    const baseLw = Math.max(3, Math.round(w * 0.002));
+    if (bleedPx > 0) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.lineWidth = baseLw + 4;
+      drawCornerPaths();
+    }
     ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = Math.max(3, Math.round(w * 0.002));
-    ctx.beginPath();
-    // Top-left corner marks (pointing at exact x, y)
-    ctx.moveTo(x - gap - tick, y); ctx.lineTo(x - gap, y);
-    ctx.moveTo(x, y - gap - tick); ctx.lineTo(x, y - gap);
-    // Top-right corner marks (pointing at exact x + w, y)
-    ctx.moveTo(x + w + gap, y); ctx.lineTo(x + w + gap + tick, y);
-    ctx.moveTo(x + w, y - gap - tick); ctx.lineTo(x + w, y - gap);
-    // Bottom-left corner marks (pointing at exact x, y + h)
-    ctx.moveTo(x - gap - tick, y + h); ctx.lineTo(x - gap, y + h);
-    ctx.moveTo(x, y + h + gap); ctx.lineTo(x, y + h + gap + tick);
-    // Bottom-right corner marks (pointing at exact x + w, y + h)
-    ctx.moveTo(x + w + gap, y + h); ctx.lineTo(x + w + gap + tick, y + h);
-    ctx.moveTo(x + w, y + h + gap); ctx.lineTo(x + w, y + h + gap + tick);
-    ctx.stroke();
+    ctx.lineWidth = baseLw;
+    drawCornerPaths();
     ctx.restore();
   } else if (borderMode === 'thin_border_marks') {
     ctx.save();
