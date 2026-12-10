@@ -2205,11 +2205,11 @@
           <div style="background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:9px; padding:8px 10px; margin-top:8px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
               <label style="font-size:11.5px; font-weight:800; color:#065f46; margin:0;">
-                🛡️ Die-Cutter Anti-White-Edge Protection:
+                🛡️ Die-Cutter Anti-White-Edge Bleed (Optional):
               </label>
               <select id="idDieCutterBleedMode" class="form-select" style="width:auto; padding:3px 8px; font-size:11.5px; font-weight:800; color:#047857; border-color:#34d399;" onchange="refreshIdCardStudioPreview()">
-                <option value="bleed_smooth_pad" selected>⭐ +1.5mm Smooth Background Bleed (Keeps 100% Inner Letters Safe)</option>
-                <option value="none">📏 Exact 85.6×54mm Edge (No Outer Bleed)</option>
+                <option value="none" selected>📏 Exact 85.6×54mm Edge (No Bleed — Default)</option>
+                <option value="bleed_smooth_pad">⭐ +1.0mm Smooth Background Bleed (Optional)</option>
               </select>
             </div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center;">
@@ -3434,7 +3434,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=75"></script>
+  <script src="./portal-main.js?v=76"></script>
 </body>
 
 </html>
