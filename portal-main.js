@@ -77,7 +77,7 @@ const DEFAULT_SETTINGS = {
       icon: '📄',
       bg: '#ede9fe',
       type: 'iframe',
-      url: './DocumentScannerPro/index.html',
+      url: './DocumentScannerPro/index.html?v=73',
       distributorCost: 5,
       retailerCost: 10
     },
