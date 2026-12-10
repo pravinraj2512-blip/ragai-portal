@@ -7671,9 +7671,58 @@ function refreshIdCardStudioPreview() {
       const startX = Math.round((portraitW - cardW) / 2);
       const topSlotY = Math.round((portraitH - totalH) / 2);
 
+      const botSlotY = topSlotY + cardH + gapPx;
+
       // Top = FRONT of card, Bottom = BACK of the same card!
       drawCardWithGuidesOnSheet(ctx, pair.frontCanvas, startX, topSlotY, cardW, cardH, borderMode, false);
-      drawCardWithGuidesOnSheet(ctx, pair.backCanvas, startX, topSlotY + cardH + gapPx, cardW, cardH, borderMode, false);
+      drawCardWithGuidesOnSheet(ctx, pair.backCanvas, startX, botSlotY, cardW, cardH, borderMode, false);
+
+      // SCISSOR CUT GUIDES: Crisp dashed perimeter cut lines around BOTH Front & Back + Center Horizontal Scissor Line!
+      ctx.save();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([18, 12]);
+      // Exact 85.6 x 54.0 mm dashed scissor cut border around Top (FRONT) & Bottom (BACK)
+      ctx.strokeRect(startX, topSlotY, cardW, cardH);
+      ctx.strokeRect(startX, botSlotY, cardW, cardH);
+
+      // Center horizontal scissor split line between Front (Top) and Back (Bottom)
+      const midGapY = Math.round(topSlotY + cardH + gapPx / 2);
+      const linePad = Math.max(40, Math.round(startX * 0.45));
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([22, 14]);
+      ctx.beginPath();
+      ctx.moveTo(linePad + 54, midGapY);
+      ctx.lineTo(portraitW - linePad - 54, midGapY);
+      ctx.stroke();
+
+      // Subtle vertical edge extension guides into the top & bottom white margins for easy straight scissor entry
+      const extLen = Math.round(5.0 * MM_TO_PX);
+      const extGap = Math.round(2.0 * MM_TO_PX);
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      // Left & Right vertical guide entry ticks (top & bottom margins)
+      ctx.moveTo(startX, topSlotY - extGap - extLen); ctx.lineTo(startX, topSlotY - extGap);
+      ctx.moveTo(startX + cardW, topSlotY - extGap - extLen); ctx.lineTo(startX + cardW, topSlotY - extGap);
+      ctx.moveTo(startX, botSlotY + cardH + extGap); ctx.lineTo(startX, botSlotY + cardH + extGap + extLen);
+      ctx.moveTo(startX + cardW, botSlotY + cardH + extGap); ctx.lineTo(startX + cardW, botSlotY + cardH + extGap + extLen);
+      ctx.stroke();
+
+      // Crisp ✂ scissor icons on left & right of the center cut line + clean margin label
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#334155';
+      ctx.font = '700 46px "Segoe UI Symbol", "Arial Unicode MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✂', linePad + 22, midGapY + 2);
+      ctx.fillText('✂', portraitW - linePad - 22, midGapY + 2);
+
+      ctx.font = '800 28px Inter, Arial, sans-serif';
+      ctx.fillStyle = '#64748b';
+      ctx.fillText('✂  CUT ALONG DASHED LINE (FRONT TOP  •  BACK BOTTOM)', portraitW / 2, topSlotY - Math.round(8.5 * MM_TO_PX));
+      ctx.restore();
 
       // Show single centered 4x6 preview (hide Side 2 & hide 2-step Flip buttons!)
       if (stageGrid) stageGrid.style.gridTemplateColumns = '1fr';
