@@ -2023,6 +2023,33 @@
           </div>
         </div>
 
+        <!-- CARD ORIENTATION: LANDSCAPE (85.6×54mm) vs PORTRAIT (54×85.6mm — AUTO-ROTATED FOR DIE-CUTTER!) -->
+        <div
+          style="background:#f5f3ff; border:1.5px solid #c4b5fd; border-radius:11px; padding:8px 10px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
+            <strong style="font-size:12px; color:#5b21b6;">🧭 Card Orientation (Zero Stretching):</strong>
+            <button type="button" id="btnIdPortraitFlipBack" class="q-btn" style="display:none; background:#fff; border-color:#a78bfa; color:#5b21b6;"
+              onclick="toggleIdPortraitBackFlip180()" title="Click if your printer flips top-to-bottom instead of left-to-right">
+              🔄 Flip Back 180°
+            </button>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+            <button type="button" id="btnIdOrientLandscape" class="btn btn-primary btn-sm"
+              style="justify-content:center; padding:6px 8px; font-size:11.5px;"
+              onclick="setIdCardOrientation('landscape')">
+              ↔️ Landscape (85.6×54 mm)
+            </button>
+            <button type="button" id="btnIdOrientPortrait" class="btn btn-outline btn-sm"
+              style="justify-content:center; padding:6px 8px; font-size:11.5px; background:#fff;"
+              onclick="setIdCardOrientation('portrait')">
+              ↕️ Portrait (54×85.6 mm)
+            </button>
+          </div>
+          <div id="lblIdPortraitHint" style="display:none; font-size:10.5px; color:#6d28d9; margin-top:5px; line-height:1.35;">
+            ✅ <strong>Portrait Mode Active:</strong> Auto-rotates Front (+90°) &amp; Back (-90° for double-sided flip) into exact 85.6×54mm die-cutter slots with zero stretching &amp; upright Back!
+          </div>
+        </div>
+
         <!-- STEP 2: ONLY 3 CLEAN FRONT & BACK PRINT MODES (4x6 PAPER / DIRECT PVC / A4 PAPER) -->
         <div
           style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:11px 12px; margin-bottom:12px;">
@@ -3434,7 +3461,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=79"></script>
+  <script src="./portal-main.js?v=80"></script>
 </body>
 
 </html>
