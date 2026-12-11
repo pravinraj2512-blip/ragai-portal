@@ -5553,6 +5553,8 @@ let idCardStudioState = {
   backOrigCanvas: null,    // Original uncropped Back upload (for re-cropping)
   frontRot: 0,
   backRot: 0,
+  cardOrientation: 'landscape', // 'landscape' (85.6x54mm) | 'portrait' (54x85.6mm -> auto-rotated cleanly into 85.6x54mm die-cutter slot!)
+  portraitBackFlip180: false,   // Optional 180° back flip for printers that flip short-edge instead of left-to-right
   a4BatchCards: [],        // Array of { frontCanvas, backCanvas, thumbUrl } for multi-customer 4x6 (2) & A4 (1-10) printing
   frontBoxNorm: null,      // Marked manually by user (null until user draws!)
   backBoxNorm:  null,      // Marked manually by user (null until user draws!)
@@ -5660,6 +5662,55 @@ function switchIdCardSourceTab(tab) {
   }
   if (pPdf) pPdf.style.display = isPdf ? 'block' : 'none';
   if (pImg) pImg.style.display = !isPdf ? 'block' : 'none';
+}
+
+function setIdCardOrientation(orient, silent = false) {
+  idCardStudioState.cardOrientation = (orient === 'portrait') ? 'portrait' : 'landscape';
+  const isPort = idCardStudioState.cardOrientation === 'portrait';
+  const bL = document.getElementById('btnIdOrientLandscape');
+  const bP = document.getElementById('btnIdOrientPortrait');
+  const hint = document.getElementById('lblIdPortraitHint');
+  const flipBtn = document.getElementById('btnIdPortraitFlipBack');
+
+  if (bL) {
+    bL.className = !isPort ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bL.style.background = !isPort ? '' : '#ffffff';
+  }
+  if (bP) {
+    bP.className = isPort ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bP.style.background = isPort ? '#6d28d9' : '#ffffff';
+    bP.style.borderColor = isPort ? '#6d28d9' : '';
+  }
+  if (hint) hint.style.display = isPort ? 'block' : 'none';
+  if (flipBtn) flipBtn.style.display = isPort ? 'inline-flex' : 'none';
+
+  refreshIdCardStudioPreview();
+  if (!silent) {
+    showToast(isPort
+      ? '↕️ Portrait Card Mode (54×85.6 mm): Auto-rotated cleanly into die-cutter slot with zero stretching!'
+      : '↔️ Landscape Card Mode (85.6×54 mm) selected.');
+  }
+}
+
+function toggleIdPortraitBackFlip180() {
+  idCardStudioState.portraitBackFlip180 = !idCardStudioState.portraitBackFlip180;
+  refreshIdCardStudioPreview();
+  showToast(idCardStudioState.portraitBackFlip180
+    ? '🔄 Portrait Back flipped 180° (for top-to-bottom flip printers).'
+    : '🔄 Portrait Back restored to standard left-to-right flip alignment.');
+}
+
+function autoDetectIdCardOrientationFromCanvas(srcCanvas) {
+  if (!srcCanvas || !srcCanvas.width || !srcCanvas.height) return;
+  const ratio = srcCanvas.height / Math.max(1, srcCanvas.width);
+  if (ratio > 1.15 && idCardStudioState.cardOrientation !== 'portrait') {
+    idCardStudioState.portraitBackFlip180 = false;
+    setIdCardOrientation('portrait', true);
+    showToast('↕️ Portrait ID Card detected! Auto-switched to Portrait (54×85.6 mm) — zero stretching for your die-cutter!');
+  } else if (ratio < 0.85 && idCardStudioState.cardOrientation !== 'landscape') {
+    idCardStudioState.portraitBackFlip180 = false;
+    setIdCardOrientation('landscape', true);
+  }
 }
 
 async function handleIdCardPdfUpload(inputEl) {
@@ -5956,6 +6007,7 @@ function applyCropBoxesToRawCanvases() {
     if (fb) {
       idCardStudioState.frontRawCanvas = cropRegionFromCanvas(fSrc, fb.x, fb.y, fb.w, fb.h);
       idCardStudioState.frontRot = 0;
+      autoDetectIdCardOrientationFromCanvas(idCardStudioState.frontRawCanvas);
     }
   } else if (idCardStudioState.cropModalMode === 'single_back') {
     if (bb) {
@@ -5966,6 +6018,7 @@ function applyCropBoxesToRawCanvases() {
     if (fb) {
       idCardStudioState.frontRawCanvas = cropRegionFromCanvas(fSrc, fb.x, fb.y, fb.w, fb.h);
       idCardStudioState.frontRot = 0;
+      autoDetectIdCardOrientationFromCanvas(idCardStudioState.frontRawCanvas);
     }
     if (bb) {
       idCardStudioState.backRawCanvas = cropRegionFromCanvas(bSrc, bb.x, bb.y, bb.w, bb.h);
@@ -6365,16 +6418,24 @@ function renderDualCropModalCanvas() {
     pCtx.textBaseline = 'middle';
     pCtx.fillText(text, can.width / 2, can.height / 2);
   };
+  const drawFitPreview = (can, srcC) => {
+    const pCtx = can.getContext('2d');
+    pCtx.fillStyle = '#f8fafc';
+    pCtx.fillRect(0, 0, can.width, can.height);
+    const scale = Math.min(can.width / Math.max(1, srcC.width), can.height / Math.max(1, srcC.height));
+    const dw = Math.round(srcC.width * scale);
+    const dh = Math.round(srcC.height * scale);
+    const dx = Math.round((can.width - dw) / 2);
+    const dy = Math.round((can.height - dh) / 2);
+    pCtx.drawImage(srcC, dx, dy, dw, dh);
+  };
   const pF = document.getElementById('idModalLiveFrontPreview');
   const pB = document.getElementById('idModalLiveBackPreview');
   if (pF) {
     if (idCardStudioState.frontBoxNorm) {
       const fSrc = getIdCropPageCanvas(idCardStudioState.frontBoxPageIdx || 0) || full;
       const cF = cropRegionFromCanvas(fSrc, idCardStudioState.frontBoxNorm.x, idCardStudioState.frontBoxNorm.y, idCardStudioState.frontBoxNorm.w, idCardStudioState.frontBoxNorm.h);
-      const pCtx = pF.getContext('2d');
-      pCtx.fillStyle = '#ffffff';
-      pCtx.fillRect(0, 0, pF.width, pF.height);
-      pCtx.drawImage(cF, 0, 0, pF.width, pF.height);
+      drawFitPreview(pF, cF);
     } else {
       drawEmptyPreview(pF, '🟢 Step 1: Drag FRONT box on PDF', '#059669');
     }
@@ -6383,10 +6444,7 @@ function renderDualCropModalCanvas() {
     if (idCardStudioState.backBoxNorm) {
       const bSrc = getIdCropPageCanvas(idCardStudioState.backBoxPageIdx || 0) || full;
       const cB = cropRegionFromCanvas(bSrc, idCardStudioState.backBoxNorm.x, idCardStudioState.backBoxNorm.y, idCardStudioState.backBoxNorm.w, idCardStudioState.backBoxNorm.h);
-      const pCtx = pB.getContext('2d');
-      pCtx.fillStyle = '#ffffff';
-      pCtx.fillRect(0, 0, pB.width, pB.height);
-      pCtx.drawImage(cB, 0, 0, pB.width, pB.height);
+      drawFitPreview(pB, cB);
     } else {
       drawEmptyPreview(pB, '🔵 Step 2: Drag BACK box on PDF', '#2563eb');
     }
@@ -6588,6 +6646,7 @@ function handleIdCardImageSideUpload(side, inputEl) {
         idCardStudioState.frontRawCanvas = c;
         idCardStudioState.frontRot = 0;
         resetIdPhotoZoneForNewCard();
+        autoDetectIdCardOrientationFromCanvas(c);
       } else {
         idCardStudioState.backRawCanvas = c;
         idCardStudioState.backRot = 0;
@@ -6775,7 +6834,12 @@ function renderIdPhotoZoneEditorCanvas() {
   const edCanvas = document.getElementById('idPhotoZoneEditorCanvas');
   if (!edCanvas || !idCardStudioState.frontRawCanvas) return;
 
-  const previewTile = buildSingleCr80CardTile('front');
+  // Render UPRIGHT (540x856 for Portrait cards, 856x540 for Landscape cards) so marking face photo is always upright!
+  const isPort = idCardStudioState.cardOrientation === 'portrait';
+  edCanvas.width = isPort ? 540 : 856;
+  edCanvas.height = isPort ? 856 : 540;
+
+  const previewTile = buildUprightIdCardCanvas('front');
   const W = edCanvas.width;
   const H = edCanvas.height;
   const ctx = edCanvas.getContext('2d');
@@ -7287,6 +7351,8 @@ function clearIdCardPrinterAll() {
   idCardStudioState.frontBoxNorm = null;
   idCardStudioState.backBoxNorm = null;
   idCardStudioState.a4BatchCards = [];
+  idCardStudioState.portraitBackFlip180 = false;
+  setIdCardOrientation('landscape', true);
   resetIdPhotoZoneForNewCard();
   const f1 = document.getElementById('idPdfFileInput');
   const f2 = document.getElementById('idFrontImgInput');
@@ -7300,14 +7366,17 @@ function clearIdCardPrinterAll() {
 }
 
 /**
- * Builds an exact 600 DPI CR80 Card Tile (85.6 mm x 54.0 mm = 2022 x 1276 px)
- * with brightness/contrast enhancement and rotation applied.
+ * Builds the UPRIGHT card canvas at 600 DPI in its native orientation:
+ *  - Landscape: 85.6 mm x 54.0 mm = 2022 x 1276 px
+ *  - Portrait:  54.0 mm x 85.6 mm = 1276 x 2022 px
+ * with brightness/contrast, manual rotation, and optional marked Photo Zone applied upright.
  */
-function buildSingleCr80CardTile(side) {
+function buildUprightIdCardCanvas(side) {
   const DPI = 600;
   const MM_TO_PX = DPI / 25.4;
-  const cardW = Math.round(85.6 * MM_TO_PX); // 2022 px
-  const cardH = Math.round(54.0 * MM_TO_PX); // 1276 px
+  const isPort = idCardStudioState.cardOrientation === 'portrait';
+  const cardW = Math.round((isPort ? 54.0 : 85.6) * MM_TO_PX);
+  const cardH = Math.round((isPort ? 85.6 : 54.0) * MM_TO_PX);
 
   const tile = document.createElement('canvas');
   tile.width = cardW;
@@ -7328,12 +7397,13 @@ function buildSingleCr80CardTile(side) {
     ctx.strokeRect(24, 24, cardW - 48, cardH - 48);
     ctx.setLineDash([]);
     ctx.fillStyle = '#64748b';
-    ctx.font = '800 64px Inter, sans-serif';
+    ctx.font = `800 ${isPort ? 52 : 64}px Inter, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(side === 'front' ? 'FRONT ID CARD (85.6 × 54.0 mm)' : 'BACK ID CARD (85.6 × 54.0 mm)', cardW / 2, cardH / 2 - 35);
-    ctx.font = '600 42px Inter, sans-serif';
-    ctx.fillText('Upload e-Card PDF or Image on the Left (or Click "Load Sample")', cardW / 2, cardH / 2 + 45);
+    const dimLbl = isPort ? '54.0 × 85.6 mm' : '85.6 × 54.0 mm';
+    ctx.fillText(side === 'front' ? `FRONT ID CARD (${dimLbl})` : `BACK ID CARD (${dimLbl})`, cardW / 2, cardH / 2 - 35);
+    ctx.font = `600 ${isPort ? 34 : 42}px Inter, sans-serif`;
+    ctx.fillText('Upload PDF or Image on the Left', cardW / 2, cardH / 2 + 45);
     return tile;
   }
 
@@ -7342,7 +7412,6 @@ function buildSingleCr80CardTile(side) {
   const bMult = 1 + brightVal / 100;
   const cMult = 1 + contrastVal / 100;
 
-  // Step 1: Render rotated & enhanced source into a raw 2022x1276 canvas
   const rawOriented = document.createElement('canvas');
   rawOriented.width = cardW;
   rawOriented.height = cardH;
@@ -7395,10 +7464,53 @@ function buildSingleCr80CardTile(side) {
     rCtx.restore();
   }
 
-  // Draw the full crisp card at 1:1 exact alignment so horizontal header bands & bottom red lines stay 100% straight!
   ctx.drawImage(rawOriented, 0, 0);
-
   return tile;
+}
+
+/**
+ * Builds an exact 600 DPI CR80 Die-Cutter Slot Tile (85.6 mm x 54.0 mm = 2022 x 1276 px).
+ * In Portrait Mode (Way 2), cleanly auto-rotates the upright 54x85.6 mm card sideways into the
+ * exact 85.6x54.0 mm die-cutter slot with ZERO stretching:
+ *  - FRONT: +90° clockwise (Top on Right)
+ *  - BACK (Double-Sided Flip): -90° counter-clockwise (Top on Left -> aligns upright with Front after Left<->Right paper flip!)
+ *  - BACK (Single Sheet Top+Bottom): +90° clockwise (matches Front reading direction cleanly before scissor cut!)
+ */
+function buildSingleCr80CardTile(side, opts = {}) {
+  const upright = buildUprightIdCardCanvas(side);
+  if (idCardStudioState.cardOrientation !== 'portrait') {
+    return upright;
+  }
+
+  const DPI = 600;
+  const MM_TO_PX = DPI / 25.4;
+  const slotW = Math.round(85.6 * MM_TO_PX); // 2022 px
+  const slotH = Math.round(54.0 * MM_TO_PX); // 1276 px
+
+  const slot = document.createElement('canvas');
+  slot.width = slotW;
+  slot.height = slotH;
+  const ctx = slot.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, slotW, slotH);
+
+  let deg = 90; // Front = +90° CW
+  if (side === 'back') {
+    deg = opts.isSingleSheet ? 90 : -90; // Double-sided horizontal flip needs -90° so Back TOP aligns with Front TOP!
+    if (idCardStudioState.portraitBackFlip180) {
+      deg = (deg + 180) % 360;
+    }
+  }
+
+  ctx.save();
+  ctx.translate(slotW / 2, slotH / 2);
+  ctx.rotate((deg * Math.PI) / 180);
+  // Draw upright (1276x2022) centered inside rotated (2022x1276) slot -> ZERO stretching!
+  ctx.drawImage(upright, -slotH / 2, -slotW / 2, slotH, slotW);
+  ctx.restore();
+  return slot;
 }
 
 /**
@@ -7669,8 +7781,12 @@ function refreshIdCardStudioPreview() {
   if (bLbl) bLbl.textContent = (brightVal >= 0 ? `+${brightVal}%` : `${brightVal}%`);
   if (cLbl) cLbl.textContent = (contrastVal >= 0 ? `+${contrastVal}%` : `${contrastVal}%`);
 
-  const frontTile = buildSingleCr80CardTile('front');
-  const backTile = buildSingleCr80CardTile('back');
+  const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_portrait';
+  const slotsModeNow = document.getElementById('idDoubleSidedSlots')?.value || '1_centered';
+  const isSingleSheetMode = (mode === '4x6_double_sided' && slotsModeNow === '1_front_back_single');
+
+  const frontTile = buildSingleCr80CardTile('front', { isSingleSheet: isSingleSheetMode });
+  const backTile = buildSingleCr80CardTile('back', { isSingleSheet: isSingleSheetMode });
 
   // Update mini front & back preview canvases
   const miniF = document.getElementById('idMiniFrontCanvas');
@@ -7686,7 +7802,6 @@ function refreshIdCardStudioPreview() {
     miniB.getContext('2d').drawImage(backTile, 0, 0, 514, 324);
   }
 
-  const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_portrait';
   const foldMode = document.getElementById('id6x4FoldMode')?.value || 'standard_gap';
   const sidesToPrint = document.getElementById('idSidesToPrint')?.value || 'both';
   const borderMode = document.getElementById('idCardBorderMode')?.value || 'thin_border_marks';
