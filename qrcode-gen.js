@@ -378,8 +378,8 @@
   function renderQRToCanvas(text, canvas, sizePx = 240, marginModules = 2) {
     const matrix = createMatrix(text);
     const n = matrix.length;
-    // Enforce minimum 2-module quiet zone so camera scanners & TNPDS app always lock on instantly!
-    const qz = Math.max(2, Number(marginModules) || 2);
+    // Enforce minimum 3-module white quiet zone so colored card frames (e.g. Smart Card green border) NEVER interfere with scanning!
+    const qz = Math.max(3, Number(marginModules) || 3);
     const total = n + qz * 2;
     canvas.width = sizePx;
     canvas.height = sizePx;
