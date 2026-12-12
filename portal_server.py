@@ -17,6 +17,7 @@ AUTO_SYNC_FILES = [
     "portal-main.js",
     "portal-style.css",
     "apps-engine.js",
+    "qrcode-gen.js",
     "pdf-editor-studio.js",
     "robots.txt",
     "sitemap.xml",
