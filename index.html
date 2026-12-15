@@ -39,17 +39,17 @@
     }
   }
   </script>
-  <link rel="stylesheet" href="./portal-style.css?v=68">
+  <link rel="stylesheet" href="./portal-style.css?v=87">
   <!-- Razorpay Official Checkout SDK (For Method 3 Automatic Payment Verification) -->
   <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
-  <!-- Bundled Offline PDF.js, JSZip & jsPDF Libraries -->
-  <script src="./DocumentScannerPro/libs/pdf.min.js"></script>
-  <script src="./DocumentScannerPro/libs/jszip.min.js"></script>
-  <script src="./a4-photo-collage-studio/jspdf.umd.min.js"></script>
+  <!-- Heavy Unchanging Static Libraries Served via Free jsDelivr CDN (Saves >4.5 MB/load on Render, with Automatic Local Fallback!) -->
+  <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/DocumentScannerPro/libs/pdf.min.js" onerror="this.onerror=null;this.src='./DocumentScannerPro/libs/pdf.min.js';"></script>
+  <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/DocumentScannerPro/libs/jszip.min.js" onerror="this.onerror=null;this.src='./DocumentScannerPro/libs/jszip.min.js';"></script>
+  <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/a4-photo-collage-studio/jspdf.umd.min.js" onerror="this.onerror=null;this.src='./a4-photo-collage-studio/jspdf.umd.min.js';"></script>
   <!-- Bundled Offline QR Generator -->
   <script src="./qrcode-gen.js?v=84"></script>
-  <!-- Bundled Base64 Assets (Eliminates file:// Tainted Canvas Error for Smart Card & Jathagam!) -->
-  <script src="./embedded-assets.js?v=59"></script>
+  <!-- Bundled Base64 Assets (3.8 MB -> Free jsDelivr CDN with Automatic Local Fallback!) -->
+  <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/embedded-assets.js" onerror="this.onerror=null;this.src='./embedded-assets.js?v=59';"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
   <script src="./apps-engine.js?v=86"></script>
 </head>
