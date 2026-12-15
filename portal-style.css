@@ -1,36 +1,46 @@
 @font-face {
   font-family: "TAM003";
-  src: url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/TAM003.ttf") format("truetype");
+  src: url("https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/FamilyCardIDGenerator_V15_9_FIXED/fonts/TAM003.ttf") format("truetype"),
+       url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/TAM003.ttf") format("truetype");
   font-weight: 400 700;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
   font-family: "NotoSansTamilCard";
-  src: url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype");
+  src: url("https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype"),
+       url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
   font-family: "NotoSansTamilJathagam";
-  src: url("./RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/NotoSansTamil-Regular.ttf") format("truetype");
+  src: url("https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/NotoSansTamil-Regular.ttf") format("truetype"),
+       url("./RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/NotoSansTamil-Regular.ttf") format("truetype");
   font-weight: 400 700;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
   font-family: "Noto Sans Tamil";
-  src: url("./RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/NotoSansTamil-Regular.ttf") format("truetype");
+  src: url("https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/NotoSansTamil-Regular.ttf") format("truetype"),
+       url("./RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/NotoSansTamil-Regular.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
+  font-display: swap;
 }
 
 @font-face {
   font-family: "Noto Sans Tamil";
-  src: url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype");
+  src: url("https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype"),
+       url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
+  font-display: swap;
 }
 
 :root {
