@@ -1,6 +1,7 @@
 import os
 import time
 import json
+import gzip
 import hmac
 import hashlib
 import base64
@@ -9,6 +10,11 @@ import urllib.request
 import urllib.error
 from http.server import HTTPServer, ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
+
+GZIP_EXTENSIONS = (".html", ".htm", ".js", ".css", ".json", ".svg", ".txt", ".xml", ".ttf")
+STATIC_LONG_CACHE_EXTS = (".ttf", ".woff", ".woff2", ".otf", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif")
+GZIP_CACHE = {}
+GZIP_CACHE_LOCK = threading.Lock()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main"
@@ -297,12 +303,109 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
+    def _compute_cache_control(self):
+        parsed = urlparse(getattr(self, "path", "/"))
+        req_path = parsed.path.lower()
+        if req_path.startswith("/api/"):
+            return "no-store, no-cache, must-revalidate, max-age=0"
+        if req_path == "/" or req_path.endswith("/") or req_path.endswith((".html", ".htm")):
+            return "no-cache"
+        if (
+            "v=" in parsed.query
+            or any(seg in req_path for seg in ("/libs/", "/fonts/", "/assets/"))
+            or req_path.endswith(".min.js")
+            or req_path.endswith(STATIC_LONG_CACHE_EXTS)
+        ):
+            return "public, max-age=2592000, immutable"
+        if req_path.endswith((".js", ".css")):
+            return "public, max-age=86400"
+        return "no-cache"
+
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Cache-Control", self._compute_cache_control())
         super().end_headers()
+
+    def _accepts_gzip(self):
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
+    def _send_json_bytes(self, status_code, raw_bytes):
+        use_gz = len(raw_bytes) >= 512 and self._accepts_gzip()
+        body = gzip.compress(raw_bytes, compresslevel=6) if use_gz else raw_bytes
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _try_serve_static_optimized(self, parsed):
+        if self.command != "GET" or self.headers.get("Range"):
+            return False
+        fs_path = self.translate_path(self.path)
+        if os.path.isdir(fs_path):
+            if not parsed.path.endswith("/"):
+                return False
+            idx = os.path.join(fs_path, "index.html")
+            if os.path.isfile(idx):
+                fs_path = idx
+            else:
+                return False
+        if not os.path.isfile(fs_path):
+            return False
+
+        try:
+            st = os.stat(fs_path)
+        except OSError:
+            return False
+
+        etag = f'W/"{st.st_mtime_ns}-{st.st_size}"'
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            self.end_headers()
+            return True
+
+        ext = os.path.splitext(fs_path)[1].lower()
+        if ext not in GZIP_EXTENSIONS or st.st_size < 512 or not self._accepts_gzip():
+            return False
+
+        cache_key = (fs_path, st.st_mtime_ns, st.st_size)
+        with GZIP_CACHE_LOCK:
+            gz_bytes = GZIP_CACHE.get(cache_key)
+        if gz_bytes is None:
+            try:
+                with open(fs_path, "rb") as f:
+                    raw = f.read()
+                gz_bytes = gzip.compress(raw, compresslevel=6)
+            except OSError:
+                return False
+            with GZIP_CACHE_LOCK:
+                if len(GZIP_CACHE) >= 64:
+                    GZIP_CACHE.clear()
+                GZIP_CACHE[cache_key] = gz_bytes
+
+        ctype = self.guess_type(fs_path)
+        if ctype.startswith(("text/", "application/javascript", "application/json", "image/svg+xml")) and "charset=" not in ctype:
+            ctype += "; charset=utf-8"
+
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("ETag", etag)
+        self.send_header("Content-Length", str(len(gz_bytes)))
+        self.end_headers()
+        try:
+            self.wfile.write(gz_bytes)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        return True
 
     def do_OPTIONS(self):
         self.send_response(200)
@@ -328,32 +431,25 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/portal/state":
             db_data = read_portal_db()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(json.dumps({"ok": True, "cloudDb": get_cloud_db_public_status(), **db_data}, ensure_ascii=False).encode("utf-8"))
+            payload = json.dumps({"ok": True, "cloudDb": get_cloud_db_public_status(), **db_data}, ensure_ascii=False).encode("utf-8")
+            self._send_json_bytes(200, payload)
             return
 
         if parsed.path == "/api/cloud-db/status":
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.end_headers()
-            self.wfile.write(json.dumps({"ok": True, **get_cloud_db_public_status()}, ensure_ascii=False).encode("utf-8"))
+            payload = json.dumps({"ok": True, **get_cloud_db_public_status()}, ensure_ascii=False).encode("utf-8")
+            self._send_json_bytes(200, payload)
             return
 
         if parsed.path == "/api/smartcard/layout":
             try:
                 with open(LAYOUT_JSON_PATH, "r", encoding="utf-8") as f:
                     data = f.read()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(data.encode("utf-8"))
+                self._send_json_bytes(200, data.encode("utf-8"))
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
+                self._send_json_bytes(500, json.dumps({"error": str(e)}).encode("utf-8"))
+            return
+
+        if self._try_serve_static_optimized(parsed):
             return
 
         return super().do_GET()
