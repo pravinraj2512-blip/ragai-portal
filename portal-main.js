@@ -11371,7 +11371,12 @@ function pdfEdRefreshActiveThumb() {
   if (!page) return;
   const tmp = pdfEdRenderPageToOffscreenCanvas(page, pdfEdState.activeIdx, false);
   page.thumbUrl = tmp.toDataURL('image/jpeg', 0.45);
-  pdfEditorRenderThumbs();
+  const imgs = document.querySelectorAll('#pdfEdThumbList .pdf-ed-thumb-img');
+  if (imgs && imgs[pdfEdState.activeIdx]) {
+    imgs[pdfEdState.activeIdx].src = page.thumbUrl;
+  } else {
+    pdfEditorRenderThumbs();
+  }
 }
 
 // =========================================================================
@@ -11667,7 +11672,7 @@ function pdfEdMeasureItemBox(ctx, it) {
   return { x: it.x || 0, y: it.y || 0, w: 40, h: 40 };
 }
 
-function pdfEdDrawItem(ctx, it) {
+function pdfEdDrawItem(ctx, it, showInteractiveOverlays = true) {
   ctx.save();
   if (it.type === 'whiteout') {
     const b = pdfEdMeasureItemBox(ctx, it);
@@ -11685,11 +11690,15 @@ function pdfEdDrawItem(ctx, it) {
     const b = pdfEdMeasureItemBox(ctx, it);
     if (it.whiteBg) {
       ctx.fillStyle = it.bgColor || '#ffffff';
-      // Pixel-tight cover: NEVER spills below the row into the next line!
+      // Always keep the ORIGINAL PDF text position covered even if the user moves this edited text block!
+      if (it.origCoverX !== undefined && it.origCoverY !== undefined && it.origCoverW && it.origCoverH) {
+        ctx.fillRect(it.origCoverX - 1, it.origCoverY, it.origCoverW + 2, it.origCoverH);
+      }
+      // Pixel-tight cover at current box position: NEVER spills below the row into the next line!
       ctx.fillRect(b.x - 1, b.y, b.w + 2, b.h);
     }
-    // Skip drawing canvas text ONLY while the live Word-style inline <input> is actively sitting over it
-    if (pdfEdState.inlineEditItemId !== it.id) {
+    // Skip drawing canvas text ONLY in live preview while the inline <input> sits directly over it — NEVER skip on export/print!
+    if (!showInteractiveOverlays || pdfEdState.inlineEditItemId !== it.id) {
       pdfEdDrawTextContent(ctx, it, it.x, b.y + b.h / 2 + 0.5);
     }
   } else if ((it.type === 'pen' || it.type === 'highlight') && it.points && it.points.length > 0) {
@@ -11741,10 +11750,10 @@ function pdfEdRenderPageToOffscreenCanvas(page, pageIndex, showInteractiveOverla
   }
 
   for (const it of page.items) {
-    pdfEdDrawItem(ctx, it);
+    pdfEdDrawItem(ctx, it, showInteractiveOverlays);
   }
   if (showInteractiveOverlays && pdfEdState.draftItem) {
-    pdfEdDrawItem(ctx, pdfEdState.draftItem);
+    pdfEdDrawItem(ctx, pdfEdState.draftItem, true);
   }
 
   const addNums = document.getElementById('pdfEdAutoPageNumbers')?.checked;
@@ -12148,7 +12157,15 @@ function pdfEdOnPointerUp() {
     pdfEditorRenderActivePage();
     pdfEdRefreshActiveThumb();
   } else if (page && (pdfEdState.dragMode === 'move' || pdfEdState.dragMode === 'resize')) {
-    if (pdfEdState.dragMoved) pdfEdRefreshActiveThumb();
+    if (pdfEdState.dragMoved) {
+      pdfEdRefreshActiveThumb();
+    } else if (pdfEdState.tool === 'edit_pdf_text' && pdfEdState.dragMode === 'move' && pdfEdState.selectedItemId) {
+      // Single-click (without dragging) on an already-edited text block immediately re-opens Word-style inline typing!
+      const clickedItem = page.items.find(x => x.id === pdfEdState.selectedItemId);
+      if (clickedItem && (clickedItem.type === 'text' || clickedItem.type === 'date')) {
+        pdfEditorOpenInlineEditor(clickedItem, clickedItem.srcBlockIdx ?? -1);
+      }
+    }
   }
   pdfEdState.dragMoved = false;
   pdfEdState.dragMode = null;
@@ -12193,7 +12210,11 @@ function pdfEditorStartEditingTextBlock(page, blkIdx) {
       whiteBg: true,
       bgColor: b.bgColor || '#ffffff',
       coverW: Math.ceil(b.w + 2),
-      coverH: Math.ceil(b.coverH || b.h)
+      coverH: Math.ceil(b.coverH || b.h),
+      origCoverX: b.x,
+      origCoverY: b.coverY !== undefined ? b.coverY : b.y,
+      origCoverW: Math.ceil(b.w + 2),
+      origCoverH: Math.ceil(b.coverH || b.h)
     };
     page.items.push(item);
   }
@@ -12290,12 +12311,37 @@ function pdfEditorOnInlineKeydown(e) {
 
 function pdfEditorCommitInlineEditor() {
   const inp = document.getElementById('pdfEdInlineEditor');
+  const page = pdfEdGetActivePage();
+  if (pdfEdState.inlineEditItemId && page && inp) {
+    const item = page.items.find(x => x.id === pdfEdState.inlineEditItemId);
+    if (item && (item.type === 'text' || item.type === 'date')) {
+      item.text = inp.value;
+      if (/[\u0B80-\u0BFF]/.test(item.text) && (!item.fontFamily || !/tamil|tam003/i.test(item.fontFamily))) {
+        item.fontFamily = "'Noto Sans Tamil', 'Nirmala UI', sans-serif";
+      }
+      const topInp = document.getElementById('pdfEdSelectedTextInput');
+      if (topInp) topInp.value = item.text;
+    }
+  }
   if (inp) inp.style.display = 'none';
   if (pdfEdState.inlineEditItemId) {
     pdfEdState.inlineEditItemId = null;
     pdfEdState.inlineEditBlockIdx = -1;
     pdfEditorRenderActivePage();
-    pdfEdRefreshActiveThumb();
+    setTimeout(pdfEdRefreshActiveThumb, 0);
+  }
+}
+
+function pdfEditorSyncAnyActiveTextInputs() {
+  pdfEditorCommitInlineEditor();
+  const page = pdfEdGetActivePage();
+  const topInp = document.getElementById('pdfEdSelectedTextInput');
+  const strip = document.getElementById('pdfEdTextEditStrip');
+  if (page && pdfEdState.selectedItemId && topInp && strip && strip.style.display !== 'none') {
+    const sel = page.items.find(x => x.id === pdfEdState.selectedItemId);
+    if (sel && (sel.type === 'text' || sel.type === 'date')) {
+      sel.text = topInp.value;
+    }
   }
 }
 
@@ -12434,6 +12480,7 @@ function pdfEditorInsertDrawnSignature() {
 // EXPORT EDITED PDF & DIRECT PRINT (WITH WALLET & DEMO PROTECTION!)
 // =========================================================================
 function pdfEditorExportPDF() {
+  pdfEditorSyncAnyActiveTextInputs();
   if (pdfEdState.pages.length === 0) {
     pdfEdToast('⚠️ Please upload a PDF or create a page before exporting.', '#f59e0b');
     return;
@@ -12487,6 +12534,7 @@ function pdfEditorExportPDF() {
 }
 
 function pdfEditorPrintDirect() {
+  pdfEditorSyncAnyActiveTextInputs();
   if (pdfEdState.pages.length === 0) {
     pdfEdToast('⚠️ Please upload a PDF or create a page before printing.', '#f59e0b');
     return;
