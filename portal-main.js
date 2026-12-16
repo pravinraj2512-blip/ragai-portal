@@ -2817,6 +2817,10 @@ function clearSmartCardFields() {
   smartCardSelectionMap = {};
   const pInp = document.getElementById('scPhotoInput');
   if (pInp) pInp.value = '';
+  const bChk = document.getElementById('scMembersBulletChk');
+  if (bChk) bChk.checked = false;
+  const bWrap = document.getElementById('scMembersBulletSizeWrap');
+  if (bWrap) bWrap.style.display = 'none';
   scPhotoImg = null;
   refreshSmartCardPreviews();
   showToast('🧹 Cleared Smart Ration Card fields');
@@ -2915,6 +2919,22 @@ function handleSmartCardPhoto(inputEl) {
   reader.readAsDataURL(file);
 }
 
+let scMembersBulletSize = 22;
+
+function toggleSmartCardMembersBullet() {
+  const chk = document.getElementById('scMembersBulletChk');
+  const wrap = document.getElementById('scMembersBulletSizeWrap');
+  if (wrap) wrap.style.display = (chk && chk.checked) ? 'inline-flex' : 'none';
+  refreshSmartCardPreviews();
+}
+
+function changeSmartCardBulletSize(delta) {
+  scMembersBulletSize = Math.max(8, Math.min(44, (Number(scMembersBulletSize) || 22) + delta));
+  const badge = document.getElementById('badgeBulletSize_members');
+  if (badge) badge.textContent = String(scMembersBulletSize);
+  refreshSmartCardPreviews();
+}
+
 function getSmartCardInputs() {
   return {
     head: document.getElementById('scHead').value,
@@ -2928,7 +2948,9 @@ function getSmartCardInputs() {
     unique: document.getElementById('scUnique').value,
     qr: document.getElementById('scQr').value,
     address: document.getElementById('scAddress').value,
-    members: document.getElementById('scMembers').value
+    members: document.getElementById('scMembers').value,
+    membersBullet: Boolean(document.getElementById('scMembersBulletChk')?.checked),
+    membersBulletSize: scMembersBulletSize
   };
 }
 
