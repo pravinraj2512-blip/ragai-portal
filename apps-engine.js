@@ -577,8 +577,8 @@
     if (tam003FontReady) return Promise.resolve(true);
     if (tam003LoadPromise) return tam003LoadPromise;
     if (typeof FontFace !== 'undefined' && document.fonts) {
-      const fTam = new FontFace('TAM003', 'url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/TAM003.ttf")');
-      const fUni = new FontFace('NotoSansTamilCard', 'url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf")');
+      const fTam = new FontFace('TAM003', 'url("https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/FamilyCardIDGenerator_V15_9_FIXED/fonts/TAM003.ttf") format("truetype"), url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/TAM003.ttf") format("truetype")');
+      const fUni = new FontFace('NotoSansTamilCard', 'url("https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype"), url("./FamilyCardIDGenerator_V15_9_FIXED/fonts/NotoSansTamil-SemiCondensedBold.ttf") format("truetype")');
       tam003LoadPromise = Promise.allSettled([fTam.load(), fUni.load()]).then(results => {
         if (results[0].status === 'fulfilled') document.fonts.add(results[0].value);
         if (results[1].status === 'fulfilled') document.fonts.add(results[1].value);
