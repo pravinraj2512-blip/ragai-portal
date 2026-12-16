@@ -675,13 +675,20 @@ function pushPortalStateToServer(partialPayload) {
   }).catch(() => {});
 }
 
-async function syncPortalStateFromServer() {
+let lastPortalStateEtag = '';
+
+async function syncPortalStateFromServer(forceFull = false) {
   if (!window.location.protocol.startsWith('http')) return;
   try {
-    const resp = await fetch('./api/portal/state?t=' + Date.now(), { cache: 'no-store' });
+    const verParam = (!forceFull && lastPortalStateEtag) ? ('?ver=' + encodeURIComponent(lastPortalStateEtag)) : '';
+    const hdrs = (!forceFull && lastPortalStateEtag) ? { 'If-None-Match': lastPortalStateEtag } : {};
+    const resp = await fetch('./api/portal/state' + verParam, { cache: 'no-store', headers: hdrs });
+    if (resp.status === 304) return; // Zero bytes transferred when DB unchanged!
     if (!resp.ok) return;
     const data = await resp.json();
     if (!data || !data.ok) return;
+    if (data.etag) lastPortalStateEtag = data.etag;
+    else if (resp.headers.get('ETag')) lastPortalStateEtag = resp.headers.get('ETag');
 
     let needPushInitial = false;
 
@@ -10170,12 +10177,12 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Periodically sync every 20 seconds when hosted so Master Admin wallet top-ups & new user registrations appear live!
+  // Periodically sync every 60 seconds with ETag 304 (0 bytes when unchanged!) so Master Admin top-ups appear live with near-zero bandwidth!
   setInterval(() => {
     if (document.visibilityState === 'visible') {
       syncPortalStateFromServer();
     }
-  }, 20000);
+  }, 60000);
 
   // Restore active session if available
   try {
