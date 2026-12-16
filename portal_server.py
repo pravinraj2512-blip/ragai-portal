@@ -299,6 +299,49 @@ def write_portal_db(settings=None, users=None):
     return current
 
 
+def get_user_smartcard_layout(user_id):
+    uid = str(user_id or "").strip()
+    if not uid:
+        return None
+    db = read_portal_db()
+    layouts = db.get("smartCardLayouts")
+    if isinstance(layouts, dict):
+        val = layouts.get(uid)
+        if isinstance(val, dict):
+            return val
+    return None
+
+
+def set_user_smartcard_layout(user_id, layout_data):
+    uid = str(user_id or "").strip()
+    if not uid:
+        return False
+    with DB_LOCK:
+        current = {"settings": None, "users": None}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        layouts = current.get("smartCardLayouts")
+        if not isinstance(layouts, dict):
+            layouts = {}
+        if layout_data is None:
+            layouts.pop(uid, None)
+        elif isinstance(layout_data, dict):
+            layouts[uid] = layout_data
+        current["smartCardLayouts"] = layouts
+        tmp_path = PORTAL_DB_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PORTAL_DB_PATH)
+    schedule_cloud_db_push()
+    return True
+
+
 class PortalRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
@@ -431,7 +474,16 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/portal/state":
             db_data = read_portal_db()
-            payload = json.dumps({"ok": True, "cloudDb": get_cloud_db_public_status(), **db_data}, ensure_ascii=False).encode("utf-8")
+            db_public = {k: v for k, v in db_data.items() if k != "smartCardLayouts"}
+            payload = json.dumps({"ok": True, "cloudDb": get_cloud_db_public_status(), **db_public}, ensure_ascii=False).encode("utf-8")
+            self._send_json_bytes(200, payload)
+            return
+
+        if parsed.path == "/api/smartcard/user-layout":
+            qs = parse_qs(parsed.query)
+            uid = (qs.get("userId", [""])[0] or "").strip()
+            layout = get_user_smartcard_layout(uid)
+            payload = json.dumps({"ok": True, "userId": uid, "layout": layout}, ensure_ascii=False).encode("utf-8")
             self._send_json_bytes(200, payload)
             return
 
@@ -588,6 +640,24 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.end_headers()
                 self.wfile.write(json.dumps({"ok": False, "verified": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/smartcard/user-layout":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                uid = str(body.get("userId", "")).strip()
+                layout_data = body.get("layout", None)
+                if not uid or uid in ("guest", "demo_guest"):
+                    self._send_json_bytes(400, json.dumps({"ok": False, "error": "Valid userId required"}).encode("utf-8"))
+                    return
+                if layout_data is not None and not isinstance(layout_data, dict):
+                    self._send_json_bytes(400, json.dumps({"ok": False, "error": "layout must be an object or null"}).encode("utf-8"))
+                    return
+                set_user_smartcard_layout(uid, layout_data)
+                self._send_json_bytes(200, json.dumps({"ok": True, "userId": uid}).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
             return
 
         if parsed.path == "/api/smartcard/layout":
