@@ -78,7 +78,7 @@ def start_cloud_github_autosync():
                 sync_files_from_github()
             except Exception:
                 pass
-            time.sleep(20)
+            time.sleep(60)
 
     t = threading.Thread(target=_loop, daemon=True)
     t.start()
@@ -473,9 +473,24 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             return
 
         if parsed.path == "/api/portal/state":
+            qs = parse_qs(parsed.query)
+            req_ver = (qs.get("ver", [""])[0] or "").strip()
+            req_inm = (self.headers.get("If-None-Match") or "").strip()
+            db_etag = 'W/"db-empty"'
+            try:
+                if os.path.isfile(PORTAL_DB_PATH):
+                    st = os.stat(PORTAL_DB_PATH)
+                    db_etag = f'W/"db-{st.st_mtime_ns}-{st.st_size}"'
+            except OSError:
+                pass
+            if (req_ver and req_ver == db_etag) or (req_inm and req_inm == db_etag):
+                self.send_response(304)
+                self.send_header("ETag", db_etag)
+                self.end_headers()
+                return
             db_data = read_portal_db()
             db_public = {k: v for k, v in db_data.items() if k != "smartCardLayouts"}
-            payload = json.dumps({"ok": True, "cloudDb": get_cloud_db_public_status(), **db_public}, ensure_ascii=False).encode("utf-8")
+            payload = json.dumps({"ok": True, "etag": db_etag, "cloudDb": get_cloud_db_public_status(), **db_public}, ensure_ascii=False).encode("utf-8")
             self._send_json_bytes(200, payload)
             return
 
