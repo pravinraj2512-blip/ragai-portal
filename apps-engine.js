@@ -761,16 +761,35 @@
 
     ctx.fillStyle = color;
 
+    const useBullets = Boolean(el.bullet_enabled);
+    const bulletDiameter = useBullets ? Math.max(6, Math.min(60, Number(el.bullet_size) || 22)) * scale : 0;
+    const bulletRadius = bulletDiameter / 2;
+    const bulletGap = useBullets ? Math.max(Math.round(10 * scale), Math.round(bulletRadius * 1.15)) : 0;
+    const bulletIndent = useBullets ? Math.round(bulletDiameter + bulletGap + 2 * scale) : 0;
+    const textAreaX = x0 + bulletIndent;
+    const textAreaW = Math.max(40, width - bulletIndent);
+    const bulletPrefixRe = /^\s*(?:\d+[\.\)]\s+|[•●▪\-]\s+)/;
+
     if (isLatinMode && !hasCharDeltas) {
       ctx.font = latinFontSpec;
       ctx.textBaseline = 'top';
       const lines = text.split(/\r?\n/);
       let yy = y0;
-      for (const line of lines) {
+      for (const rawLine of lines) {
+        const hasDot = useBullets && rawLine.trim().length > 0;
+        const line = hasDot ? rawLine.replace(bulletPrefixRe, '') : rawLine;
         const lw = ctx.measureText(line).width;
-        let xx = x0;
-        if (alignment === 'center') xx = x0 + Math.max(0, (width - lw) / 2);
-        else if (alignment === 'right') xx = x0 + Math.max(0, width - lw);
+        let xx = textAreaX;
+        if (alignment === 'center') xx = textAreaX + Math.max(0, (textAreaW - lw) / 2);
+        else if (alignment === 'right') xx = textAreaX + Math.max(0, textAreaW - lw);
+        if (hasDot) {
+          ctx.save();
+          ctx.fillStyle = '#000000';
+          ctx.beginPath();
+          ctx.arc(x0 + bulletRadius + Math.round(2 * scale), yy + latinPx * 0.50, bulletRadius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.fillText(line, xx, yy);
         if (el.underline) {
           ctx.fillRect(xx, yy + latinPx + 1, lw, Math.max(1, Math.round(scale * 2)));
@@ -806,12 +825,22 @@
     let y = y0;
     ctx.textBaseline = 'alphabetic';
 
-    for (const { line: origLine, deltas: lineDeltas } of lineInfos) {
+    for (const { line: rawLine, deltas: rawLineDeltas } of lineInfos) {
+      const hasDot = useBullets && rawLine.trim().length > 0;
+      let origLine = rawLine;
+      let lineDeltas = rawLineDeltas;
+      if (hasDot) {
+        const mPref = rawLine.match(bulletPrefixRe);
+        if (mPref) {
+          origLine = rawLine.slice(mPref[0].length);
+          lineDeltas = rawLineDeltas ? rawLineDeltas.slice(mPref[0].length) : null;
+        }
+      }
       let prepared = prepareMixedRuns(origLine, lineDeltas);
       if (prepared.length === 0) prepared = [['latin', '', 0]];
 
       let rows = [];
-      if (wrap && width > 0 && measureRunsWidth(prepared) > width) {
+      if (wrap && textAreaW > 0 && measureRunsWidth(prepared) > textAreaW) {
         let current = [];
         let currentW = 0;
         for (const [kind, val, delta] of prepared) {
@@ -819,7 +848,7 @@
           for (let cIdx = 0; cIdx < val.length; cIdx++) {
             const ch = val[cIdx];
             const w = ctx.measureText(ch).width;
-            if (current.length > 0 && currentW + w > width) {
+            if (current.length > 0 && currentW + w > textAreaW) {
               rows.push(current);
               current = [];
               currentW = 0;
@@ -837,11 +866,21 @@
         rows = [prepared];
       }
 
-      for (const rowRuns of rows) {
+      for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+        const rowRuns = rows[rIdx];
         const totalW = measureRunsWidth(rowRuns);
-        let xx = x0;
-        if (alignment === 'center') xx = x0 + Math.max(0, (width - totalW) / 2);
-        else if (alignment === 'right') xx = x0 + Math.max(0, width - totalW);
+        let xx = textAreaX;
+        if (alignment === 'center') xx = textAreaX + Math.max(0, (textAreaW - totalW) / 2);
+        else if (alignment === 'right') xx = textAreaX + Math.max(0, textAreaW - totalW);
+
+        if (hasDot && rIdx === 0) {
+          ctx.save();
+          ctx.fillStyle = '#000000';
+          ctx.beginPath();
+          ctx.arc(x0 + bulletRadius + Math.round(2 * scale), y + tamilPx * 0.48, bulletRadius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         const startX = xx;
         // Baseline matches TAM003 ascent in Pillow
@@ -900,7 +939,11 @@
       }
       if (side === 'back' && (name === 'members' || name === 'member_count')) {
         el.visible = true;
-        if (name === 'members') el.wrap = true;
+        if (name === 'members') {
+          el.wrap = true;
+          el.bullet_enabled = Boolean(inputs.membersBullet);
+          el.bullet_size = Number(inputs.membersBulletSize) || 22;
+        }
       }
       if (el.visible === false) continue;
 
