@@ -51,7 +51,7 @@
   <!-- Bundled Base64 Assets (3.8 MB -> Free jsDelivr CDN with Automatic Local Fallback!) -->
   <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/embedded-assets.js" onerror="this.onerror=null;this.src='./embedded-assets.js?v=59';"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=86"></script>
+  <script src="./apps-engine.js?v=88"></script>
 </head>
 
 <body>
@@ -967,6 +967,18 @@
             <textarea id="scMembers" rows="4" class="form-textarea" placeholder="1. பெயர் 1&#10;2. பெயர் 2"
               onselect="recordSmartCardSelection('members')" onkeyup="recordSmartCardSelection('members')" onmouseup="recordSmartCardSelection('members')"
               oninput="refreshSmartCardPreviews()"></textarea>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:7px; padding-top:7px; border-top:1px dashed #cbd5e1;">
+              <label style="display:inline-flex; align-items:center; gap:6px; margin:0; font-size:12px; font-weight:700; color:#0f172a; cursor:pointer; user-select:none;">
+                <input type="checkbox" id="scMembersBulletChk" onchange="toggleSmartCardMembersBullet()" style="width:15px; height:15px; accent-color:#0f172a; cursor:pointer;">
+                <span>● Big Bullet Dot (பெரிய புள்ளி)</span>
+              </label>
+              <div id="scMembersBulletSizeWrap" style="display:none; align-items:center; gap:5px;">
+                <span style="font-size:11px; font-weight:700; color:#475569;">Dot Size:</span>
+                <button type="button" class="q-btn" onclick="changeSmartCardBulletSize(-2)" title="Smaller Bullet Dot">● -</button>
+                <span class="q-badge" id="badgeBulletSize_members">22</span>
+                <button type="button" class="q-btn" onclick="changeSmartCardBulletSize(2)" title="Bigger Bullet Dot">● +</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -3461,7 +3473,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=86"></script>
+  <script src="./portal-main.js?v=88"></script>
 </body>
 
 </html>
