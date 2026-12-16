@@ -1204,6 +1204,8 @@ function exitDemoAndOpenRegister() {
 function logoutPortalUser(silent = false) {
   currentUser = null;
   activeAppObj = null;
+  smartCardLayoutData = null;
+  smartCardLayoutLoadedForUser = '';
   lastPaidActionUntilMs = 0;
   lastPaidAppId = '';
   localStorage.removeItem(STORAGE_KEY_SESSION);
@@ -2625,6 +2627,40 @@ function printPassportSheetNow() {
 // =========================================================================
 let smartCardAssetsLoaded = false;
 let smartCardLayoutData = null;
+let smartCardLayoutLoadedForUser = '';
+
+function getSmartCardLayoutUserKey() {
+  if (!currentUser) return 'guest';
+  if (currentUser.id === 'master_admin' || currentUser.role === 'admin') return 'master_admin';
+  if (typeof isDemoPreviewUser === 'function' && isDemoPreviewUser(currentUser)) return 'demo_guest';
+  const raw = String(currentUser.id || currentUser.mobile || currentUser.email || 'user').trim();
+  return raw.replace(/[^a-zA-Z0-9_@.-]/g, '_') || 'user';
+}
+
+function getSmartCardLayoutStorageKey() {
+  return 'ragai_smartcard_layout_user_' + getSmartCardLayoutUserKey();
+}
+
+function stripTransientLayoutFields(layout) {
+  const copy = cloneLayoutData(layout);
+  if (!copy || typeof copy !== 'object') return copy;
+  Object.keys(copy).forEach(k => {
+    if (copy[k] && typeof copy[k] === 'object') {
+      delete copy[k].char_deltas;
+      delete copy[k].char_deltas_text;
+    }
+  });
+  return copy;
+}
+
+function applySavedBulletSizeFromLayout(layout) {
+  if (layout && layout.members && layout.members.bullet_size !== undefined) {
+    const sz = Math.max(8, Math.min(44, Number(layout.members.bullet_size) || 22));
+    scMembersBulletSize = sz;
+    const badge = document.getElementById('badgeBulletSize_members');
+    if (badge) badge.textContent = String(sz);
+  }
+}
 
 function cloneLayoutData(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -2713,37 +2749,52 @@ function normalizeSmartCardLayout(raw) {
 }
 
 async function loadSmartCardLayoutFromDiskOrStorage(forceServer = false) {
+  const userKey = getSmartCardLayoutUserKey();
+  const storageKey = getSmartCardLayoutStorageKey();
+  if (smartCardLayoutLoadedForUser !== userKey) {
+    smartCardLayoutData = null;
+    smartCardLayoutLoadedForUser = userKey;
+  }
+
+  let hasLocalUserSave = false;
   if (!forceServer) {
     try {
-      const cached = localStorage.getItem('ragai_smartcard_layout_v1');
+      const cached = localStorage.getItem(storageKey);
       if (cached) {
         smartCardLayoutData = normalizeSmartCardLayout(JSON.parse(cached));
+        applySavedBulletSizeFromLayout(smartCardLayoutData);
+        hasLocalUserSave = true;
       }
     } catch (e) {}
   }
 
-  try {
-    const resp = await fetch('./api/smartcard/layout?t=' + Date.now(), { cache: 'no-store' });
-    if (resp.ok) {
-      const data = await resp.json();
-      smartCardLayoutData = normalizeSmartCardLayout(data);
-      localStorage.setItem('ragai_smartcard_layout_v1', JSON.stringify(smartCardLayoutData));
-      return smartCardLayoutData;
-    }
-  } catch (e) {}
-
-  try {
-    const resp2 = await fetch('./FamilyCardIDGenerator_V15_9_FIXED/assets/layout.json?t=' + Date.now(), { cache: 'no-store' });
-    if (resp2.ok) {
-      const data2 = await resp2.json();
-      smartCardLayoutData = normalizeSmartCardLayout(data2);
-      localStorage.setItem('ragai_smartcard_layout_v1', JSON.stringify(smartCardLayoutData));
-      return smartCardLayoutData;
-    }
-  } catch (e) {}
+  // Load this specific user's private cloud layout (never overwrites other users!)
+  if (userKey !== 'guest' && userKey !== 'demo_guest' && window.location.protocol.startsWith('http')) {
+    try {
+      const resp = await fetch('./api/smartcard/user-layout?userId=' + encodeURIComponent(userKey) + '&t=' + Date.now(), { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.ok && data.layout && typeof data.layout === 'object') {
+          smartCardLayoutData = normalizeSmartCardLayout(data.layout);
+          applySavedBulletSizeFromLayout(smartCardLayoutData);
+          localStorage.setItem(storageKey, JSON.stringify(stripTransientLayoutFields(smartCardLayoutData)));
+          return smartCardLayoutData;
+        } else if (data && data.ok && data.layout === null && hasLocalUserSave && smartCardLayoutData) {
+          // Back up existing browser-saved layout for this user to cloud automatically
+          fetch('./api/smartcard/user-layout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: userKey, layout: stripTransientLayoutFields(smartCardLayoutData) })
+          }).catch(() => {});
+          return smartCardLayoutData;
+        }
+      }
+    } catch (e) {}
+  }
 
   if (!smartCardLayoutData) {
     smartCardLayoutData = normalizeSmartCardLayout(null);
+    applySavedBulletSizeFromLayout(smartCardLayoutData);
   }
   return smartCardLayoutData;
 }
@@ -2932,6 +2983,10 @@ function changeSmartCardBulletSize(delta) {
   scMembersBulletSize = Math.max(8, Math.min(44, (Number(scMembersBulletSize) || 22) + delta));
   const badge = document.getElementById('badgeBulletSize_members');
   if (badge) badge.textContent = String(scMembersBulletSize);
+  if (smartCardLayoutData && smartCardLayoutData.members) {
+    smartCardLayoutData.members.bullet_size = scMembersBulletSize;
+    persistSmartCardLayoutQuietly();
+  }
   refreshSmartCardPreviews();
 }
 
@@ -3034,18 +3089,29 @@ function syncQuickSizeBadges() {
 }
 
 let autoSaveTimer = null;
-function persistSmartCardLayoutQuietly() {
+function persistSmartCardLayoutQuietly(immediate = false) {
   if (!smartCardLayoutData) return;
   smartCardLayoutData = normalizeSmartCardLayout(smartCardLayoutData);
-  localStorage.setItem('ragai_smartcard_layout_v1', JSON.stringify(smartCardLayoutData));
-  clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => {
-    fetch('./api/smartcard/layout', {
+  if (smartCardLayoutData.members) {
+    smartCardLayoutData.members.bullet_size = Number(scMembersBulletSize) || 22;
+  }
+  const userKey = getSmartCardLayoutUserKey();
+  const storageKey = getSmartCardLayoutStorageKey();
+  const cleanPayload = stripTransientLayoutFields(smartCardLayoutData);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(cleanPayload));
+  } catch (e) {}
+  if (userKey === 'guest' || userKey === 'demo_guest' || !window.location.protocol.startsWith('http')) return;
+  const doPost = () => {
+    fetch('./api/smartcard/user-layout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(smartCardLayoutData, null, 4)
+      body: JSON.stringify({ userId: userKey, layout: cleanPayload })
     }).catch(() => {});
-  }, 300);
+  };
+  clearTimeout(autoSaveTimer);
+  if (immediate) doPost();
+  else autoSaveTimer = setTimeout(doPost, 600);
 }
 
 // --- PART A: Quick [A- Smaller] [A+ Bigger], [Line Gap], and [Arrows] right on the Form ---
@@ -3161,17 +3227,17 @@ function toggleEasyCardAdjustMode() {
   if (easyAdjustState.unlocked) {
     showToast('🔓 Card Unlocked! Click & drag any item directly on the Front or Back card preview.');
   } else {
-    persistSmartCardLayoutQuietly();
-    showToast('🔒 Card Locked & Layout Saved!');
+    persistSmartCardLayoutQuietly(true);
+    showToast('🔒 Card Locked & Your Personal Layout Saved!');
   }
 }
 
 function saveAndLockEasyCardLayout() {
   easyAdjustState.unlocked = false;
   updateEasyUnlockUI();
-  persistSmartCardLayoutQuietly();
+  persistSmartCardLayoutQuietly(true);
   refreshSmartCardPreviews();
-  showToast('✅ Card Layout Locked & Saved Permanently!');
+  showToast('✅ Your Personal Card Layout Locked & Saved Permanently!');
 }
 
 function updateEasyUnlockUI() {
@@ -3269,11 +3335,22 @@ function easyResetSingleField(key) {
 }
 
 function easyResetAllCardLayout() {
-  localStorage.removeItem('ragai_smartcard_layout_v1');
+  const userKey = getSmartCardLayoutUserKey();
+  const storageKey = getSmartCardLayoutStorageKey();
+  localStorage.removeItem(storageKey);
+  scMembersBulletSize = 22;
+  const badge = document.getElementById('badgeBulletSize_members');
+  if (badge) badge.textContent = '22';
   smartCardLayoutData = normalizeSmartCardLayout(null);
-  persistSmartCardLayoutQuietly();
+  if (userKey !== 'guest' && userKey !== 'demo_guest' && window.location.protocol.startsWith('http')) {
+    fetch('./api/smartcard/user-layout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: userKey, layout: null })
+    }).catch(() => {});
+  }
   refreshSmartCardPreviews();
-  showToast('↺ Restored all Smart Card positions & text sizes to original defaults.');
+  showToast('↺ Restored your Smart Card positions & text sizes to original defaults.');
 }
 
 function drawEasyCardOverlay(canvas, side) {
