@@ -2001,12 +2001,12 @@
           </div>
 
           <button type="button" class="btn btn-amber btn-sm" onclick="openIdPdfManualCropperModal('dual', false)"
-            title="Draw Green (Front) & Blue (Back) boxes manually on your loaded PDF or image"
+            title="Review or adjust Green (Front) & Blue (Back) boxes on your loaded PDF or image"
             style="width:100%; justify-content:center; padding:8px 10px; font-size:12.5px;">
-            ✂️ Mark FRONT &amp; BACK Manually on Loaded PDF
+            ✂️ Adjust / Re-Mark FRONT &amp; BACK on Loaded PDF
           </button>
-          <div style="font-size:11px; color:#475569; margin-top:6px; line-height:1.35;">
-            💡 Upload your PDF/image above — the marker opens automatically so you can draw <strong>🟢 Front</strong> and <strong>🔵 Back</strong> cleanly!
+          <div id="idPdfLearnedStatusBar" style="font-size:11px; color:#475569; margin-top:6px; line-height:1.38;">
+            💡 Upload any PDF (Aadhaar, PAN, Voter, etc.) — auto-detects <strong>🟢 Front</strong> &amp; <strong>🔵 Back</strong>, lets you adjust once, and <strong>remembers your exact crop</strong> for future uploads!
           </div>
         </div>
 
@@ -2250,6 +2250,70 @@
                   <input type="range" id="idPhotoZoneContrastSlider" min="-40" max="100" value="15" style="width:100%;"
                     oninput="onIdPhotoZoneSliderInput()">
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- OPTIONAL ADD TEXT / MOBILE NUMBER ON ID CARD (OFF BY DEFAULT!) -->
+          <div style="background:#eef2ff; border:1.5px solid #a5b4fc; border-radius:9px; padding:8px 10px; margin-top:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+              <label
+                style="font-size:11.5px; font-weight:800; color:#3730a3; display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+                <input type="checkbox" id="chkIdTextOverlayEnable" onchange="onToggleIdTextOverlayOptional(this.checked)"
+                  style="width:15px; height:15px;">
+                <span>✍️ Add Text / Mobile No. on Card (Optional)</span>
+              </label>
+              <button type="button" id="btnIdPlaceTextModal" class="q-btn size-btn"
+                style="display:none; background:#e0e7ff; border-color:#6366f1; color:#3730a3; font-weight:800;"
+                onclick="openIdTextOverlayModal()">
+                📍 Drag on Card
+              </button>
+            </div>
+            <div id="idTextOverlayControlsWrap" style="display:none; margin-top:8px; padding-top:8px; border-top:1px dashed #a5b4fc;">
+              <div id="idTextOverlayTabsRow" style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-bottom:7px;"></div>
+              <div style="display:grid; grid-template-columns:108px 1fr; gap:6px; margin-bottom:6px;">
+                <select id="idTextOverlaySideSelect" class="form-select" style="padding:4px 6px; font-size:11.5px; font-weight:800;"
+                  onchange="onIdTextOverlayFieldChange()">
+                  <option value="front">🟢 Front Side</option>
+                  <option value="back">🔵 Back Side</option>
+                </select>
+                <input type="text" id="idTextOverlayValueInput" class="form-input"
+                  style="padding:5px 8px; font-size:12px; font-weight:700;"
+                  placeholder="e.g. Mobile: 9876543210"
+                  oninput="onIdTextOverlayFieldChange()">
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                <div style="display:flex; align-items:center; gap:4px;">
+                  <button type="button" class="q-btn size-btn" onclick="stepIdTextOverlaySize(-2)" title="Smaller Text">A-</button>
+                  <span id="lblIdTextOverlaySize" class="q-badge">26</span>
+                  <button type="button" class="q-btn size-btn" onclick="stepIdTextOverlaySize(2)" title="Bigger Text">A+</button>
+                  <label style="font-size:11px; font-weight:800; color:#312e81; display:inline-flex; align-items:center; gap:3px; margin:0 0 0 4px; cursor:pointer;">
+                    <input type="checkbox" id="chkIdTextOverlayBold" checked onchange="onIdTextOverlayFieldChange()"> Bold
+                  </label>
+                  <label style="font-size:11px; font-weight:800; color:#312e81; display:inline-flex; align-items:center; gap:3px; margin:0 0 0 4px; cursor:pointer;" title="Adds a crisp white box behind the text so it is readable over any card background">
+                    <input type="checkbox" id="chkIdTextOverlayWhiteBg" onchange="onIdTextOverlayFieldChange()"> White BG
+                  </label>
+                </div>
+                <div style="display:flex; align-items:center; gap:4px;">
+                  <button type="button" onclick="setIdTextOverlayColor('#000000')" title="Black" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#000000; cursor:pointer;"></button>
+                  <button type="button" onclick="setIdTextOverlayColor('#1e3a8a')" title="Dark Blue" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#1e3a8a; cursor:pointer;"></button>
+                  <button type="button" onclick="setIdTextOverlayColor('#b91c1c')" title="Dark Red" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#b91c1c; cursor:pointer;"></button>
+                  <button type="button" onclick="setIdTextOverlayColor('#065f46')" title="Dark Green" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#065f46; cursor:pointer;"></button>
+                  <input type="color" id="idTextOverlayColorPicker" value="#000000" onchange="setIdTextOverlayColor(this.value)" style="width:22px; height:20px; padding:0; border:none; background:none; cursor:pointer;" title="Custom Text Color">
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:3px;">
+                  <span style="font-size:10.5px; font-weight:800; color:#4338ca;">Move:</span>
+                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(-0.015, 0)" title="Move Left">⬅️</button>
+                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0, -0.02)" title="Move Up">⬆️</button>
+                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0, 0.02)" title="Move Down">⬇️</button>
+                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0.015, 0)" title="Move Right">➡️</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" style="padding:4px 9px; font-size:11px; background:#4f46e5; border-color:#4f46e5;"
+                  onclick="openIdTextOverlayModal()">
+                  📍 Place / Drag Text on Card
+                </button>
               </div>
             </div>
           </div>
@@ -2598,14 +2662,34 @@
       <div class="modal-box wide" style="max-width:1060px;">
         <div class="modal-header">
           <div>
-            <h3>✂️ Mark FRONT &amp; BACK Manually on Loaded PDF</h3>
+            <h3>✂️ Smart Auto-Detect &amp; Learn FRONT / BACK Crop</h3>
             <p id="lblCropModalStepBanner" style="font-size:12.5px; font-weight:800; color:#047857; margin-top:2px;">
-              🟢 STEP 1: Click &amp; drag a GREEN box around the FRONT card on the PDF below.
+              🟢 STEP 1: Check or adjust the GREEN (Front) and BLUE (Back) boxes below, then click Apply.
             </p>
           </div>
-          <div style="display:flex; gap:8px;">
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <span id="badgeCropDocType" style="display:none; font-size:11px; font-weight:800; padding:4px 9px; border-radius:999px; background:#dbeafe; color:#1e40af;"></span>
             <button type="button" class="btn btn-success btn-sm" onclick="applyDualBoxCropAndClose()">✅ Apply to Print Sheet</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('idPdfCropModal')">✖ Close</button>
+          </div>
+        </div>
+
+        <!-- Smart Auto-Detect + Remember-For-Next-Time Bar -->
+        <div id="idCropLearningBar"
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; background:#ecfdf5; border:1.5px solid #6ee7b7; padding:7px 12px; border-radius:10px;">
+          <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:800; color:#065f46; margin:0; cursor:pointer;">
+            <input type="checkbox" id="chkIdRememberCropType" checked style="width:15px; height:15px;">
+            <span id="lblIdRememberCropType">🧠 Remember this Front &amp; Back crop for future PDFs of this type (1-click auto-crop next time!)</span>
+          </label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 9px; font-size:11px;"
+              onclick="reRunSmartAutoDetectInCropModal()" title="Run automatic border & scissor-line detection again">
+              ✨ Auto-Detect
+            </button>
+            <button type="button" id="btnResetSavedCropType" class="btn btn-outline btn-sm" style="display:none; background:#fff; color:#b91c1c; border-color:#fca5a5; padding:4px 9px; font-size:11px;"
+              onclick="forgetSavedCropForCurrentDocType()" title="Forget your saved crop for this PDF type">
+              🗑️ Forget Saved
+            </button>
           </div>
         </div>
 
@@ -2758,6 +2842,89 @@
               onclick="closeIdPhotoZoneModal(true)">
               ✅ Apply to This ID Card
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- OPTIONAL: DRAG & PLACE CUSTOM TEXT / MOBILE NUMBER ON ID CARD MODAL -->
+    <div id="idTextOverlayModal" class="modal-overlay">
+      <div class="modal-box wide" style="max-width:920px;">
+        <div class="modal-header">
+          <div>
+            <h3>✍️ Place Text / Mobile Number on ID Card</h3>
+            <p style="font-size:12px; font-weight:700; color:#4338ca; margin-top:2px;">
+              👉 Click &amp; drag the text directly on the card below to place it in the exact spot you want!
+            </p>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-success btn-sm" onclick="closeModal('idTextOverlayModal')">✅ Done &amp; Apply</button>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; background:#eef2ff; border:1px solid #a5b4fc; padding:8px 12px; border-radius:10px;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="btnTextModalFrontSide" class="btn btn-primary btn-sm" style="background:#059669; border-color:#059669;"
+              onclick="switchIdTextOverlayModalSide('front')">🟢 Front Side</button>
+            <button type="button" id="btnTextModalBackSide" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="switchIdTextOverlayModalSide('back')">🔵 Back Side</button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="addNewIdTextOverlayItem()">➕ Add Another Text</button>
+          </div>
+          <div id="idTextModalItemPills" style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;"></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 270px; gap:14px; align-items:start;">
+          <div style="background:#0f172a; padding:14px; border-radius:12px; display:flex; justify-content:center; align-items:center;">
+            <canvas id="idTextOverlayEditorCanvas" width="856" height="540"
+              style="max-width:100%; max-height:54vh; width:auto; height:auto; background:#fff; border-radius:8px; box-shadow:0 8px 25px rgba(0,0,0,0.45); cursor:move;"></canvas>
+          </div>
+
+          <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px;">
+            <div style="font-size:12.5px; font-weight:800; color:#0f172a; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
+              ✍️ Text Box Settings
+            </div>
+            <div>
+              <label style="font-size:11px; font-weight:800; color:#334155; display:block; margin-bottom:4px;">Text / Mobile Number:</label>
+              <input type="text" id="idModalTextOverlayInput" class="form-input" placeholder="e.g. Mobile: 9876543210"
+                style="font-weight:700; font-size:12.5px;" oninput="onIdModalTextOverlayInputChange()">
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:800; color:#334155; margin-bottom:4px;">
+                <span>Font Size</span>
+                <span id="lblModalTextOverlaySize">26 px</span>
+              </div>
+              <input type="range" id="idModalTextOverlaySizeSlider" min="12" max="54" value="26" style="width:100%;"
+                oninput="onIdModalTextOverlaySizeSlide(this.value)">
+            </div>
+            <div style="display:flex; gap:12px; align-items:center;">
+              <label style="font-size:11.5px; font-weight:800; color:#1e293b; display:inline-flex; align-items:center; gap:5px; margin:0; cursor:pointer;">
+                <input type="checkbox" id="chkModalTextOverlayBold" checked onchange="onIdModalTextOverlayStyleChange()"> Bold
+              </label>
+              <label style="font-size:11.5px; font-weight:800; color:#1e293b; display:inline-flex; align-items:center; gap:5px; margin:0; cursor:pointer;">
+                <input type="checkbox" id="chkModalTextOverlayWhiteBg" onchange="onIdModalTextOverlayStyleChange()"> White BG
+              </label>
+            </div>
+            <div>
+              <label style="font-size:11px; font-weight:800; color:#334155; display:block; margin-bottom:5px;">Text Color:</label>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <button type="button" onclick="setIdTextOverlayColor('#000000')" style="width:24px; height:24px; border-radius:50%; border:2px solid #cbd5e1; background:#000000; cursor:pointer;"></button>
+                <button type="button" onclick="setIdTextOverlayColor('#1e3a8a')" style="width:24px; height:24px; border-radius:50%; border:2px solid #cbd5e1; background:#1e3a8a; cursor:pointer;"></button>
+                <button type="button" onclick="setIdTextOverlayColor('#b91c1c')" style="width:24px; height:24px; border-radius:50%; border:2px solid #cbd5e1; background:#b91c1c; cursor:pointer;"></button>
+                <button type="button" onclick="setIdTextOverlayColor('#065f46')" style="width:24px; height:24px; border-radius:50%; border:2px solid #cbd5e1; background:#065f46; cursor:pointer;"></button>
+                <input type="color" id="idModalTextOverlayColorPicker" value="#000000" onchange="setIdTextOverlayColor(this.value)" style="width:28px; height:24px; padding:0; border:none; background:none; cursor:pointer;">
+              </div>
+            </div>
+            <div style="display:flex; gap:6px; justify-content:center;">
+              <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(-0.015, 0)">⬅️</button>
+              <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0, -0.02)">⬆️</button>
+              <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0, 0.02)">⬇️</button>
+              <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0.015, 0)">➡️</button>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c; border-color:#fca5a5; justify-content:center;"
+              onclick="deleteActiveIdTextOverlayItem()">🗑️ Remove This Text</button>
+            <button type="button" class="btn btn-success" style="width:100%; justify-content:center;"
+              onclick="closeModal('idTextOverlayModal')">✅ Done &amp; Apply</button>
           </div>
         </div>
       </div>
@@ -3487,7 +3654,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=94"></script>
+  <script src="./portal-main.js?v=95"></script>
 </body>
 
 </html>
