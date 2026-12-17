@@ -689,13 +689,13 @@
           <div style="background:linear-gradient(135deg,#ecfdf5,#eff6ff); border:1.5px solid #10b981; border-radius:10px; padding:9px 11px; margin-bottom:10px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:5px;">
               <label style="margin:0; font-size:12px; font-weight:900; color:#065f46;">📄 Auto-Fill from TNPDS PDF (Optional)</label>
-              <span style="font-size:10.5px; font-weight:800; color:#047857; background:#d1fae5; padding:2px 7px; border-radius:999px;">Photo + 11 Fields Auto</span>
+              <span style="font-size:10.5px; font-weight:800; color:#047857; background:#d1fae5; padding:2px 7px; border-radius:999px;">Photo + 10 Fields Auto</span>
             </div>
             <input type="file" id="scTnpdsPdfInput" accept="application/pdf,.pdf" class="form-input"
               style="padding:5px 8px; font-size:12px; background:#ffffff;"
               onchange="handleSmartCardTnpdsPdfUpload(this)">
             <div id="scTnpdsPdfStatus" style="font-size:11px; color:#0f766e; margin-top:4px; font-weight:700;">
-              Upload official <strong>tnpds.gov.in</strong> PDF to auto-fill Photo &amp; details (or fill manually below). <strong>Box 10 (QR Code)</strong> is entered manually.
+              Upload official <strong>tnpds.gov.in</strong> PDF to auto-fill Photo &amp; details (or fill manually below). <strong>Box 9 (Optional)</strong> stays blank &amp; <strong>Box 10 (QR Code)</strong> is entered manually.
             </div>
           </div>
 
@@ -886,7 +886,7 @@
 
           <div class="form-group">
             <div class="field-header-with-tools">
-              <label>9. Unique / Barcode No</label>
+              <label>9. Unique / Barcode No <span style="font-weight:600; color:#64748b;">(Optional)</span></label>
               <div class="quick-field-tools">
                 <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('unique', -2)"
                   title="Smaller Letters (or Highlight & Shrink)">A-</button>
@@ -899,7 +899,7 @@
                 <button type="button" class="q-btn" onclick="quickNudgeField('unique', 2, 0)" title="Move Right">➡️</button>
               </div>
             </div>
-            <input type="text" id="scUnique" class="form-input" placeholder="UFC Code"
+            <input type="text" id="scUnique" class="form-input" placeholder="Optional — leave blank if not needed"
               onselect="recordSmartCardSelection('unique')" onkeyup="recordSmartCardSelection('unique')" onmouseup="recordSmartCardSelection('unique')"
               oninput="refreshSmartCardPreviews()">
           </div>
@@ -3487,7 +3487,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=93"></script>
+  <script src="./portal-main.js?v=94"></script>
 </body>
 
 </html>
