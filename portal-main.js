@@ -1213,6 +1213,10 @@ function logoutPortalUser(silent = false) {
   activeAppObj = null;
   smartCardLayoutData = null;
   smartCardLayoutLoadedForUser = '';
+  if (typeof idCardStudioState === 'object' && idCardStudioState) {
+    idCardStudioState.learnedCropsMap = {};
+    idCardStudioState.learnedCropsLoadedForUser = '';
+  }
   lastPaidActionUntilMs = 0;
   lastPaidAppId = '';
   localStorage.removeItem(STORAGE_KEY_SESSION);
@@ -6529,6 +6533,17 @@ let idCardStudioState = {
   photoZoneDragAction: null,
   photoZoneDrawMode: false,
   photoZoneEventsBound: false,
+  // SMART AUTO-DETECT & SELF-LEARNING PDF CROP STATE (OPTION A — PER USER!)
+  currentDocSig: null,
+  learnedCropsMap: {},
+  learnedCropsLoadedForUser: '',
+  // OPTIONAL CUSTOM TEXT / MOBILE NUMBER OVERLAYS ON FRONT OR BACK (OFF BY DEFAULT!)
+  textOverlayEnabled: false,
+  textOverlays: [],
+  activeTextOverlayIdx: 0,
+  textOverlayModalSide: 'front',
+  textOverlayDrag: null,
+  textOverlayEventsBound: false,
   lastSheetMeta: null
 };
 
@@ -6541,6 +6556,7 @@ function initIdCardStudioApp() {
     }
   }
   loadIdPvcTrayOffsets();
+  loadIdCardLearnedCropsForUser(false);
   if (!idCardStudioState.manualCropEventsBound) {
     bindIdManualCropCanvasEvents();
     idCardStudioState.manualCropEventsBound = true;
@@ -6548,6 +6564,10 @@ function initIdCardStudioApp() {
   if (!idCardStudioState.photoZoneEventsBound) {
     bindIdPhotoZoneEditorEvents();
     idCardStudioState.photoZoneEventsBound = true;
+  }
+  if (!idCardStudioState.textOverlayEventsBound) {
+    bindIdTextOverlayCanvasEvents();
+    idCardStudioState.textOverlayEventsBound = true;
   }
   onIdCardPrintModeChange();
 }
@@ -6682,11 +6702,334 @@ async function handleIdCardPdfUpload(inputEl) {
   await renderUploadedIdCardPdfToCanvas();
 }
 
+// =========================================================================
+// SMART PDF TYPE FINGERPRINT + SELF-LEARNING PER-USER CROP MEMORY (OPTION A)
+// =========================================================================
+function getIdCardLearnedCropsStorageKey() {
+  const userKey = (typeof getSmartCardLayoutUserKey === 'function') ? getSmartCardLayoutUserKey() : 'guest';
+  return 'ragai_idcard_learned_crops_user_' + userKey;
+}
+
+async function loadIdCardLearnedCropsForUser(forceServer = false) {
+  const userKey = (typeof getSmartCardLayoutUserKey === 'function') ? getSmartCardLayoutUserKey() : 'guest';
+  const storageKey = getIdCardLearnedCropsStorageKey();
+
+  if (idCardStudioState.learnedCropsLoadedForUser !== userKey) {
+    idCardStudioState.learnedCropsMap = {};
+    idCardStudioState.learnedCropsLoadedForUser = userKey;
+  }
+
+  let hasLocal = false;
+  if (!forceServer) {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          idCardStudioState.learnedCropsMap = parsed;
+          hasLocal = Object.keys(parsed).length > 0;
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (userKey !== 'guest' && userKey !== 'demo_guest' && window.location.protocol.startsWith('http')) {
+    try {
+      const resp = await fetch('./api/idcard/user-crops?userId=' + encodeURIComponent(userKey) + '&t=' + Date.now(), { cache: 'no-store' });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.ok && data.crops && typeof data.crops === 'object') {
+          // Merge server crops with any local crops (newest updatedAt wins)
+          const merged = Object.assign({}, idCardStudioState.learnedCropsMap || {});
+          Object.entries(data.crops).forEach(([k, v]) => {
+            if (!merged[k] || (Number(v?.updatedAt) || 0) >= (Number(merged[k]?.updatedAt) || 0)) {
+              merged[k] = v;
+            }
+          });
+          idCardStudioState.learnedCropsMap = merged;
+          try { localStorage.setItem(storageKey, JSON.stringify(merged)); } catch (e) {}
+        } else if (data && data.ok && data.crops === null && hasLocal) {
+          persistIdCardLearnedCropsToServer();
+        }
+      }
+    } catch (e) {}
+  }
+  return idCardStudioState.learnedCropsMap || {};
+}
+
+function persistIdCardLearnedCropsToServer() {
+  const userKey = (typeof getSmartCardLayoutUserKey === 'function') ? getSmartCardLayoutUserKey() : 'guest';
+  const storageKey = getIdCardLearnedCropsStorageKey();
+  const payload = idCardStudioState.learnedCropsMap || {};
+  try { localStorage.setItem(storageKey, JSON.stringify(payload)); } catch (e) {}
+  if (userKey !== 'guest' && userKey !== 'demo_guest' && window.location.protocol.startsWith('http')) {
+    fetch('./api/idcard/user-crops', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: userKey, crops: payload })
+    }).catch(() => {});
+  }
+}
+
+function classifyIdCardTextSignature(combinedText, fileName = '') {
+  const txt = String(combinedText || '').replace(/\s+/g, ' ');
+  const fn = String(fileName || '');
+  const all = (txt + ' ' + fn);
+
+  if (/Unique\s*Identification\s*Authority|UIDAI|Mera\s*Aadhaar|Enrolment\s*No|myAadhaar|eaadhaar|ஆதார்/i.test(all)) {
+    return { typeId: 'eaadhaar_uidai', label: 'e-Aadhaar (UIDAI)' };
+  }
+  if (/Permanent\s*Account\s*Number|Income\s*Tax\s*Department|e-?PAN|NSDL|Protean|UTIITSL/i.test(all)) {
+    if (/UTIITSL|UTI\s*Infrastructure/i.test(all)) return { typeId: 'epan_uti', label: 'e-PAN (UTIITSL)' };
+    if (/NSDL|Protean/i.test(all)) return { typeId: 'epan_nsdl', label: 'e-PAN (NSDL / Protean)' };
+    return { typeId: 'epan_card', label: 'e-PAN Card' };
+  }
+  if (/Election\s*Commission|Electors?\s*Photo\s*Identity|e-?EPIC|EPIC\s*No|Voter\s*ID/i.test(all)) {
+    return { typeId: 'evoter_epic', label: 'e-Voter ID (EPIC)' };
+  }
+  if (/Ayushman\s*Bharat|PM-?JAY|ABHA|National\s*Health\s*Authority/i.test(all)) {
+    return { typeId: 'ayushman_pmjay', label: 'Ayushman / ABHA Card' };
+  }
+  if (/e-?Shram|Universal\s*Account\s*Number|Ministry\s*of\s*Labour/i.test(all)) {
+    return { typeId: 'eshram_uan', label: 'e-Shram Card' };
+  }
+  if (/Driving\s*Licen[cs]e|Parivahan|Sarathi|Transport\s*Department/i.test(all)) {
+    return { typeId: 'driving_licence', label: 'Driving Licence' };
+  }
+  if (/tnpds|Civil\s*Supplies|குடும்ப\s*அட்டை|உணவுப்பொருள்/i.test(all)) {
+    return { typeId: 'tnpds_ration', label: 'TNPDS Family Card' };
+  }
+  if (/Udyam\s*Registration|MSME/i.test(all)) {
+    return { typeId: 'udyam_msme', label: 'Udyam / MSME Card' };
+  }
+  if (/APAAR|Automated\s*Permanent\s*Academic/i.test(all)) {
+    return { typeId: 'apaar_id', label: 'APAAR ID Card' };
+  }
+  return { typeId: 'custom_pdf', label: 'Custom PDF' };
+}
+
+async function identifyIdCardPdfSignature(pdfDoc, fileName) {
+  let combinedText = '';
+  let wBucket = 595;
+  let hBucket = 842;
+  const numPages = pdfDoc ? (pdfDoc.numPages || 1) : 1;
+  try {
+    const p1 = await pdfDoc.getPage(1);
+    const vp = p1.getViewport({ scale: 1.0 });
+    wBucket = Math.round(vp.width / 10) * 10;
+    hBucket = Math.round(vp.height / 10) * 10;
+    const pagesToRead = Math.min(numPages, 2);
+    for (let i = 1; i <= pagesToRead; i++) {
+      const pg = i === 1 ? p1 : await pdfDoc.getPage(i);
+      const tc = await pg.getTextContent();
+      combinedText += ' ' + (tc.items || []).map(it => it.str || '').join(' ');
+    }
+  } catch (e) {}
+
+  const cls = classifyIdCardTextSignature(combinedText, fileName);
+  const key = `${cls.typeId}_${numPages}p_${wBucket}x${hBucket}`;
+  return {
+    key,
+    typeId: cls.typeId,
+    label: cls.typeId === 'custom_pdf' ? `Custom PDF (${numPages}p ${wBucket}×${hBucket})` : cls.label,
+    numPages,
+    wBucket,
+    hBucket,
+    isImage: false
+  };
+}
+
+function identifyIdCardImageSignature(imgW, imgH, fileName) {
+  const aspectBucket = Math.round((imgW / Math.max(1, imgH)) * 20);
+  const cls = classifyIdCardTextSignature('', fileName);
+  const typeId = cls.typeId === 'custom_pdf' ? 'custom_img' : cls.typeId + '_img';
+  const label = cls.typeId === 'custom_pdf' ? `Sheet Image (${imgW}×${imgH})` : `${cls.label} Image`;
+  return {
+    key: `${typeId}_a${aspectBucket}`,
+    typeId,
+    label,
+    numPages: 1,
+    wBucket: imgW,
+    hBucket: imgH,
+    isImage: true
+  };
+}
+
+function detectSingleCardBoxOnPage(srcCanvas) {
+  const sw = 320;
+  const sh = Math.max(160, Math.round((srcCanvas.height / Math.max(1, srcCanvas.width)) * sw));
+  const tmp = document.createElement('canvas');
+  tmp.width = sw;
+  tmp.height = sh;
+  const ctx = tmp.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, sw, sh);
+  ctx.drawImage(srcCanvas, 0, 0, sw, sh);
+  const data = ctx.getImageData(0, 0, sw, sh).data;
+  const isInk = (x, y) => {
+    const i = (y * sw + x) * 4;
+    return (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) < 228;
+  };
+  let minX = sw, minY = sh, maxX = 0, maxY = 0, hits = 0;
+  for (let y = 2; y < sh - 2; y += 2) {
+    for (let x = 2; x < sw - 2; x += 2) {
+      if (isInk(x, y)) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        hits++;
+      }
+    }
+  }
+  if (hits < 80 || maxX - minX < 30 || maxY - minY < 20) {
+    return { x: 0.04, y: 0.04, w: 0.92, h: 0.92 };
+  }
+  return {
+    x: Math.max(0, (minX - 1) / sw),
+    y: Math.max(0, (minY - 1) / sh),
+    w: Math.min(1, (maxX - minX + 2) / sw),
+    h: Math.min(1, (maxY - minY + 2) / sh)
+  };
+}
+
+function autoDetectIdCardFrontBackBoxes(renderedPages) {
+  const pages = Array.isArray(renderedPages) ? renderedPages : [];
+  if (!pages.length) return null;
+  if (pages.length >= 2) {
+    const fBox = detectSingleCardBoxOnPage(pages[0]);
+    const bBox = detectSingleCardBoxOnPage(pages[1]);
+    return {
+      frontBox: fBox,
+      backBox: bBox,
+      frontPageIdx: 0,
+      backPageIdx: 1
+    };
+  }
+  const boxes = detectSmartIdCardBoxesFromCanvas(pages[0]);
+  return {
+    frontBox: boxes.front,
+    backBox: boxes.back,
+    frontPageIdx: 0,
+    backPageIdx: 0
+  };
+}
+
+function updateIdPdfLearnedStatusUI(mode, sigLabel) {
+  const bar = document.getElementById('idPdfLearnedStatusBar');
+  const badge = document.getElementById('badgeCropDocType');
+  const lblRem = document.getElementById('lblIdRememberCropType');
+  const btnForget = document.getElementById('btnResetSavedCropType');
+  const sig = idCardStudioState.currentDocSig;
+  const hasSaved = Boolean(sig && idCardStudioState.learnedCropsMap && idCardStudioState.learnedCropsMap[sig.key]);
+  const niceName = sigLabel || (sig ? sig.label : 'this PDF');
+
+  if (badge) {
+    if (sig) {
+      badge.style.display = 'inline-block';
+      badge.textContent = hasSaved ? `✅ Saved: ${niceName}` : `📄 Detected: ${niceName}`;
+      badge.style.background = hasSaved ? '#dcfce7' : '#dbeafe';
+      badge.style.color = hasSaved ? '#166534' : '#1e40af';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+  if (lblRem) {
+    lblRem.textContent = `🧠 Remember this Front & Back crop for future "${niceName}" uploads (instant auto-crop next time!)`;
+  }
+  if (btnForget) {
+    btnForget.style.display = hasSaved ? 'inline-flex' : 'none';
+  }
+  if (bar) {
+    if (mode === 'learned_applied') {
+      bar.innerHTML = `<div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:7px; padding:6px 8px; color:#065f46; font-weight:700;">✅ <strong>Auto-cropped using your saved ${niceName} crop!</strong> Click <em>Adjust / Re-Mark</em> above anytime to tweak &amp; update.</div>`;
+    } else if (mode === 'auto_first_time') {
+      bar.innerHTML = `<div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:7px; padding:6px 8px; color:#1e40af; font-weight:700;">✨ <strong>Auto-detected ${niceName}</strong> (1st time). Adjust if needed &amp; click Apply — next time it will auto-crop instantly!</div>`;
+    } else if (mode === 'saved_now') {
+      bar.innerHTML = `<div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:7px; padding:6px 8px; color:#065f46; font-weight:700;">🧠 <strong>Saved exact ${niceName} crop!</strong> Next time you upload this type of PDF, Front &amp; Back will auto-cut accurately.</div>`;
+    } else {
+      bar.innerHTML = '💡 Upload any PDF (Aadhaar, PAN, Voter, etc.) — auto-detects <strong>🟢 Front</strong> &amp; <strong>🔵 Back</strong>, lets you adjust once, and <strong>remembers your exact crop</strong> for future uploads!';
+    }
+  }
+}
+
+function reRunSmartAutoDetectInCropModal() {
+  const pages = idCardStudioState.pdfPagesCanvases || [];
+  if (!pages.length) return;
+  const det = autoDetectIdCardFrontBackBoxes(pages);
+  if (!det) return;
+  idCardStudioState.frontBoxNorm = { ...det.frontBox };
+  idCardStudioState.backBoxNorm = { ...det.backBox };
+  idCardStudioState.frontBoxPageIdx = det.frontPageIdx;
+  idCardStudioState.backBoxPageIdx = det.backPageIdx;
+  idCardStudioState.manualCropTarget = null;
+  updateIdCropModalStepUI();
+  renderDualCropModalCanvas();
+  applyCropBoxesToRawCanvases();
+  showToast('✨ Re-ran Smart Front & Back Auto-Detection! Drag any edge to fine-tune.');
+}
+
+function forgetSavedCropForCurrentDocType() {
+  const sig = idCardStudioState.currentDocSig;
+  if (!sig || !idCardStudioState.learnedCropsMap || !idCardStudioState.learnedCropsMap[sig.key]) return;
+  delete idCardStudioState.learnedCropsMap[sig.key];
+  persistIdCardLearnedCropsToServer();
+  updateIdPdfLearnedStatusUI('default');
+  showToast(`🗑️ Forgot saved crop for "${sig.label}". Next upload will auto-detect fresh.`);
+}
+
+async function applySmartAutoOrLearnedCrop(renderedPages, docSig) {
+  await loadIdCardLearnedCropsForUser(false);
+  idCardStudioState.currentDocSig = docSig;
+  const saved = docSig && idCardStudioState.learnedCropsMap ? idCardStudioState.learnedCropsMap[docSig.key] : null;
+
+  if (saved && saved.frontBox && saved.backBox) {
+    // OPTION A: Repeat upload of a learned PDF type -> Instant pixel-accurate auto-crop, zero popup!
+    const maxPgIdx = Math.max(0, renderedPages.length - 1);
+    idCardStudioState.frontBoxNorm = { ...saved.frontBox };
+    idCardStudioState.backBoxNorm = { ...saved.backBox };
+    idCardStudioState.frontBoxPageIdx = Math.min(maxPgIdx, Math.max(0, Number(saved.frontPageIdx) || 0));
+    idCardStudioState.backBoxPageIdx = Math.min(maxPgIdx, Math.max(0, Number(saved.backPageIdx) || 0));
+    idCardStudioState.pdfActivePageIdx = idCardStudioState.frontBoxPageIdx;
+    idCardStudioState.pdfFullPageCanvas = renderedPages[idCardStudioState.pdfActivePageIdx] || renderedPages[0];
+    idCardStudioState.cropModalMode = 'dual';
+    if (saved.orientation === 'portrait' || saved.orientation === 'landscape') {
+      setIdCardOrientation(saved.orientation, true);
+    }
+    applyCropBoxesToRawCanvases();
+    updateIdPdfLearnedStatusUI('learned_applied', docSig.label);
+    showToast(`✅ Auto-cropped Front & Back using your saved ${docSig.label} layout! Click "Adjust / Re-Mark" anytime to edit.`);
+    return;
+  }
+
+  // First time seeing this PDF type -> Smart Auto-Detect + open Crop Review popup so user can confirm or adjust & save!
+  const detected = autoDetectIdCardFrontBackBoxes(renderedPages);
+  if (detected) {
+    idCardStudioState.frontBoxNorm = { ...detected.frontBox };
+    idCardStudioState.backBoxNorm = { ...detected.backBox };
+    idCardStudioState.frontBoxPageIdx = detected.frontPageIdx;
+    idCardStudioState.backBoxPageIdx = detected.backPageIdx;
+    idCardStudioState.cropModalMode = 'dual';
+    applyCropBoxesToRawCanvases();
+    updateIdPdfLearnedStatusUI('auto_first_time', docSig ? docSig.label : 'PDF');
+    openIdPdfManualCropperModal('dual', false);
+    const banner = document.getElementById('lblCropModalStepBanner');
+    if (banner) {
+      banner.textContent = `✨ Auto-detected ${docSig ? docSig.label : 'ID Card'} Front & Back! Drag any edge to adjust if needed, then click "✅ Apply" (saved for next time!).`;
+      banner.style.color = '#1d4ed8';
+    }
+    showToast(`✨ Auto-detected Front & Back for ${docSig ? docSig.label : 'PDF'}! Adjust if needed & click Apply to remember.`);
+  } else {
+    updateIdPdfLearnedStatusUI('default');
+    openIdPdfManualCropperModal('dual', true);
+  }
+}
+
 function loadFullSheetImageForSmartIdCrop(file) {
   const reader = new FileReader();
   reader.onload = function (e) {
     const img = new Image();
-    img.onload = function () {
+    img.onload = async function () {
       const fullCanvas = document.createElement('canvas');
       fullCanvas.width = img.naturalWidth || 1200;
       fullCanvas.height = img.naturalHeight || 1600;
@@ -6700,8 +7043,9 @@ function loadFullSheetImageForSmartIdCrop(file) {
       idCardStudioState.pdfFullPageCanvas = fullCanvas;
       idCardStudioState.cropModalMode = 'dual';
       resetIdPhotoZoneForNewCard();
-      // Open Manual Marker immediately with zero Auto-Cut guessing (Step 1: Draw Front -> Step 2: Draw Back!)
-      openIdPdfManualCropperModal('dual', true);
+
+      const imgSig = identifyIdCardImageSignature(fullCanvas.width, fullCanvas.height, file.name || '');
+      await applySmartAutoOrLearnedCrop([fullCanvas], imgSig);
     };
     img.src = e.target.result;
   };
@@ -6728,13 +7072,14 @@ async function renderUploadedIdCardPdfToCanvas() {
   const password = (document.getElementById('idPdfPasswordInput')?.value || '').trim();
 
   try {
-    showToast('⏳ Loading PDF at high resolution...');
+    showToast('⏳ Loading PDF & checking learned Front/Back layout...');
     const buf = await file.arrayBuffer();
     const loadingTask = window.pdfjsLib.getDocument({
       data: buf,
       password: password || undefined
     });
     const pdfDoc = await loadingTask.promise;
+    const docSig = await identifyIdCardPdfSignature(pdfDoc, file.name || '');
     const maxPages = Math.min(pdfDoc.numPages, 4);
     const renderedPages = [];
 
@@ -6756,9 +7101,7 @@ async function renderUploadedIdCardPdfToCanvas() {
     idCardStudioState.pdfFullPageCanvas = renderedPages[0];
     resetIdPhotoZoneForNewCard();
 
-    // Open Manual Marker immediately (NO Auto-Cut!) so user marks exact FRONT and BACK boxes!
-    openIdPdfManualCropperModal('dual', true);
-    showToast('✂️ PDF Loaded! Step 1: Drag a GREEN box over FRONT, then Step 2: Drag a BLUE box over BACK.');
+    await applySmartAutoOrLearnedCrop(renderedPages, docSig);
   } catch (err) {
     if (String(err?.name).includes('Password') || String(err?.message).toLowerCase().includes('password')) {
       showToast('🔒 This PDF is password-protected! Enter the password in the box and click "Unlock PDF".', '#f59e0b');
@@ -7164,6 +7507,13 @@ function openIdPdfManualCropperModal(modeOverride, startFreshManual = false) {
   // Open at Full Page so user sees the entire loaded PDF cleanly and can mark Front & Back accurately!
   setCropModalViewZoom('full_page');
   updateIdCropModalStepUI();
+  const learnBar = document.getElementById('idCropLearningBar');
+  if (learnBar) learnBar.style.display = (idCardStudioState.cropModalMode === 'dual' && idCardStudioState.currentDocSig) ? 'flex' : 'none';
+  updateIdPdfLearnedStatusUI(
+    idCardStudioState.currentDocSig && idCardStudioState.learnedCropsMap && idCardStudioState.learnedCropsMap[idCardStudioState.currentDocSig.key]
+      ? 'learned_applied'
+      : 'auto_first_time'
+  );
   document.getElementById('idPdfCropModal').classList.add('open');
 }
 
@@ -7195,8 +7545,41 @@ function applyDualBoxCropAndClose() {
     return;
   }
   applyCropBoxesToRawCanvases();
+
+  // Save exact marked coordinates for this PDF type so next upload auto-crops instantaneously (Option A!)
+  const rememberChk = document.getElementById('chkIdRememberCropType');
+  const sig = idCardStudioState.currentDocSig;
+  let savedLearned = false;
+  if (
+    idCardStudioState.cropModalMode === 'dual' &&
+    (!rememberChk || rememberChk.checked) &&
+    sig && sig.key &&
+    idCardStudioState.frontBoxNorm &&
+    idCardStudioState.backBoxNorm
+  ) {
+    if (!idCardStudioState.learnedCropsMap || typeof idCardStudioState.learnedCropsMap !== 'object') {
+      idCardStudioState.learnedCropsMap = {};
+    }
+    idCardStudioState.learnedCropsMap[sig.key] = {
+      label: sig.label,
+      frontBox: { ...idCardStudioState.frontBoxNorm },
+      backBox: { ...idCardStudioState.backBoxNorm },
+      frontPageIdx: idCardStudioState.frontBoxPageIdx || 0,
+      backPageIdx: idCardStudioState.backBoxPageIdx || 0,
+      orientation: idCardStudioState.cardOrientation || 'landscape',
+      updatedAt: Date.now()
+    };
+    persistIdCardLearnedCropsToServer();
+    updateIdPdfLearnedStatusUI('saved_now', sig.label);
+    savedLearned = true;
+  }
+
   closeModal('idPdfCropModal');
-  showToast('✅ Applied Your Exact Marked Front & Back Crop to ID Cards!');
+  if (savedLearned) {
+    showToast(`✅ Applied & Saved "${sig.label}" crop! Next upload of this PDF type will auto-crop instantly.`);
+  } else {
+    showToast('✅ Applied Your Exact Marked Front & Back Crop to ID Cards!');
+  }
 }
 
 function setIdManualCropTarget(side) {
@@ -8158,7 +8541,10 @@ function addCurrentIdCardToBatchQueue() {
   idCardStudioState.backBoxNorm = null;
   idCardStudioState.frontRot = 0;
   idCardStudioState.backRot = 0;
+  idCardStudioState.currentDocSig = null;
   resetIdPhotoZoneForNewCard();
+  resetIdTextOverlaysForNewCard();
+  updateIdPdfLearnedStatusUI('default');
 
   const f1 = document.getElementById('idPdfFileInput');
   const f2 = document.getElementById('idFrontImgInput');
@@ -8307,8 +8693,11 @@ function clearIdCardPrinterAll() {
   idCardStudioState.backBoxNorm = null;
   idCardStudioState.a4BatchCards = [];
   idCardStudioState.portraitBackFlip180 = false;
+  idCardStudioState.currentDocSig = null;
   setIdCardOrientation('landscape', true);
   resetIdPhotoZoneForNewCard();
+  resetIdTextOverlaysForNewCard();
+  updateIdPdfLearnedStatusUI('default');
   const f1 = document.getElementById('idPdfFileInput');
   const f2 = document.getElementById('idFrontImgInput');
   const f3 = document.getElementById('idBackImgInput');
@@ -8326,7 +8715,7 @@ function clearIdCardPrinterAll() {
  *  - Portrait:  54.0 mm x 85.6 mm = 1276 x 2022 px
  * with brightness/contrast, manual rotation, and optional marked Photo Zone applied upright.
  */
-function buildUprightIdCardCanvas(side) {
+function buildUprightIdCardCanvas(side, opts = {}) {
   const DPI = 600;
   const MM_TO_PX = DPI / 25.4;
   const isPort = idCardStudioState.cardOrientation === 'portrait';
@@ -8420,7 +8809,414 @@ function buildUprightIdCardCanvas(side) {
   }
 
   ctx.drawImage(rawOriented, 0, 0);
+
+  // OPTIONAL CUSTOM TEXT / MOBILE NUMBER OVERLAYS (Rendered crisp at full 600 DPI!)
+  if (!opts.skipTextOverlays && idCardStudioState.textOverlayEnabled && Array.isArray(idCardStudioState.textOverlays)) {
+    drawIdCardTextOverlaysOnCanvas(ctx, side, cardW, cardH, isPort, false);
+  }
   return tile;
+}
+
+// =========================================================================
+// OPTIONAL ADD TEXT / MOBILE NUMBER ON ID CARD + DRAG-TO-PLACE EDITOR
+// =========================================================================
+function createDefaultIdTextOverlay(side = 'front') {
+  return {
+    id: 'txt_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    side: side === 'back' ? 'back' : 'front',
+    text: '',
+    x: 0.50,
+    y: 0.87,
+    fontSize: 26,
+    bold: true,
+    color: '#000000',
+    whiteBg: false
+  };
+}
+
+function getActiveIdTextOverlay() {
+  const list = idCardStudioState.textOverlays || [];
+  if (!list.length) return null;
+  const idx = Math.max(0, Math.min(list.length - 1, idCardStudioState.activeTextOverlayIdx || 0));
+  idCardStudioState.activeTextOverlayIdx = idx;
+  return list[idx];
+}
+
+function resetIdTextOverlaysForNewCard() {
+  idCardStudioState.textOverlayEnabled = false;
+  idCardStudioState.textOverlays = [];
+  idCardStudioState.activeTextOverlayIdx = 0;
+  idCardStudioState.textOverlayDrag = null;
+  const chk = document.getElementById('chkIdTextOverlayEnable');
+  const wrap = document.getElementById('idTextOverlayControlsWrap');
+  const btn = document.getElementById('btnIdPlaceTextModal');
+  if (chk) chk.checked = false;
+  if (wrap) wrap.style.display = 'none';
+  if (btn) btn.style.display = 'none';
+}
+
+function onToggleIdTextOverlayOptional(isChecked) {
+  idCardStudioState.textOverlayEnabled = Boolean(isChecked);
+  const wrap = document.getElementById('idTextOverlayControlsWrap');
+  const btn = document.getElementById('btnIdPlaceTextModal');
+  if (!isChecked) {
+    if (wrap) wrap.style.display = 'none';
+    if (btn) btn.style.display = 'none';
+    refreshIdCardStudioPreview();
+    return;
+  }
+  if (!idCardStudioState.textOverlays.length) {
+    idCardStudioState.textOverlays.push(createDefaultIdTextOverlay('front'));
+    idCardStudioState.activeTextOverlayIdx = 0;
+  }
+  if (wrap) wrap.style.display = 'block';
+  if (btn) btn.style.display = 'inline-flex';
+  syncIdTextOverlayControlsUI();
+  refreshIdCardStudioPreview();
+  const inp = document.getElementById('idTextOverlayValueInput');
+  if (inp) setTimeout(() => inp.focus(), 40);
+}
+
+function addNewIdTextOverlayItem() {
+  if (!idCardStudioState.textOverlayEnabled) {
+    const chk = document.getElementById('chkIdTextOverlayEnable');
+    if (chk) chk.checked = true;
+    idCardStudioState.textOverlayEnabled = true;
+    const wrap = document.getElementById('idTextOverlayControlsWrap');
+    const btn = document.getElementById('btnIdPlaceTextModal');
+    if (wrap) wrap.style.display = 'block';
+    if (btn) btn.style.display = 'inline-flex';
+  }
+  const side = document.getElementById('idTextOverlayModal')?.classList.contains('open')
+    ? idCardStudioState.textOverlayModalSide
+    : (getActiveIdTextOverlay()?.side || 'front');
+  const item = createDefaultIdTextOverlay(side);
+  item.y = Math.max(0.15, Math.min(0.90, 0.87 - idCardStudioState.textOverlays.length * 0.11));
+  idCardStudioState.textOverlays.push(item);
+  idCardStudioState.activeTextOverlayIdx = idCardStudioState.textOverlays.length - 1;
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function selectIdTextOverlayItem(idx) {
+  if (!idCardStudioState.textOverlays || idx < 0 || idx >= idCardStudioState.textOverlays.length) return;
+  idCardStudioState.activeTextOverlayIdx = idx;
+  idCardStudioState.textOverlayModalSide = idCardStudioState.textOverlays[idx].side;
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+}
+
+function deleteActiveIdTextOverlayItem() {
+  if (!idCardStudioState.textOverlays || !idCardStudioState.textOverlays.length) return;
+  idCardStudioState.textOverlays.splice(idCardStudioState.activeTextOverlayIdx || 0, 1);
+  if (!idCardStudioState.textOverlays.length) {
+    idCardStudioState.textOverlays.push(createDefaultIdTextOverlay(idCardStudioState.textOverlayModalSide || 'front'));
+  }
+  idCardStudioState.activeTextOverlayIdx = Math.max(0, Math.min(idCardStudioState.textOverlays.length - 1, idCardStudioState.activeTextOverlayIdx));
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function syncIdTextOverlayControlsUI() {
+  const list = idCardStudioState.textOverlays || [];
+  const act = getActiveIdTextOverlay();
+
+  // Render pill tabs in both main panel and modal
+  const tabsHtml = list.map((it, i) => {
+    const isAct = i === idCardStudioState.activeTextOverlayIdx;
+    const tag = it.side === 'back' ? '🔵' : '🟢';
+    const preview = (it.text || '').trim().slice(0, 10);
+    return `<button type="button" onclick="selectIdTextOverlayItem(${i})" class="q-btn" style="padding:3px 7px; font-size:10.5px; font-weight:800; ${isAct ? 'background:#4f46e5; color:#fff; border-color:#4f46e5;' : 'background:#fff; color:#312e81;'}">${tag} Text ${i + 1}${preview ? ': ' + preview : ''}</button>`;
+  }).join('') +
+    `<button type="button" onclick="addNewIdTextOverlayItem()" class="q-btn" style="padding:3px 7px; font-size:10.5px; font-weight:800; background:#ecfdf5; color:#047857; border-color:#6ee7b7;">➕ Add</button>` +
+    (list.length > 0 ? `<button type="button" onclick="deleteActiveIdTextOverlayItem()" class="q-btn" style="padding:3px 6px; font-size:10.5px; background:#fef2f2; color:#b91c1c; border-color:#fecaca;" title="Remove selected text">🗑️</button>` : '');
+
+  const tabsRow = document.getElementById('idTextOverlayTabsRow');
+  const modalPills = document.getElementById('idTextModalItemPills');
+  if (tabsRow) tabsRow.innerHTML = tabsHtml;
+  if (modalPills) modalPills.innerHTML = list.map((it, i) => {
+    const isAct = i === idCardStudioState.activeTextOverlayIdx;
+    const tag = it.side === 'back' ? '🔵' : '🟢';
+    return `<button type="button" onclick="selectIdTextOverlayItem(${i})" class="q-btn" style="padding:3px 8px; font-size:11px; font-weight:800; ${isAct ? 'background:#4f46e5; color:#fff; border-color:#4f46e5;' : 'background:#fff; color:#312e81;'}">${tag} Text ${i + 1}</button>`;
+  }).join('');
+
+  if (!act) return;
+  const sideSel = document.getElementById('idTextOverlaySideSelect');
+  const valInp = document.getElementById('idTextOverlayValueInput');
+  const szLbl = document.getElementById('lblIdTextOverlaySize');
+  const boldChk = document.getElementById('chkIdTextOverlayBold');
+  const bgChk = document.getElementById('chkIdTextOverlayWhiteBg');
+  const colPick = document.getElementById('idTextOverlayColorPicker');
+
+  if (sideSel) sideSel.value = act.side;
+  if (valInp && document.activeElement !== valInp) valInp.value = act.text || '';
+  if (szLbl) szLbl.textContent = String(act.fontSize || 26);
+  if (boldChk) boldChk.checked = Boolean(act.bold);
+  if (bgChk) bgChk.checked = Boolean(act.whiteBg);
+  if (colPick) colPick.value = act.color || '#000000';
+
+  // Sync modal controls too
+  const mInp = document.getElementById('idModalTextOverlayInput');
+  const mSz = document.getElementById('idModalTextOverlaySizeSlider');
+  const mSzLbl = document.getElementById('lblModalTextOverlaySize');
+  const mBold = document.getElementById('chkModalTextOverlayBold');
+  const mBg = document.getElementById('chkModalTextOverlayWhiteBg');
+  const mCol = document.getElementById('idModalTextOverlayColorPicker');
+  if (mInp && document.activeElement !== mInp) mInp.value = act.text || '';
+  if (mSz) mSz.value = String(act.fontSize || 26);
+  if (mSzLbl) mSzLbl.textContent = `${act.fontSize || 26} px`;
+  if (mBold) mBold.checked = Boolean(act.bold);
+  if (mBg) mBg.checked = Boolean(act.whiteBg);
+  if (mCol) mCol.value = act.color || '#000000';
+
+  const bF = document.getElementById('btnTextModalFrontSide');
+  const bB = document.getElementById('btnTextModalBackSide');
+  const curSide = idCardStudioState.textOverlayModalSide || act.side || 'front';
+  if (bF) {
+    bF.className = curSide === 'front' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bF.style.background = curSide === 'front' ? '#059669' : '#fff';
+    bF.style.borderColor = curSide === 'front' ? '#059669' : '';
+  }
+  if (bB) {
+    bB.className = curSide === 'back' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bB.style.background = curSide === 'back' ? '#2563eb' : '#fff';
+    bB.style.borderColor = curSide === 'back' ? '#2563eb' : '';
+  }
+}
+
+function onIdTextOverlayFieldChange() {
+  const act = getActiveIdTextOverlay();
+  if (!act) return;
+  act.side = document.getElementById('idTextOverlaySideSelect')?.value === 'back' ? 'back' : 'front';
+  act.text = document.getElementById('idTextOverlayValueInput')?.value || '';
+  act.bold = Boolean(document.getElementById('chkIdTextOverlayBold')?.checked);
+  act.whiteBg = Boolean(document.getElementById('chkIdTextOverlayWhiteBg')?.checked);
+  idCardStudioState.textOverlayModalSide = act.side;
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function onIdModalTextOverlayInputChange() {
+  const act = getActiveIdTextOverlay();
+  if (!act) return;
+  act.text = document.getElementById('idModalTextOverlayInput')?.value || '';
+  const mainInp = document.getElementById('idTextOverlayValueInput');
+  if (mainInp) mainInp.value = act.text;
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function onIdModalTextOverlaySizeSlide(val) {
+  const act = getActiveIdTextOverlay();
+  if (!act) return;
+  act.fontSize = Math.max(12, Math.min(54, parseInt(val, 10) || 26));
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function onIdModalTextOverlayStyleChange() {
+  const act = getActiveIdTextOverlay();
+  if (!act) return;
+  act.bold = Boolean(document.getElementById('chkModalTextOverlayBold')?.checked);
+  act.whiteBg = Boolean(document.getElementById('chkModalTextOverlayWhiteBg')?.checked);
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function stepIdTextOverlaySize(delta) {
+  const act = getActiveIdTextOverlay();
+  if (!act) return;
+  act.fontSize = Math.max(12, Math.min(54, (act.fontSize || 26) + delta));
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function setIdTextOverlayColor(hex) {
+  const act = getActiveIdTextOverlay();
+  if (!act) return;
+  act.color = hex || '#000000';
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function nudgeIdTextOverlay(dx, dy) {
+  const act = getActiveIdTextOverlay();
+  if (!act) return;
+  act.x = Math.max(0.04, Math.min(0.96, (act.x ?? 0.5) + dx));
+  act.y = Math.max(0.05, Math.min(0.95, (act.y ?? 0.87) + dy));
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function switchIdTextOverlayModalSide(side) {
+  const s = side === 'back' ? 'back' : 'front';
+  idCardStudioState.textOverlayModalSide = s;
+  const act = getActiveIdTextOverlay();
+  if (act) act.side = s;
+  syncIdTextOverlayControlsUI();
+  renderIdTextOverlayEditorCanvas();
+  refreshIdCardStudioPreview();
+}
+
+function openIdTextOverlayModal() {
+  if (!idCardStudioState.frontRawCanvas && !idCardStudioState.backRawCanvas) {
+    showToast('⚠️ Please upload an ID card (or click "✨ Load Sample") first.', '#f59e0b');
+    return;
+  }
+  if (!idCardStudioState.textOverlayEnabled) {
+    const chk = document.getElementById('chkIdTextOverlayEnable');
+    if (chk) chk.checked = true;
+    onToggleIdTextOverlayOptional(true);
+  }
+  const act = getActiveIdTextOverlay();
+  idCardStudioState.textOverlayModalSide = act ? act.side : 'front';
+  syncIdTextOverlayControlsUI();
+  document.getElementById('idTextOverlayModal').classList.add('open');
+  renderIdTextOverlayEditorCanvas();
+}
+
+function drawIdCardTextOverlaysOnCanvas(ctx, side, W, H, isPort, interactiveMode = false) {
+  const list = idCardStudioState.textOverlays || [];
+  const scale = isPort ? (W / 540) : (W / 856);
+  const hitBoxes = [];
+
+  list.forEach((it, idx) => {
+    if (it.side !== side) return;
+    const rawTxt = String(it.text || '');
+    const displayTxt = rawTxt.trim() ? rawTxt : (interactiveMode ? 'Mobile: 9876543210' : '');
+    if (!displayTxt) return;
+
+    const pxSize = Math.max(10, Math.round((it.fontSize || 26) * scale));
+    const cx = Math.round((it.x ?? 0.5) * W);
+    const cy = Math.round((it.y ?? 0.87) * H);
+
+    ctx.save();
+    ctx.font = `${it.bold ? '800' : '600'} ${pxSize}px Inter, "Noto Sans Tamil", Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = Math.max(30 * scale, ctx.measureText(displayTxt).width);
+    const padX = Math.round(10 * scale);
+    const padY = Math.round(5 * scale);
+    const boxW = tw + padX * 2;
+    const boxH = pxSize + padY * 2;
+    const bx = Math.round(cx - boxW / 2);
+    const by = Math.round(cy - boxH / 2);
+
+    if (it.whiteBg) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+      ctx.beginPath();
+      const rad = Math.round(5 * scale);
+      if (ctx.roundRect) ctx.roundRect(bx, by, boxW, boxH, rad);
+      else ctx.rect(bx, by, boxW, boxH);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = rawTxt.trim() ? (it.color || '#000000') : 'rgba(79, 70, 229, 0.55)';
+    ctx.fillText(displayTxt, cx, cy);
+
+    if (interactiveMode) {
+      const isAct = idx === idCardStudioState.activeTextOverlayIdx;
+      ctx.strokeStyle = isAct ? '#4f46e5' : '#94a3b8';
+      ctx.lineWidth = isAct ? 3 : 2;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(bx - 3, by - 3, boxW + 6, boxH + 6);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+
+    hitBoxes.push({ idx, bx: bx - 8, by: by - 8, bw: boxW + 16, bh: boxH + 16 });
+  });
+  return hitBoxes;
+}
+
+function renderIdTextOverlayEditorCanvas() {
+  const edCanvas = document.getElementById('idTextOverlayEditorCanvas');
+  if (!edCanvas) return;
+  const side = idCardStudioState.textOverlayModalSide || 'front';
+  const isPort = idCardStudioState.cardOrientation === 'portrait';
+  edCanvas.width = isPort ? 540 : 856;
+  edCanvas.height = isPort ? 856 : 540;
+
+  const baseCard = buildUprightIdCardCanvas(side, { skipTextOverlays: true });
+  const ctx = edCanvas.getContext('2d');
+  ctx.clearRect(0, 0, edCanvas.width, edCanvas.height);
+  ctx.drawImage(baseCard, 0, 0, edCanvas.width, edCanvas.height);
+  idCardStudioState._textEditorHitBoxes = drawIdCardTextOverlaysOnCanvas(ctx, side, edCanvas.width, edCanvas.height, isPort, true);
+}
+
+function bindIdTextOverlayCanvasEvents() {
+  const edCanvas = document.getElementById('idTextOverlayEditorCanvas');
+  if (!edCanvas) return;
+
+  const getPt = (e) => {
+    const rect = edCanvas.getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / Math.max(1, rect.width)) * edCanvas.width;
+    const py = ((e.clientY - rect.top) / Math.max(1, rect.height)) * edCanvas.height;
+    return {
+      px,
+      py,
+      nx: Math.max(0.03, Math.min(0.97, px / Math.max(1, edCanvas.width))),
+      ny: Math.max(0.04, Math.min(0.96, py / Math.max(1, edCanvas.height)))
+    };
+  };
+
+  edCanvas.addEventListener('mousedown', (e) => {
+    const pt = getPt(e);
+    const hits = idCardStudioState._textEditorHitBoxes || [];
+    let pickedIdx = -1;
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const h = hits[i];
+      if (pt.px >= h.bx && pt.px <= h.bx + h.bw && pt.py >= h.by && pt.py <= h.by + h.bh) {
+        pickedIdx = h.idx;
+        break;
+      }
+    }
+    if (pickedIdx >= 0) {
+      idCardStudioState.activeTextOverlayIdx = pickedIdx;
+      const item = idCardStudioState.textOverlays[pickedIdx];
+      idCardStudioState.textOverlayDrag = {
+        idx: pickedIdx,
+        offsetX: item.x - pt.nx,
+        offsetY: item.y - pt.ny
+      };
+      syncIdTextOverlayControlsUI();
+      renderIdTextOverlayEditorCanvas();
+    } else {
+      // Clicking directly on an empty spot moves the active text right there!
+      const act = getActiveIdTextOverlay();
+      if (act && act.side === idCardStudioState.textOverlayModalSide) {
+        act.x = pt.nx;
+        act.y = pt.ny;
+        idCardStudioState.textOverlayDrag = { idx: idCardStudioState.activeTextOverlayIdx, offsetX: 0, offsetY: 0 };
+        renderIdTextOverlayEditorCanvas();
+        refreshIdCardStudioPreview();
+      }
+    }
+  });
+
+  edCanvas.addEventListener('mousemove', (e) => {
+    const drag = idCardStudioState.textOverlayDrag;
+    if (!drag) return;
+    const item = idCardStudioState.textOverlays[drag.idx];
+    if (!item) return;
+    const pt = getPt(e);
+    item.x = Math.max(0.03, Math.min(0.97, pt.nx + drag.offsetX));
+    item.y = Math.max(0.04, Math.min(0.96, pt.ny + drag.offsetY));
+    renderIdTextOverlayEditorCanvas();
+    refreshIdCardStudioPreview();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!idCardStudioState.textOverlayDrag) return;
+    idCardStudioState.textOverlayDrag = null;
+  });
 }
 
 /**
