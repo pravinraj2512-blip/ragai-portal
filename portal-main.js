@@ -2878,7 +2878,7 @@ function clearSmartCardFields() {
   const pdfInp = document.getElementById('scTnpdsPdfInput');
   if (pdfInp) pdfInp.value = '';
   const pdfSt = document.getElementById('scTnpdsPdfStatus');
-  if (pdfSt) pdfSt.innerHTML = 'Upload official <strong>tnpds.gov.in</strong> PDF to auto-fill Photo &amp; details (or fill manually below). <strong>Box 10 (QR Code)</strong> is entered manually.';
+  if (pdfSt) pdfSt.innerHTML = 'Upload official <strong>tnpds.gov.in</strong> PDF to auto-fill Photo &amp; details (or fill manually below). <strong>Box 9 (Optional)</strong> stays blank &amp; <strong>Box 10 (QR Code)</strong> is entered manually.';
   const bChk = document.getElementById('scMembersBulletChk');
   if (bChk) bChk.checked = false;
   const bWrap = document.getElementById('scMembersBulletSizeWrap');
@@ -3309,7 +3309,7 @@ async function parseTnpdsPdfPage(pdfPage) {
     shop,
     member_count: memberCount || (memberNames.length ? String(memberNames.length) : ''),
     year,
-    unique: familyCardNo || ufc,
+    unique: '',
     address: addrLines.join('\n'),
     members: memberNames.join('\n')
   };
@@ -3345,10 +3345,13 @@ async function handleSmartCardTnpdsPdfUpload(inputEl) {
       scShop: parsed.shop,
       scMemberCount: parsed.member_count,
       scYear: parsed.year,
-      scUnique: parsed.unique,
       scAddress: parsed.address,
       scMembers: parsed.members
     };
+
+    // Keep Box 9 (Unique / Barcode No) blank & optional on PDF auto-fill
+    const uniqEl = document.getElementById('scUnique');
+    if (uniqEl) uniqEl.value = '';
 
     let filledCount = 0;
     Object.entries(mapSet).forEach(([id, val]) => {
