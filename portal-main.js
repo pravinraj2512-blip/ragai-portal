@@ -3212,7 +3212,7 @@ async function parseTnpdsPdfPage(pdfPage) {
   }
 
   // 1. Top Card Details Table
-  let ufc = '', shop = '', memberCount = '', cardType = '';
+  let familyCardNo = '', ufc = '', shop = '', memberCount = '', cardType = '';
   for (const row of rows) {
     if (row.yMid >= headSecY - 4) continue;
     const lLbl = sliceRow(row, 0, 172);
@@ -3220,6 +3220,7 @@ async function parseTnpdsPdfPage(pdfPage) {
     const rLbl = sliceRow(row, 244, 382);
     const rVal = sliceRow(row, 382, 474);
     if (!ufc && /UFC|மின்னணு\s*அட்டை\s*எண்/i.test(lLbl)) ufc = lVal;
+    else if (!familyCardNo && /குடும்ப\s*அட்டை\s*எண்|Family\s*Card\s*(?:No|Number)/i.test(lLbl)) familyCardNo = lVal;
     if (!cardType && /NFSA|அட்டை\s*வகை|Card\s*Type/i.test(lLbl)) cardType = lVal;
     if (!shop && /கடை\s*குறியீடு|Shop\s*Code/i.test(rLbl)) shop = rVal;
     if (!memberCount && /குடும்ப\s*உறுப்பினர்கள்|Family\s*Members/i.test(rLbl)) {
@@ -3308,7 +3309,7 @@ async function parseTnpdsPdfPage(pdfPage) {
     shop,
     member_count: memberCount || (memberNames.length ? String(memberNames.length) : ''),
     year,
-    unique: ufc,
+    unique: familyCardNo || ufc,
     address: addrLines.join('\n'),
     members: memberNames.join('\n')
   };
