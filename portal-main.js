@@ -2875,6 +2875,10 @@ function clearSmartCardFields() {
   smartCardSelectionMap = {};
   const pInp = document.getElementById('scPhotoInput');
   if (pInp) pInp.value = '';
+  const pdfInp = document.getElementById('scTnpdsPdfInput');
+  if (pdfInp) pdfInp.value = '';
+  const pdfSt = document.getElementById('scTnpdsPdfStatus');
+  if (pdfSt) pdfSt.innerHTML = 'Upload official <strong>tnpds.gov.in</strong> PDF to auto-fill Photo &amp; details (or fill manually below). <strong>Box 10 (QR Code)</strong> is entered manually.';
   const bChk = document.getElementById('scMembersBulletChk');
   if (bChk) bChk.checked = false;
   const bWrap = document.getElementById('scMembersBulletSizeWrap');
@@ -2975,6 +2979,427 @@ function handleSmartCardPhoto(inputEl) {
     img.src = e.target.result;
   };
   reader.readAsDataURL(file);
+}
+
+// =========================================================================
+// OPTIONAL 1-CLICK AUTO-FILL FROM OFFICIAL TNPDS FAMILY CARD PDF
+// Fixes visual-order Tamil vowels in TNPDS PDFs, extracts Photo + 11 fields,
+// and keeps Box 10 (QR Code) + all fields 100% manual-editable!
+// =========================================================================
+function fixVisualOrderTamilForTnpds(str) {
+  if (!str) return '';
+  let s = String(str);
+  const cons = '(?:\\u0B95\\u0BCD\\u0BB7|\\u0BB8\\u0BCD\\u0BB0\\u0BC0|[\\u0B95-\\u0BB9])';
+  // Two-part split vowels: ெ+C+ா -> Cொ, ே+C+ா -> Cோ, ெ+C+ௗ -> Cௌ
+  s = s.replace(new RegExp('\\u0BC6(' + cons + ')\\u0BBE', 'g'), '$1\u0BCA');
+  s = s.replace(new RegExp('\\u0BC7(' + cons + ')\\u0BBE', 'g'), '$1\u0BCB');
+  s = s.replace(new RegExp('\\u0BC6(' + cons + ')\\u0BD7', 'g'), '$1\u0BCC');
+  // Single pre-base vowels placed visually BEFORE consonant: ெ, ே, ை -> move AFTER consonant
+  s = s.replace(new RegExp('([\\u0BC6\\u0BC7\\u0BC8])(' + cons + ')', 'g'), '$2$1');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function formatTnpdsDateToDdMmYyyy(raw) {
+  if (!raw) return '';
+  const s = String(raw).trim();
+  const months = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
+  const m1 = s.match(/(\d{1,2})[-\/\s]([A-Za-z]{3,9})[-\/\s](\d{4})/);
+  if (m1) {
+    const mon = months[m1[2].slice(0, 3).toLowerCase()];
+    if (mon) return `${m1[1].padStart(2, '0')}/${mon}/${m1[3]}`;
+  }
+  const m2 = s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/);
+  if (m2) return `${m2[1].padStart(2, '0')}/${m2[2].padStart(2, '0')}/${m2[3]}`;
+  return s;
+}
+
+function tnpdsMulMatrix(m1, m2) {
+  return [
+    m1[0] * m2[0] + m1[2] * m2[1],
+    m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3],
+    m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+    m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+  ];
+}
+
+async function extractTnpdsHeadPhotoFromPage(pdfPage) {
+  const baseVp = pdfPage.getViewport({ scale: 1.0 });
+  const pageW = baseVp.width;
+  const pageH = baseVp.height;
+  let photoBox = null;
+
+  try {
+    const opList = await pdfPage.getOperatorList();
+    const OPS = window.pdfjsLib && window.pdfjsLib.OPS ? window.pdfjsLib.OPS : {};
+    let ctm = [1, 0, 0, 1, 0, 0];
+    const stack = [];
+    for (let i = 0; i < opList.fnArray.length; i++) {
+      const fn = opList.fnArray[i];
+      const args = opList.argsArray[i];
+      if (fn === OPS.save) {
+        stack.push(ctm.slice());
+      } else if (fn === OPS.restore) {
+        if (stack.length) ctm = stack.pop();
+      } else if (fn === OPS.transform && Array.isArray(args) && args.length >= 6) {
+        ctm = tnpdsMulMatrix(ctm, args);
+      } else if (fn === OPS.paintImageXObject || fn === OPS.paintJpegXObject || fn === OPS.paintInlineImageXObject) {
+        const w = Math.hypot(ctm[0], ctm[1]);
+        const h = Math.hypot(ctm[2], ctm[3]);
+        const x0 = Math.min(ctm[4], ctm[4] + ctm[0]);
+        const yBot = Math.min(ctm[5], ctm[5] + ctm[3]);
+        const yTop = pageH - (yBot + h);
+        // Official TNPDS Family Head photo sits in upper-right cell of card details table
+        if (x0 > pageW * 0.70 && yTop > pageH * 0.14 && yTop < pageH * 0.36 && w >= 24 && h >= 24) {
+          photoBox = { x: x0, y: yTop, w, h };
+        }
+      }
+    }
+  } catch (e) {}
+
+  if (!photoBox) {
+    // Standard TNPDS A4 photo box fallback (x:479.4, y:172.3, w:50, h:50 on 595x842)
+    photoBox = {
+      x: (479.4 / 595) * pageW,
+      y: (172.3 / 842) * pageH,
+      w: (50.0 / 595) * pageW,
+      h: (50.0 / 842) * pageH
+    };
+  }
+
+  const renderScale = 5.0;
+  const vp = pdfPage.getViewport({ scale: renderScale });
+  const fullCanvas = document.createElement('canvas');
+  fullCanvas.width = Math.round(vp.width);
+  fullCanvas.height = Math.round(vp.height);
+  const fCtx = fullCanvas.getContext('2d');
+  fCtx.fillStyle = '#ffffff';
+  fCtx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+  await pdfPage.render({ canvasContext: fCtx, viewport: vp }).promise;
+
+  const sx = Math.max(0, Math.round(photoBox.x * renderScale) + 2);
+  const sy = Math.max(0, Math.round(photoBox.y * renderScale) + 2);
+  const sw = Math.max(20, Math.min(fullCanvas.width - sx, Math.round(photoBox.w * renderScale) - 4));
+  const sh = Math.max(20, Math.min(fullCanvas.height - sy, Math.round(photoBox.h * renderScale) - 4));
+
+  const cropCanvas = document.createElement('canvas');
+  cropCanvas.width = sw;
+  cropCanvas.height = sh;
+  const cCtx = cropCanvas.getContext('2d');
+  cCtx.drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  // Verify cropped photo isn't empty white
+  const px = cCtx.getImageData(0, 0, sw, sh).data;
+  let nonWhite = 0;
+  for (let p = 0; p < px.length; p += 16) {
+    if (px[p] < 235 || px[p + 1] < 235 || px[p + 2] < 235) nonWhite++;
+  }
+  if (nonWhite < (px.length / 16) * 0.05) return null;
+  return cropCanvas.toDataURL('image/jpeg', 0.95);
+}
+
+const TNPDS_TAMIL_PULLI_WIDTH_AT_8PT = {
+  '\u0B95': 6.59, '\u0B99': 8.35, '\u0B9A': 6.37, '\u0B9C': 8.18, '\u0B9E': 9.68,
+  '\u0B9F': 5.54, '\u0BA3': 13.19, '\u0BA4': 6.59, '\u0BA8': 6.31, '\u0BA9': 9.87,
+  '\u0BAA': 6.22, '\u0BAE': 6.88, '\u0BAF': 7.70, '\u0BB0': 5.12, '\u0BB1': 7.00,
+  '\u0BB2': 8.11, '\u0BB3': 9.39, '\u0BB4': 8.35, '\u0BB5': 8.35, '\u0BB6': 9.50,
+  '\u0BB7': 9.50, '\u0BB8': 10.27, '\u0BB9': 9.50
+};
+
+function getTnpdsMissingTamilWidth(text, reportedW, fontScale) {
+  let extra = 0;
+  // In TNPDS iText PDFs, NotoSansTamil pulli syllables (C + ்) report 0 width in pdf.js
+  for (let i = 0; i < text.length - 1; i++) {
+    if (text[i + 1] === '\u0BCD') {
+      const baseW = TNPDS_TAMIL_PULLI_WIDTH_AT_8PT[text[i]] || 7.6;
+      extra += baseW * fontScale;
+    }
+  }
+  // Occasional zero-width Tamil long vowel glyph like 'யீ'
+  if (extra === 0 && reportedW < 0.1 && text.length > 0) {
+    const baseW = TNPDS_TAMIL_PULLI_WIDTH_AT_8PT[text[0]] || 7.6;
+    extra += baseW * fontScale;
+  }
+  return extra;
+}
+
+function joinTnpdsSpans(spans) {
+  if (!spans || !spans.length) return '';
+  const ordered = spans.slice().sort((a, b) => {
+    if (Math.abs(a.x0 - b.x0) > 0.25) return a.x0 - b.x0;
+    return a.idx - b.idx;
+  });
+  let out = '';
+  let visualRight = null;
+  for (let i = 0; i < ordered.length; i++) {
+    const sp = ordered[i];
+    const fontScale = Math.max(0.65, Math.min(2.0, (sp.fontSize || 8.0) / 8.0));
+    const missedW = getTnpdsMissingTamilWidth(sp.text, sp.w, fontScale);
+    if (visualRight === null) {
+      out = sp.text;
+      visualRight = sp.x0 + sp.w + missedW;
+    } else if (sp.x0 >= visualRight - 1.0) {
+      const trueGap = sp.x0 - visualRight;
+      if (trueGap >= 1.25 * fontScale && !out.endsWith(' ') && !sp.text.startsWith(' ')) {
+        out += ' ';
+      }
+      out += sp.text;
+      visualRight = sp.x0 + sp.w + missedW;
+    } else {
+      // pdf.js cursor hadn't advanced yet for preceding zero-width pulli glyph (e.g. சா + ஸ் + தி)
+      out += sp.text;
+      visualRight = visualRight + sp.w + missedW;
+    }
+  }
+  return fixVisualOrderTamilForTnpds(out);
+}
+
+async function parseTnpdsPdfPage(pdfPage) {
+  const vp = pdfPage.getViewport({ scale: 1.0 });
+  const pageW = vp.width;
+  const pageH = vp.height;
+  const sx = pageW / 595.0;
+  const tc = await pdfPage.getTextContent();
+
+  const rawSpans = [];
+  const items = tc.items || [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const raw = item.str || '';
+    if (!raw.trim()) continue;
+    const x0 = item.transform[4];
+    const yTop = pageH - item.transform[5];
+    const w = Math.max(0, Number(item.width) || 0);
+    const fontSize = Math.hypot(item.transform[0], item.transform[1]) || item.height || 8.0;
+    rawSpans.push({ idx: i, x0, yTop, w, fontSize, text: raw });
+  }
+
+  // Group spans into visual rows (tolerance 4.5pt keeps Tamil labels & English values on same row)
+  const byY = rawSpans.slice().sort((a, b) => (a.yTop !== b.yTop ? a.yTop - b.yTop : a.x0 - b.x0));
+  const rows = [];
+  for (const sp of byY) {
+    const last = rows.length ? rows[rows.length - 1] : null;
+    if (last && Math.abs(sp.yTop - last.yMid) <= 4.5) {
+      last.spans.push(sp);
+      last.ySum += sp.yTop;
+      last.yMid = last.ySum / last.spans.length;
+    } else {
+      rows.push({ yMid: sp.yTop, ySum: sp.yTop, spans: [sp] });
+    }
+  }
+
+  function sliceRow(row, xMin595, xMax595) {
+    const minX = xMin595 * sx;
+    const maxX = xMax595 * sx;
+    const sub = row.spans.filter(sp => sp.x0 >= minX && sp.x0 < maxX);
+    return joinTnpdsSpans(sub);
+  }
+
+  function fullRowText(row) {
+    return joinTnpdsSpans(row.spans);
+  }
+
+  // Dynamically locate the 3 section headers (works for any number of family members!)
+  let headSecY = 248;
+  let memSecY = 312;
+  let addrSecY = 417;
+  for (const row of rows) {
+    const txt = fullRowText(row);
+    if (/குடும்ப\s*தலைவர்|Family\s*Head/i.test(txt)) headSecY = row.yMid;
+    else if (/குடும்ப\s*உறுப்பினர்\s*விப|Family\s*Member\s*Detail/i.test(txt)) memSecY = row.yMid;
+    else if (/முகவரி\s*விவரங்கள்|Address\s*Detail/i.test(txt)) addrSecY = row.yMid;
+  }
+
+  // 1. Top Card Details Table
+  let ufc = '', shop = '', memberCount = '', cardType = '';
+  for (const row of rows) {
+    if (row.yMid >= headSecY - 4) continue;
+    const lLbl = sliceRow(row, 0, 172);
+    const lVal = sliceRow(row, 172, 244);
+    const rLbl = sliceRow(row, 244, 382);
+    const rVal = sliceRow(row, 382, 474);
+    if (!ufc && /UFC|மின்னணு\s*அட்டை\s*எண்/i.test(lLbl)) ufc = lVal;
+    if (!cardType && /NFSA|அட்டை\s*வகை|Card\s*Type/i.test(lLbl)) cardType = lVal;
+    if (!shop && /கடை\s*குறியீடு|Shop\s*Code/i.test(rLbl)) shop = rVal;
+    if (!memberCount && /குடும்ப\s*உறுப்பினர்கள்|Family\s*Members/i.test(rLbl)) {
+      memberCount = (rVal.match(/\d+/) || [''])[0];
+    }
+  }
+  if (!ufc) {
+    const allTxt = rows.map(fullRowText).join(' ');
+    const mUfc = allTxt.match(/\b(33\d{10})\b/);
+    if (mUfc) ufc = mUfc[1];
+  }
+
+  // 2. Family Head Section
+  let head = '', father = '', dob = '';
+  for (const row of rows) {
+    if (row.yMid <= headSecY + 4 || row.yMid >= memSecY - 4) continue;
+    const lLbl = sliceRow(row, 0, 98);
+    const lVal = sliceRow(row, 98, 274);
+    const rLbl = sliceRow(row, 274, 380);
+    const rVal = sliceRow(row, 380, 565);
+    if (!head && /^பெயர்$|^Name$/i.test(lLbl)) head = lVal;
+    if (!father && /தந்தை|கணவர்|Father|Husband/i.test(rLbl)) father = rVal;
+    if (!dob && /பிறந்த\s*தேதி|Date\s*of\s*Birth/i.test(lLbl)) dob = formatTnpdsDateToDdMmYyyy(lVal);
+  }
+
+  // 3. Family Members Table (Head + all listed members)
+  const memberNames = [];
+  if (head) memberNames.push(head);
+  let lastMemberY = 0;
+  for (const row of rows) {
+    if (row.yMid <= memSecY + 12 || row.yMid >= addrSecY - 4) continue;
+    const serial = sliceRow(row, 30, 55);
+    const nm = sliceRow(row, 55, 268);
+    if (/^\d{1,2}$/.test(serial) && nm) {
+      if (!memberNames.includes(nm)) memberNames.push(nm);
+      lastMemberY = row.yMid;
+    } else if (!serial && nm && memberNames.length > 0 && lastMemberY > 0 && (row.yMid - lastMemberY) <= 16) {
+      // Handle wrapped 2-line member name (only if gender/DOB/relation columns are empty)
+      const rest = sliceRow(row, 268, 565);
+      if (!rest) {
+        memberNames[memberNames.length - 1] = (memberNames[memberNames.length - 1] + ' ' + nm).replace(/\s+/g, ' ').trim();
+        lastMemberY = row.yMid;
+      }
+    }
+  }
+
+  // 4. Address Section
+  let a1 = '', a2 = '', a3 = '', village = '', district = '', pincode = '';
+  for (const row of rows) {
+    if (row.yMid <= addrSecY + 4 || row.yMid >= pageH - 65) continue;
+    const lLbl = sliceRow(row, 0, 110);
+    const lVal = sliceRow(row, 110, 296);
+    const rLbl = sliceRow(row, 296, 374);
+    const rVal = sliceRow(row, 374, 565);
+    if (!a1 && /முகவரி\s*வரி\s*1|Address\s*Line\s*1/i.test(lLbl)) a1 = lVal;
+    if (!a2 && /முகவரி\s*வரி\s*2|Address\s*Line\s*2/i.test(lLbl)) a2 = lVal;
+    if (!a3 && /முகவரி\s*வரி\s*3|Address\s*Line\s*3/i.test(lLbl)) a3 = lVal;
+    if (!village && /கிராமம்|Village/i.test(lLbl)) village = lVal;
+    if (!district && /மாவட்டம்|District/i.test(rLbl)) district = rVal;
+    if (!pincode && /அஞ்சல்\s*குறியீடு|Pin\s*Code|Pincode/i.test(rLbl)) {
+      pincode = (rVal.match(/\d{6}/) || [rVal])[0];
+    }
+  }
+
+  const addrLines = [];
+  const l1 = [a1, a2].filter(Boolean).join(', ');
+  if (l1) addrLines.push(l1 + (a3 || village || district ? ',' : ''));
+  const l2Parts = [];
+  if (a3) l2Parts.push(a3);
+  if (village && village !== a3 && village !== district) l2Parts.push(village);
+  if (l2Parts.length) addrLines.push(l2Parts.join(', ') + (district || pincode ? ',' : ''));
+  const l3 = (district || '') + (pincode ? (district ? ' - ' : '') + pincode : '');
+  if (l3) addrLines.push(l3);
+
+  // 5. Year from PDF footer timestamp (fallback to current year)
+  const footerText = rows.filter(r => r.yMid > pageH - 95).map(fullRowText).join(' ');
+  const yMatch = footerText.match(/\b(20\d{2})\b/);
+  const year = yMatch ? yMatch[1] : String(new Date().getFullYear());
+
+  return {
+    head,
+    father,
+    dob,
+    card: ufc,
+    cardtype: cardType,
+    shop,
+    member_count: memberCount || (memberNames.length ? String(memberNames.length) : ''),
+    year,
+    unique: ufc,
+    address: addrLines.join('\n'),
+    members: memberNames.join('\n')
+  };
+}
+
+async function handleSmartCardTnpdsPdfUpload(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('scTnpdsPdfStatus');
+  if (!window.pdfjsLib) {
+    showToast('⚠️ PDF engine is still loading — please wait 2 seconds and try again.', '#e11d48');
+    return;
+  }
+  if (window.pdfjsLib.GlobalWorkerOptions) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = (window.location.protocol === 'file:') ? '' : './DocumentScannerPro/libs/pdf.worker.min.js';
+  }
+  if (statusEl) statusEl.innerHTML = '⏳ Reading official TNPDS PDF &amp; extracting Tamil details + photo...';
+
+  try {
+    const ab = await file.arrayBuffer();
+    const pdfDoc = await window.pdfjsLib.getDocument({ data: new Uint8Array(ab) }).promise;
+    const pdfPage = await pdfDoc.getPage(1);
+
+    const parsed = await parseTnpdsPdfPage(pdfPage);
+    const photoDataUrl = await extractTnpdsHeadPhotoFromPage(pdfPage);
+
+    const mapSet = {
+      scHead: parsed.head,
+      scFather: parsed.father,
+      scDob: parsed.dob,
+      scCard: parsed.card,
+      scCardType: parsed.cardtype,
+      scShop: parsed.shop,
+      scMemberCount: parsed.member_count,
+      scYear: parsed.year,
+      scUnique: parsed.unique,
+      scAddress: parsed.address,
+      scMembers: parsed.members
+    };
+
+    let filledCount = 0;
+    Object.entries(mapSet).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el && val) {
+        el.value = val;
+        filledCount++;
+      }
+    });
+
+    // Clear old per-character deltas since new card details were loaded
+    if (smartCardLayoutData) {
+      Object.keys(smartCardLayoutData).forEach(k => {
+        if (smartCardLayoutData[k]) {
+          delete smartCardLayoutData[k].char_deltas;
+          delete smartCardLayoutData[k].char_deltas_text;
+        }
+      });
+    }
+
+    if (photoDataUrl) {
+      await new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => { scPhotoImg = img; resolve(); };
+        img.onerror = () => resolve();
+        img.src = photoDataUrl;
+      });
+    }
+
+    refreshSmartCardPreviews();
+
+    if (filledCount === 0) {
+      if (statusEl) statusEl.innerHTML = '⚠️ Could not detect TNPDS text in this PDF (scanned image PDF?). You can fill the boxes manually below.';
+      showToast('⚠️ No digital TNPDS text found in PDF — please enter details manually.', '#f59e0b');
+    } else {
+      const photoNote = photoDataUrl ? ' + Head Photo' : '';
+      if (statusEl) {
+        statusEl.innerHTML = `✅ <strong>Auto-filled ${filledCount} fields${photoNote}!</strong> Now enter/paste <strong>QR Code manually in Box 10</strong> (all fields remain editable).`;
+      }
+      showToast(`✅ Auto-filled ${filledCount} fields${photoNote} from TNPDS PDF! Enter QR Code in Box 10.`);
+      const qrEl = document.getElementById('scQr');
+      if (qrEl && !qrEl.value.trim()) {
+        qrEl.style.borderColor = '#10b981';
+        qrEl.style.boxShadow = '0 0 0 3px rgba(16,185,129,0.28)';
+        setTimeout(() => { qrEl.style.borderColor = ''; qrEl.style.boxShadow = ''; }, 4500);
+      }
+    }
+  } catch (err) {
+    console.error('TNPDS PDF auto-fill error:', err);
+    if (statusEl) statusEl.innerHTML = '⚠️ Could not read this PDF. Please check the file or fill details manually below.';
+    showToast('⚠️ Error reading TNPDS PDF: ' + (err.message || err), '#e11d48');
+  }
 }
 
 let scMembersBulletSize = 22;
