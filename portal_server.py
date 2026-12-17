@@ -342,6 +342,49 @@ def set_user_smartcard_layout(user_id, layout_data):
     return True
 
 
+def get_user_idcard_crops(user_id):
+    uid = str(user_id or "").strip()
+    if not uid:
+        return None
+    db = read_portal_db()
+    all_crops = db.get("idCardLearnedCrops")
+    if isinstance(all_crops, dict):
+        val = all_crops.get(uid)
+        if isinstance(val, dict):
+            return val
+    return None
+
+
+def set_user_idcard_crops(user_id, crops_data):
+    uid = str(user_id or "").strip()
+    if not uid:
+        return False
+    with DB_LOCK:
+        current = {"settings": None, "users": None}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        all_crops = current.get("idCardLearnedCrops")
+        if not isinstance(all_crops, dict):
+            all_crops = {}
+        if crops_data is None:
+            all_crops.pop(uid, None)
+        elif isinstance(crops_data, dict):
+            all_crops[uid] = crops_data
+        current["idCardLearnedCrops"] = all_crops
+        tmp_path = PORTAL_DB_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PORTAL_DB_PATH)
+    schedule_cloud_db_push()
+    return True
+
+
 class PortalRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
@@ -489,7 +532,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 return
             db_data = read_portal_db()
-            db_public = {k: v for k, v in db_data.items() if k != "smartCardLayouts"}
+            db_public = {k: v for k, v in db_data.items() if k not in ("smartCardLayouts", "idCardLearnedCrops")}
             payload = json.dumps({"ok": True, "etag": db_etag, "cloudDb": get_cloud_db_public_status(), **db_public}, ensure_ascii=False).encode("utf-8")
             self._send_json_bytes(200, payload)
             return
@@ -499,6 +542,14 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             uid = (qs.get("userId", [""])[0] or "").strip()
             layout = get_user_smartcard_layout(uid)
             payload = json.dumps({"ok": True, "userId": uid, "layout": layout}, ensure_ascii=False).encode("utf-8")
+            self._send_json_bytes(200, payload)
+            return
+
+        if parsed.path == "/api/idcard/user-crops":
+            qs = parse_qs(parsed.query)
+            uid = (qs.get("userId", [""])[0] or "").strip()
+            crops = get_user_idcard_crops(uid)
+            payload = json.dumps({"ok": True, "userId": uid, "crops": crops}, ensure_ascii=False).encode("utf-8")
             self._send_json_bytes(200, payload)
             return
 
@@ -670,6 +721,24 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                     self._send_json_bytes(400, json.dumps({"ok": False, "error": "layout must be an object or null"}).encode("utf-8"))
                     return
                 set_user_smartcard_layout(uid, layout_data)
+                self._send_json_bytes(200, json.dumps({"ok": True, "userId": uid}).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/idcard/user-crops":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                uid = str(body.get("userId", "")).strip()
+                crops_data = body.get("crops", None)
+                if not uid or uid in ("guest", "demo_guest"):
+                    self._send_json_bytes(400, json.dumps({"ok": False, "error": "Valid userId required"}).encode("utf-8"))
+                    return
+                if crops_data is not None and not isinstance(crops_data, dict):
+                    self._send_json_bytes(400, json.dumps({"ok": False, "error": "crops must be an object or null"}).encode("utf-8"))
+                    return
+                set_user_idcard_crops(uid, crops_data)
                 self._send_json_bytes(200, json.dumps({"ok": True, "userId": uid}).encode("utf-8"))
             except Exception as e:
                 self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
