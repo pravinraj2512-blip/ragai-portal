@@ -3728,6 +3728,49 @@ function updateEasyUnlockUI() {
   if (bLbl) bLbl.textContent = EASY_FIELD_LABELS[easyAdjustState.backSelected] || easyAdjustState.backSelected;
   if (fSel) fSel.value = easyAdjustState.frontSelected;
   if (bSel) bSel.value = easyAdjustState.backSelected;
+  syncEasyAlignButtonsUI();
+}
+
+function syncEasyAlignButtonsUI() {
+  if (!smartCardLayoutData) return;
+  ['front', 'back'].forEach(side => {
+    const key = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+    const el = smartCardLayoutData[key];
+    const cur = (el && el.alignment) || 'left';
+    const isText = Boolean(el && el.type === 'text');
+    const pref = side === 'front' ? 'btnEasyAlignFront_' : 'btnEasyAlignBack_';
+    ['left', 'center', 'right'].forEach(a => {
+      const btn = document.getElementById(pref + a);
+      if (!btn) return;
+      const active = isText && cur === a;
+      btn.style.background = active ? '#2563eb' : '';
+      btn.style.borderColor = active ? '#60a5fa' : '';
+      btn.style.color = active ? '#ffffff' : '';
+      btn.style.opacity = isText ? '1' : '0.45';
+    });
+  });
+}
+
+function easyAlignSelected(side, align) {
+  const key = side === 'front' ? easyAdjustState.frontSelected : easyAdjustState.backSelected;
+  if (!smartCardLayoutData || !smartCardLayoutData[key]) return;
+  const el = smartCardLayoutData[key];
+  if (el.type !== 'text') {
+    showToast('ℹ️ Align works on text fields (select any text like Card Type, Card No, Name, etc.).', '#f59e0b');
+    return;
+  }
+  syncElementCoords(el);
+  const a = (align === 'center' || align === 'right') ? align : 'left';
+  // Match visible blue selection box width so Center/Right aligns cleanly inside the exact box shown on screen
+  if (a !== 'left' && key !== 'address' && key !== 'members' && el.width < 420) {
+    setElementPosAndSize(el, el.x, el.y, 420, el.height);
+  }
+  el.alignment = a;
+  syncEasyAlignButtonsUI();
+  persistSmartCardLayoutQuietly();
+  refreshSmartCardPreviews();
+  const label = (typeof EASY_FIELD_LABELS === 'object' && EASY_FIELD_LABELS[key]) || key;
+  showToast(`≡ ${label}: Aligned ${a.toUpperCase()}`);
 }
 
 function selectEasyCardItem(side, key) {
