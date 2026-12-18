@@ -3756,13 +3756,36 @@ function easyWidthSelected(side, delta) {
   if (!smartCardLayoutData || !smartCardLayoutData[key]) return;
   const el = smartCardLayoutData[key];
   syncElementCoords(el);
-  const newW = Math.max(60, Math.round(el.width + delta * 2));
-  const newH = (key === 'photo' || key === 'qr')
-    ? Math.max(60, Math.round(el.height + delta * 2))
-    : el.height;
-  setElementPosAndSize(el, el.x, el.y, newW, newH);
+  const label = (typeof EASY_FIELD_LABELS === 'object' && EASY_FIELD_LABELS[key]) || key;
+
+  if (key === 'photo') {
+    // Photo: change ONLY horizontal Width so height stays untouched
+    const newW = Math.max(60, Math.min(1200, Math.round(el.width + delta * 2)));
+    setElementPosAndSize(el, el.x, el.y, newW, el.height);
+    persistSmartCardLayoutQuietly();
+    refreshSmartCardPreviews();
+    showToast(`↔️ ${label} Width: ${newW} px`);
+    return;
+  }
+
+  if (key === 'qr') {
+    // QR Code must stay square to scan cleanly
+    const newSz = Math.max(80, Math.min(900, Math.round(el.width + delta * 2)));
+    setElementPosAndSize(el, el.x, el.y, newSz, newSz);
+    persistSmartCardLayoutQuietly();
+    refreshSmartCardPreviews();
+    showToast(`↔️ ${label} Size: ${newSz} × ${newSz} px`);
+    return;
+  }
+
+  // All Text fields (Front & Back): smoothly stretch or condense text horizontally via scale_x!
+  const step = delta >= 0 ? 0.05 : -0.05;
+  const curScaleX = Number(el.scale_x) || 1.0;
+  const nextScaleX = Math.max(0.50, Math.min(1.80, Math.round((curScaleX + step) * 100) / 100));
+  el.scale_x = nextScaleX;
   persistSmartCardLayoutQuietly();
   refreshSmartCardPreviews();
+  showToast(`↔️ ${label} Width: ${Math.round(nextScaleX * 100)}%`);
 }
 
 function easyResetSingleField(key) {
