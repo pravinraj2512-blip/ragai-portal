@@ -762,12 +762,13 @@
     ctx.fillStyle = color;
 
     const useBullets = Boolean(el.bullet_enabled);
+    const scaleX = Math.max(0.5, Math.min(2.0, Number(el.scale_x) || 1.0));
     const bulletDiameter = useBullets ? Math.max(6, Math.min(60, Number(el.bullet_size) || 22)) * scale : 0;
     const bulletRadius = bulletDiameter / 2;
     const bulletGap = useBullets ? Math.max(Math.round(10 * scale), Math.round(bulletRadius * 1.15)) : 0;
     const bulletIndent = useBullets ? Math.round(bulletDiameter + bulletGap + 2 * scale) : 0;
     const textAreaX = x0 + bulletIndent;
-    const textAreaW = Math.max(40, width - bulletIndent);
+    const textAreaW = Math.max(40, (width - bulletIndent) / scaleX);
     const bulletPrefixRe = /^\s*(?:\d+[\.\)]\s+|[•●▪\-]\s+)/;
 
     if (isLatinMode && !hasCharDeltas) {
@@ -790,10 +791,17 @@
           ctx.fill();
           ctx.restore();
         }
+        ctx.save();
+        if (scaleX !== 1.0) {
+          ctx.translate(textAreaX, 0);
+          ctx.scale(scaleX, 1);
+          ctx.translate(-textAreaX, 0);
+        }
         ctx.fillText(line, xx, yy);
         if (el.underline) {
           ctx.fillRect(xx, yy + latinPx + 1, lw, Math.max(1, Math.round(scale * 2)));
         }
+        ctx.restore();
         yy += latinPx + spacing;
       }
       ctx.restore();
@@ -885,6 +893,12 @@
         const startX = xx;
         // Baseline matches TAM003 ascent in Pillow
         const baselineY = y + Math.round(tamilPx * 0.78);
+        ctx.save();
+        if (scaleX !== 1.0) {
+          ctx.translate(textAreaX, 0);
+          ctx.scale(scaleX, 1);
+          ctx.translate(-textAreaX, 0);
+        }
         for (const [kind, val, delta] of rowRuns) {
           ctx.font = fontForKind(kind, delta);
           ctx.fillText(val, xx, baselineY);
@@ -893,6 +907,7 @@
         if (el.underline && totalW > 0) {
           ctx.fillRect(startX, baselineY + 4, totalW, Math.max(1, Math.round(scale * 2)));
         }
+        ctx.restore();
         y += tamilPx + spacing;
       }
     }
