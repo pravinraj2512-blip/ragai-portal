@@ -647,6 +647,12 @@
               <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('front', -15)">↔️ -</button>
               <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('front', 15)">↔️ +</button>
             </div>
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Align:</span>
+              <button type="button" id="btnEasyAlignFront_left" class="easy-mini-btn" onclick="easyAlignSelected('front', 'left')" title="Align Left">⬅ L</button>
+              <button type="button" id="btnEasyAlignFront_center" class="easy-mini-btn" onclick="easyAlignSelected('front', 'center')" title="Align Center">≡ C</button>
+              <button type="button" id="btnEasyAlignFront_right" class="easy-mini-btn" onclick="easyAlignSelected('front', 'right')" title="Align Right">➡ R</button>
+            </div>
             <button type="button" class="easy-mini-btn amber"
               onclick="easyResetSingleField(easyAdjustState.frontSelected)">↺ Reset</button>
             <button type="button" class="easy-mini-btn green" onclick="saveAndLockEasyCardLayout()">💾 Lock &
@@ -1083,6 +1089,12 @@
               <span class="grp-lbl">Width:</span>
               <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('back', -15)">↔️ -</button>
               <button type="button" class="easy-mini-btn" onclick="easyWidthSelected('back', 15)">↔️ +</button>
+            </div>
+            <div class="easy-pill-group">
+              <span class="grp-lbl">Align:</span>
+              <button type="button" id="btnEasyAlignBack_left" class="easy-mini-btn" onclick="easyAlignSelected('back', 'left')" title="Align Left">⬅ L</button>
+              <button type="button" id="btnEasyAlignBack_center" class="easy-mini-btn" onclick="easyAlignSelected('back', 'center')" title="Align Center">≡ C</button>
+              <button type="button" id="btnEasyAlignBack_right" class="easy-mini-btn" onclick="easyAlignSelected('back', 'right')" title="Align Right">➡ R</button>
             </div>
             <button type="button" class="easy-mini-btn amber"
               onclick="easyResetSingleField(easyAdjustState.backSelected)">↺ Reset</button>
@@ -3654,7 +3666,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=96"></script>
+  <script src="./portal-main.js?v=97"></script>
 </body>
 
 </html>
