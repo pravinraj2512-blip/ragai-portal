@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAGAI Offline Astro, Baby Naming, Numerology &amp; Jathaga Porutham Studio</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- TOP ROYAL HEADER -->
+  <header class="app-header">
+    <div class="brand-left">
+      <div class="brand-emblem">ॐ</div>
+      <div class="brand-title">
+        <h1 id="hdrCenterName">RAGAI Astro &amp; Numerology Studio</h1>
+        <p id="hdrCenterSub">Baby Naming • Chaldean Numerology • திருமணப் பொருத்தம் (10 Porutham) • Lo Shu Grid</p>
+      </div>
+    </div>
+    <div class="offline-pill">🔒 100% OFFLINE MODE • Local PC Only</div>
+  </header>
+
+  <!-- MAIN NAVIGATION TABS -->
+  <nav class="tab-nav">
+    <button type="button" class="tab-btn active" id="tabBtnBaby" onclick="switchMainTab('baby')">
+      👶 Baby Naming &amp; Numerology (குழந்தை பெயர்)
+    </button>
+    <button type="button" class="tab-btn" id="tabBtnPorutham" onclick="switchMainTab('porutham')">
+      💑 Bride &amp; Groom Jathaga Porutham (திருமணப் பொருத்தம்)
+    </button>
+    <button type="button" class="tab-btn" id="tabBtnTools" onclick="switchMainTab('tools')">
+      🏢 Business • 🚗 Vehicle • 📱 Mobile • 🔢 Lo Shu Grid
+    </button>
+    <button type="button" class="tab-btn" id="tabBtnSettings" onclick="switchMainTab('settings')">
+      🏪 Center Branding &amp; 💾 Saved History
+    </button>
+  </nav>
+
+  <!-- SHARED OFFLINE PLACES DATALIST -->
+  <datalist id="offlinePlacesDatalist"></datalist>
+
+  <main class="container">
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: BABY NAMING & CHALDEAN NUMEROLOGY                            -->
+    <!-- =================================================================== -->
+    <section id="tabPanel_baby" class="tab-panel active">
+      <div class="split-grid">
+        <!-- Left Input Column -->
+        <div>
+          <div class="card">
+            <div class="card-title">
+              <span>👶 Baby Birth Details (பிறந்த விவரம்)</span>
+              <button type="button" class="btn btn-amber btn-sm" onclick="fillDemoBaby()">✨ Sample</button>
+            </div>
+            <div class="row-2">
+              <div class="form-group">
+                <label>Date of Birth (பிறந்த தேதி)</label>
+                <input type="date" id="babyDob" class="form-input" value="2026-08-15" onchange="runBabyAnalysis()">
+              </div>
+              <div class="form-group">
+                <label>Time of Birth (பிறந்த நேரம்)</label>
+                <input type="time" id="babyTob" class="form-input" value="09:30" onchange="runBabyAnalysis()">
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Birth Place (பிறந்த ஊர் — Tamil Nadu &amp; India Cities)</label>
+              <input type="text" id="babyPlace" list="offlinePlacesDatalist" class="form-input" value="Salem" placeholder="Type city e.g. Salem, Chennai, Madurai..." onchange="runBabyAnalysis()">
+            </div>
+            <div class="row-3">
+              <div class="form-group">
+                <label>Gender (பாலினம்)</label>
+                <select id="babyGender" class="form-select" onchange="runBabyAnalysis()">
+                  <option value="B">👦 Boy (ஆண்)</option>
+                  <option value="G">👧 Girl (பெண்)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Father Initial</label>
+                <input type="text" id="babyFatherInit" class="form-input" value="P" maxlength="4" placeholder="e.g. P" oninput="runBabyAnalysis()">
+              </div>
+              <div class="form-group">
+                <label>Mother Initial (Opt)</label>
+                <input type="text" id="babyMotherInit" class="form-input" value="" maxlength="4" placeholder="e.g. A" oninput="runBabyAnalysis()">
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Parents Name / Reference (For Printable Report Header)</label>
+              <input type="text" id="babyParentsRef" class="form-input" placeholder="e.g. S/O Pravinraj & Aswini">
+            </div>
+            <button type="button" class="btn btn-royal btn-block" onclick="runBabyAnalysis()">
+              ⚡ Calculate Star, Lucky Letters &amp; Suggested Names
+            </button>
+          </div>
+
+          <!-- Live Custom Name Checker + Auto Spelling Tweaks -->
+          <div class="card">
+            <div class="card-title"><span>🔎 Check Any Custom Name + Auto Spelling Fix</span></div>
+            <div class="form-group">
+              <label>Type Any Name Parents Have in Mind (English Spelling)</label>
+              <input type="text" id="babyCustomNameInput" class="form-input" placeholder="e.g. KARTHIK, AARAV, KUNDHAVI..." oninput="runBabyCustomNameCheck()">
+            </div>
+            <div id="babyCustomCheckResult"></div>
+          </div>
+
+          <!-- Add Custom Name to Offline Library -->
+          <div class="card">
+            <div class="card-title"><span>➕ Add Your Own Name to Name Library</span></div>
+            <div class="row-2">
+              <div class="form-group">
+                <label>English Name</label>
+                <input type="text" id="addDbNameEn" class="form-input" placeholder="e.g. Iniyavan">
+              </div>
+              <div class="form-group">
+                <label>Tamil Name (தமிழ்)</label>
+                <input type="text" id="addDbNameTa" class="form-input" placeholder="e.g. இனியவன்">
+              </div>
+            </div>
+            <div class="row-2">
+              <div class="form-group">
+                <label>Style</label>
+                <select id="addDbNameStyle" class="form-select">
+                  <option value="tamil">Pure Tamil (தூய தமிழ்)</option>
+                  <option value="modern">Modern / Short</option>
+                  <option value="devotional">Devotional (ஆன்மீகம்)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Meaning (பொருள்)</label>
+                <input type="text" id="addDbNameMeaning" class="form-input" placeholder="Sweet & kind">
+              </div>
+            </div>
+            <button type="button" class="btn btn-green btn-sm btn-block" onclick="handleAddCustomBabyName()">
+              💾 Save Name to My Offline Database
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Results Column -->
+        <div>
+          <div class="action-bar">
+            <button type="button" class="btn btn-royal" onclick="exportBabyReportPDF(true)">🖨️ Print A4 Report</button>
+            <button type="button" class="btn btn-green" onclick="exportBabyReportPDF(false)">📄 Download A4 PDF</button>
+            <button type="button" class="btn btn-blue" onclick="exportBabyWhatsAppPNG()">📱 WhatsApp Image (PNG)</button>
+            <button type="button" class="btn btn-amber" onclick="saveCurrentBabyToHistory()">💾 Save Customer Record</button>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>🌟 Birth Star &amp; Chaldean Numerology Summary</span>
+              <span id="babySummaryMeta" style="font-size:12px; color:#475569;"></span>
+            </div>
+            <div id="babyAstroStatsGrid" class="stat-grid"></div>
+            <div id="babySyllablesBar" class="syllable-bar"></div>
+            <div id="babyLuckyNumbersBox"></div>
+          </div>
+
+          <!-- Shortlisted Favorite Names for Printing -->
+          <div class="card" id="babyShortlistCard" style="display:none; background:#fffbeb; border-color:#f59e0b;">
+            <div class="card-title" style="margin-bottom:6px;">
+              <span>⭐ Shortlisted Favorite Names (Will Highlight on Printable Report)</span>
+              <button type="button" class="btn btn-outline btn-sm" onclick="clearBabyShortlist()">Clear</button>
+            </div>
+            <div id="babyShortlistPills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+          </div>
+
+          <!-- Curated & Live AI Suggested Baby Names -->
+          <div class="card">
+            <div class="card-title" style="flex-wrap:wrap; gap:8px;">
+              <span>📋 Suggested Lucky Baby Names (<span id="lblBabyMatchCount">0</span> matches)</span>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="font-size:11.5px; color:#475569; font-weight:700;">Library: <strong id="lblTotalDbCount">0</strong> Names</span>
+                <button type="button" id="btnFetchAiNames" class="btn btn-royal btn-sm" onclick="fetchFreshAINamesOnline()">
+                  ✨ Fetch 30 Fresh AI Names (Online)
+                </button>
+              </div>
+            </div>
+            <div id="aiFetchStatusBar" style="display:none; margin-bottom:10px; padding:8px 11px; border-radius:9px; font-size:12px; font-weight:700; background:#eff6ff; border:1px solid #93c5fd; color:#1e3a8a;"></div>
+            <div class="row-3" style="margin-bottom:10px;">
+              <select id="babyFilterScope" class="form-select" onchange="renderBabySuggestionsTable()">
+                <option value="pada">⭐ Exact Pada Letters First</option>
+                <option value="nak">🌟 All 4 Nakshatra Letters</option>
+                <option value="all">📚 Search All Names</option>
+              </select>
+              <select id="babyFilterStyle" class="form-select" onchange="renderBabySuggestionsTable()">
+                <option value="all">All Styles (Tamil + Modern + Devotional)</option>
+                <option value="tamil">🌺 Pure Tamil (தூய தமிழ்)</option>
+                <option value="modern">✨ Modern / Short</option>
+                <option value="devotional">🕉️ Devotional (ஆன்மீகம்)</option>
+              </select>
+              <select id="babyFilterLuck" class="form-select" onchange="renderBabySuggestionsTable()">
+                <option value="lucky">⭐ Lucky &amp; Good Matches Only</option>
+                <option value="excellent">🏆 Best Excellent Matches Only</option>
+                <option value="all">Show All (Including Neutral)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <input type="text" id="babyNameSearch" class="form-input" placeholder="🔍 Filter by letter, Tamil name, or meaning..." oninput="renderBabySuggestionsTable()">
+            </div>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width:42px;">★</th>
+                    <th>Name (English &amp; தமிழ்)</th>
+                    <th>Meaning</th>
+                    <th>With Initial</th>
+                    <th>Chaldean</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody id="babySuggestionsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: BRIDE & GROOM JATHAGA PORUTHAM (திருமணப் பொருத்தம்)          -->
+    <!-- =================================================================== -->
+    <section id="tabPanel_porutham" class="tab-panel">
+      <div class="split-grid">
+        <!-- Left: Bride & Groom Inputs -->
+        <div>
+          <div class="card">
+            <div class="card-title">
+              <span>💑 திருமணப் பொருத்தம் (10 Porutham)</span>
+              <button type="button" class="btn btn-amber btn-sm" onclick="fillDemoPorutham()">✨ Sample</button>
+            </div>
+
+            <div class="mode-switch">
+              <button type="button" id="btnPorModeFull" class="btn btn-royal btn-sm" onclick="setPoruthamInputMode('full')">
+                📅 Full Birth Details
+              </button>
+              <button type="button" id="btnPorModeQuick" class="btn btn-outline btn-sm" onclick="setPoruthamInputMode('quick')">
+                ⚡ Quick Rasi &amp; Star
+              </button>
+            </div>
+
+            <!-- BRIDE SECTION -->
+            <div style="background:#fdf2f8; border:1.5px solid #f9a8d4; border-radius:11px; padding:11px; margin-bottom:11px;">
+              <div style="font-size:13px; font-weight:900; color:#9d174d; margin-bottom:7px;">👰 Bride Details (பெண் விவரம்)</div>
+              <div class="form-group">
+                <label>Bride Name (பெண் பெயர்)</label>
+                <input type="text" id="porBrideName" class="form-input" value="காவியா" placeholder="Bride Name">
+              </div>
+              <div id="porBrideFullWrap">
+                <div class="row-2">
+                  <div class="form-group">
+                    <label>Date of Birth</label>
+                    <input type="date" id="porBrideDob" class="form-input" value="1998-05-14" onchange="runPoruthamAnalysis()">
+                  </div>
+                  <div class="form-group">
+                    <label>Time of Birth</label>
+                    <input type="time" id="porBrideTob" class="form-input" value="07:45" onchange="runPoruthamAnalysis()">
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>Birth Place</label>
+                  <input type="text" id="porBridePlace" list="offlinePlacesDatalist" class="form-input" value="Salem" onchange="runPoruthamAnalysis()">
+                </div>
+              </div>
+              <div id="porBrideQuickWrap" style="display:none;">
+                <div class="row-2">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Bride Nakshatra (நட்சத்திரம்)</label>
+                    <select id="porBrideNakSel" class="form-select" onchange="onQuickPoruthamNakChange('bride')"></select>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Bride Rasi (ராசி)</label>
+                    <select id="porBrideRasiSel" class="form-select" onchange="runPoruthamAnalysis()"></select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- GROOM SECTION -->
+            <div style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:11px; padding:11px; margin-bottom:12px;">
+              <div style="font-size:13px; font-weight:900; color:#1e40af; margin-bottom:7px;">🤵 Groom Details (ஆண் விவரம்)</div>
+              <div class="form-group">
+                <label>Groom Name (ஆண் பெயர்)</label>
+                <input type="text" id="porGroomName" class="form-input" value="கார்த்திக்" placeholder="Groom Name">
+              </div>
+              <div id="porGroomFullWrap">
+                <div class="row-2">
+                  <div class="form-group">
+                    <label>Date of Birth</label>
+                    <input type="date" id="porGroomDob" class="form-input" value="1995-11-22" onchange="runPoruthamAnalysis()">
+                  </div>
+                  <div class="form-group">
+                    <label>Time of Birth</label>
+                    <input type="time" id="porGroomTob" class="form-input" value="10:15" onchange="runPoruthamAnalysis()">
+                  </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label>Birth Place</label>
+                  <input type="text" id="porGroomPlace" list="offlinePlacesDatalist" class="form-input" value="Coimbatore" onchange="runPoruthamAnalysis()">
+                </div>
+              </div>
+              <div id="porGroomQuickWrap" style="display:none;">
+                <div class="row-2">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Groom Nakshatra (நட்சத்திரம்)</label>
+                    <select id="porGroomNakSel" class="form-select" onchange="onQuickPoruthamNakChange('groom')"></select>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Groom Rasi (ராசி)</label>
+                    <select id="porGroomRasiSel" class="form-select" onchange="runPoruthamAnalysis()"></select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" class="btn btn-royal btn-block" onclick="runPoruthamAnalysis()">
+              💍 Check 10 Porutham + Dosham Match
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Porutham Results -->
+        <div>
+          <div class="action-bar">
+            <button type="button" class="btn btn-royal" onclick="exportPoruthamReportPDF(true)">🖨️ Print A4 Porutham</button>
+            <button type="button" class="btn btn-green" onclick="exportPoruthamReportPDF(false)">📄 Download A4 PDF</button>
+            <button type="button" class="btn btn-blue" onclick="exportPoruthamWhatsAppPNG()">📱 WhatsApp Image (PNG)</button>
+            <button type="button" class="btn btn-amber" onclick="saveCurrentPoruthamToHistory()">💾 Save Match Record</button>
+          </div>
+
+          <div id="porVerdictBanner" class="verdict-banner excellent"></div>
+
+          <!-- Side-by-side Rasi Charts (Full Mode) -->
+          <div id="porChartsPair" class="rasi-charts-pair" style="display:none;">
+            <div class="rasi-chart-wrap">
+              <strong id="lblPorBrideChartTitle" style="color:#9d174d; font-size:13px;">👰 Bride Rasi Chart</strong>
+              <canvas id="porBrideRasiCanvas" width="380" height="320"></canvas>
+            </div>
+            <div class="rasi-chart-wrap">
+              <strong id="lblPorGroomChartTitle" style="color:#1e40af; font-size:13px;">🤵 Groom Rasi Chart</strong>
+              <canvas id="porGroomRasiCanvas" width="380" height="320"></canvas>
+            </div>
+          </div>
+
+          <!-- Dosham & Dasa Sandhi Card (Full Mode) -->
+          <div id="porDoshamCard" class="card" style="display:none;">
+            <div class="card-title"><span>🛡️ செவ்வாய் தோஷம் • ராகு-கேது தோஷம் • தசா சந்தி</span></div>
+            <div id="porDoshamBody"></div>
+          </div>
+
+          <!-- Complete 10 Porutham Table -->
+          <div class="card">
+            <div class="card-title">
+              <span>📜 பத்து பொருத்தம் விபரம் (Traditional Tamil 10 Porutham + Nadi)</span>
+              <span id="porPairStarsMeta" style="font-size:12px; color:#475569;"></span>
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:36px;">#</th>
+                  <th>பொருத்தம் (Porutham)</th>
+                  <th style="width:130px;">நிலை (Status)</th>
+                  <th>விளக்கம் (Details)</th>
+                </tr>
+              </thead>
+              <tbody id="poruthamTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: BUSINESS NAME, VEHICLE NO., MOBILE NO. & LO SHU GRID         -->
+    <!-- =================================================================== -->
+    <section id="tabPanel_tools" class="tab-panel">
+      <div class="action-bar">
+        <button type="button" class="btn btn-royal" onclick="exportToolsReportPDF(true)">🖨️ Print Numerology A4</button>
+        <button type="button" class="btn btn-green" onclick="exportToolsReportPDF(false)">📄 Download A4 PDF</button>
+        <button type="button" class="btn btn-blue" onclick="exportToolsWhatsAppPNG()">📱 WhatsApp Image (PNG)</button>
+      </div>
+
+      <div class="split-grid">
+        <!-- Left: Owner DOB + Lo Shu Grid -->
+        <div>
+          <div class="card">
+            <div class="card-title"><span>🔢 Owner DOB &amp; Lo Shu Grid (3×3 Chart)</span></div>
+            <div class="row-2">
+              <div class="form-group">
+                <label>Owner / Person Name</label>
+                <input type="text" id="toolsOwnerName" class="form-input" value="Pravinraj" oninput="runExtraNumerologyTools()">
+              </div>
+              <div class="form-group">
+                <label>Owner Date of Birth</label>
+                <input type="date" id="toolsOwnerDob" class="form-input" value="1992-12-25" onchange="runExtraNumerologyTools()">
+              </div>
+            </div>
+            <div id="toolsOwnerSummary" class="stat-grid" style="margin-top:8px;"></div>
+            <div style="text-align:center; font-size:12.5px; font-weight:900; color:#7f1d1d; margin-top:6px;">
+              Lo Shu Grid (4-9-2 / 3-5-7 / 8-1-6)
+            </div>
+            <div id="loShuGridContainer" class="loshu-grid"></div>
+            <div id="loShuPlanesBox" style="margin-top:10px;"></div>
+            <div id="loShuMissingBox" style="margin-top:10px;"></div>
+          </div>
+        </div>
+
+        <!-- Right: Business Name, Vehicle No, Mobile No -->
+        <div>
+          <!-- Business / Shop Name -->
+          <div class="card">
+            <div class="card-title"><span>🏢 Business / Shop Name Numerology (தொழில் பெயர்)</span></div>
+            <div class="form-group">
+              <label>Enter Shop / Business / Company Name</label>
+              <input type="text" id="toolsBizName" class="form-input" value="RAGAI ONLINE SERVICES" placeholder="e.g. SRI MURUGAN TRADERS" oninput="runExtraNumerologyTools()">
+            </div>
+            <div id="toolsBizResult"></div>
+          </div>
+
+          <!-- Vehicle Number -->
+          <div class="card">
+            <div class="card-title"><span>🚗 Vehicle Number Plate Numerology (வாகன எண்)</span></div>
+            <div class="form-group">
+              <label>Enter Bike / Car Number Plate</label>
+              <input type="text" id="toolsVehNo" class="form-input" value="TN 30 CY 2512" placeholder="e.g. TN 30 AB 4567" oninput="runExtraNumerologyTools()">
+            </div>
+            <div id="toolsVehResult"></div>
+          </div>
+
+          <!-- Mobile Number -->
+          <div class="card">
+            <div class="card-title"><span>📱 Mobile Number Numerology (மொபைல் எண்)</span></div>
+            <div class="form-group">
+              <label>Enter 10-Digit Mobile Number</label>
+              <input type="text" id="toolsMobNo" class="form-input" value="9445242542" maxlength="14" placeholder="e.g. 9876543210" oninput="runExtraNumerologyTools()">
+            </div>
+            <div id="toolsMobResult"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: CENTER BRANDING & SAVED CUSTOMER HISTORY                     -->
+    <!-- =================================================================== -->
+    <section id="tabPanel_settings" class="tab-panel">
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-title"><span>🏪 Custom Center Branding (Prints on Every Report)</span></div>
+          <div class="form-group">
+            <label>Center / Studio Name</label>
+            <input type="text" id="setCenterName" class="form-input" placeholder="e.g. RAGAI E-Sevai & Astro Center">
+          </div>
+          <div class="form-group">
+            <label>Tagline (Tamil / English)</label>
+            <input type="text" id="setCenterTagline" class="form-input" placeholder="e.g. Baby Naming • Numerology • திருமணப் பொருத்தம்">
+          </div>
+          <div class="form-group">
+            <label>Center Address</label>
+            <input type="text" id="setCenterAddr" class="form-input" placeholder="e.g. Kuranguchavadi, Salem - 636004">
+          </div>
+          <div class="form-group">
+            <label>Phone / WhatsApp Number</label>
+            <input type="text" id="setCenterPhone" class="form-input" placeholder="e.g. +91 9445242542">
+          </div>
+          <button type="button" class="btn btn-green btn-block" onclick="saveCenterBranding()">
+            💾 Save Center Branding Permanently
+          </button>
+
+          <div id="localGeminiKeyCard" style="margin-top:16px; padding-top:14px; border-top:1px dashed #cbd5e1;">
+            <div style="font-size:13px; font-weight:900; color:#7f1d1d; margin-bottom:6px;">
+              ✨ Optional: Live Online AI Fresh Baby Name Finder (Google Gemini Key)
+            </div>
+            <p style="font-size:11.5px; color:#475569; margin:0 0 8px;">
+              Works 100% offline with 1,370+ built-in names. Paste a free Google Gemini API key here only if you want to click <strong>✨ Fetch 30 Fresh AI Names</strong> when using standalone offline mode on your PC.
+            </p>
+            <div class="form-group">
+              <input type="password" id="setLocalGeminiKey" class="form-input" placeholder="AIzaSy... (Free key from aistudio.google.com)">
+            </div>
+            <button type="button" class="btn btn-blue btn-sm" onclick="saveLocalGeminiApiKey()">
+              🔑 Save Local AI Key
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>💾 Saved Local Customer History (<span id="lblHistCount">0</span>)</span>
+            <button type="button" class="btn btn-danger btn-sm" onclick="clearAllCustomerHistory()">🗑️ Clear All</button>
+          </div>
+          <div class="form-group">
+            <input type="text" id="histSearchInput" class="form-input" placeholder="🔍 Search by customer name or date..." oninput="renderCustomerHistoryTable()">
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Customer / Details</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="customerHistoryTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toastBox" class="toast"></div>
+
+  <!-- SHARED PORTAL ASSETS (ZERO DUPLICATE BANDWIDTH) + ASTRO STUDIO SCRIPTS -->
+  <script src="../a4-photo-collage-studio/jspdf.umd.min.js"></script>
+  <script src="../apps-engine.js?v=90"></script>
+  <script src="./astro-numerology-engine.js?v=1"></script>
+  <script src="./baby-names-db.js?v=1"></script>
+  <script src="./app.js?v=1"></script>
+</body>
+</html>

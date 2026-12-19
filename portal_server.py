@@ -37,6 +37,11 @@ AUTO_SYNC_FILES = [
     "a4-photo-collage-studio/export.js",
     "a4-photo-collage-studio/app.js",
     "DocumentScannerPro/index.html",
+    "astro-numerology-studio/index.html",
+    "astro-numerology-studio/style.css",
+    "astro-numerology-studio/astro-numerology-engine.js",
+    "astro-numerology-studio/baby-names-db.js",
+    "astro-numerology-studio/app.js",
 ]
 
 
@@ -69,7 +74,7 @@ def sync_files_from_github():
 
 def start_cloud_github_autosync():
     # Only auto-pull from GitHub when running on Cloud (Render) so local edits on PC are never overwritten
-    if not (os.environ.get("RENDER") or os.environ.get("PORT", "8090") != "8090"):
+    if not os.environ.get("RENDER"):
         return
 
     def _loop():
@@ -385,6 +390,233 @@ def set_user_idcard_crops(user_id, crops_data):
     return True
 
 
+def _sanitize_baby_name_entry(item, default_gender="B", default_style="modern"):
+    if not isinstance(item, dict):
+        return None
+    en = str(item.get("en") or "").strip()
+    en = "".join(c for c in en if c.isalpha() or c in (" ", "-")).strip()
+    if len(en) < 2 or len(en) > 30:
+        return None
+    en = " ".join(w.capitalize() for w in en.split())
+    ta = str(item.get("ta") or en).strip()[:40]
+    g = str(item.get("g") or default_gender).strip().upper()
+    g = "G" if g == "G" else "B"
+    s = str(item.get("s") or default_style).strip().lower()
+    if s not in ("tamil", "modern", "devotional"):
+        s = "modern"
+    m = str(item.get("m") or "Auspicious Indian name").strip()[:90]
+    return {"en": en, "ta": ta, "g": g, "s": s, "m": m}
+
+
+def get_astro_shared_names():
+    db = read_portal_db()
+    arr = db.get("astroSharedBabyNames")
+    if isinstance(arr, list):
+        return arr
+    return []
+
+
+def add_astro_shared_names(items, default_gender="B", default_style="modern"):
+    if not isinstance(items, list) or not items:
+        return 0, len(get_astro_shared_names())
+    added = 0
+    total = 0
+    with DB_LOCK:
+        current = {"settings": None, "users": None}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        existing = current.get("astroSharedBabyNames")
+        if not isinstance(existing, list):
+            existing = []
+        seen = set(
+            f"{str(x.get('en', '')).lower()}|{str(x.get('g', 'B')).upper()}"
+            for x in existing if isinstance(x, dict)
+        )
+        for raw in items:
+            clean = _sanitize_baby_name_entry(raw, default_gender, default_style)
+            if not clean:
+                continue
+            key = f"{clean['en'].lower()}|{clean['g']}"
+            if key in seen:
+                continue
+            seen.add(key)
+            existing.append(clean)
+            added += 1
+        if len(existing) > 5000:
+            existing = existing[-5000:]
+        total = len(existing)
+        if added > 0:
+            current["astroSharedBabyNames"] = existing
+            tmp_path = PORTAL_DB_PATH + ".tmp"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(current, f, indent=2, ensure_ascii=False)
+            os.replace(tmp_path, PORTAL_DB_PATH)
+    if added > 0:
+        schedule_cloud_db_push()
+    return added, total
+
+
+def get_server_gemini_api_key():
+    env_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if env_key:
+        return env_key, "env"
+    db = read_portal_db()
+    secrets = db.get("serverSecrets")
+    if isinstance(secrets, dict):
+        k = str(secrets.get("geminiApiKey") or "").strip()
+        if k:
+            return k, "admin"
+    return "", "none"
+
+
+def set_server_gemini_api_key(api_key):
+    clean_key = str(api_key or "").strip()
+    with DB_LOCK:
+        current = {"settings": None, "users": None}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        secrets = current.get("serverSecrets")
+        if not isinstance(secrets, dict):
+            secrets = {}
+        if clean_key:
+            secrets["geminiApiKey"] = clean_key
+        else:
+            secrets.pop("geminiApiKey", None)
+        current["serverSecrets"] = secrets
+        tmp_path = PORTAL_DB_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PORTAL_DB_PATH)
+    schedule_cloud_db_push()
+    return True
+
+
+def verify_master_admin_password(provided_pass):
+    pw = str(provided_pass or "").strip()
+    db = read_portal_db()
+    settings = db.get("settings") if isinstance(db.get("settings"), dict) else {}
+    expected = str(settings.get("masterAdminPass") or "admin123").strip()
+    return bool(pw) and hmac.compare_digest(pw, expected)
+
+
+def fetch_ai_baby_names_from_gemini(api_key, params):
+    gender = "G" if str(params.get("gender", "B")).upper() == "G" else "B"
+    gender_word = "Baby Girl" if gender == "G" else "Baby Boy"
+    nak_en = str(params.get("nakEn") or "").strip()
+    nak_ta = str(params.get("nakTa") or "").strip()
+    pada = str(params.get("pada") or "1").strip()
+    syl_en = [str(x).strip() for x in (params.get("syllablesEn") or []) if str(x).strip()][:8]
+    syl_ta = [str(x).strip() for x in (params.get("syllablesTa") or []) if str(x).strip()][:8]
+    style = str(params.get("style") or "all").strip().lower()
+    existing = [str(x).strip() for x in (params.get("existingNames") or []) if str(x).strip()][:120]
+
+    style_desc = {
+        "tamil": "Pure Tamil (தூய தமிழ்) classic and modern Tamil names",
+        "modern": "Modern, short, trendy South Indian / Tamil baby names",
+        "devotional": "Devotional (ஆன்மீகம்) Hindu / Tamil divine baby names",
+    }.get(style, "a balanced mix of Pure Tamil, Modern South Indian, and Devotional Hindu baby names")
+
+    syl_en_str = ", ".join(syl_en) if syl_en else "A, K, S"
+    syl_ta_str = ", ".join(syl_ta) if syl_ta else ""
+    avoid_str = ", ".join(existing[:80]) if existing else "none"
+
+    prompt = (
+        f"Generate 30 authentic, fresh, meaningful Indian/Tamil {gender_word} names.\n"
+        f"Nakshatra: {nak_en} ({nak_ta}) Pada {pada}.\n"
+        f"STRICT RULE: Every English name MUST start with one of these exact starting letters/syllables: {syl_en_str}"
+        + (f" (Tamil sounds: {syl_ta_str})" if syl_ta_str else "")
+        + ".\n"
+        f"Style preference: {style_desc}.\n"
+        f"Avoid repeating these already-listed names: {avoid_str}.\n"
+        "Return ONLY a valid JSON array of objects, with NO markdown and NO extra text.\n"
+        "Each object MUST have exact keys:\n"
+        '  "en": English spelling (single word, letters only, Title Case),\n'
+        '  "ta": Accurate Tamil script spelling,\n'
+        '  "m": Short English meaning (3 to 7 words),\n'
+        '  "s": one of "tamil", "modern", or "devotional".\n'
+        "Example: [{\"en\":\"Kavin\",\"ta\":\"கவின்\",\"m\":\"Handsome and graceful\",\"s\":\"tamil\"}]"
+    )
+
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.9,
+            "responseMimeType": "application/json",
+        },
+    }
+    raw_body = json.dumps(payload).encode("utf-8")
+
+    last_err = "AI service unavailable"
+    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        req = urllib.request.Request(
+            url,
+            data=raw_body,
+            headers={"Content-Type": "application/json", "User-Agent": "RAGAI-Astro-Portal/1.0"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            cands = data.get("candidates") or []
+            if not cands:
+                last_err = "Empty response from Gemini AI"
+                continue
+            parts = ((cands[0].get("content") or {}).get("parts")) or []
+            text = "".join(str(p.get("text") or "") for p in parts).strip()
+            if not text:
+                last_err = "Blank text from Gemini AI"
+                continue
+            # Strip optional markdown code fences
+            if text.startswith("```"):
+                text = text.strip("`").strip()
+                if text.lower().startswith("json"):
+                    text = text[4:].strip()
+            arr_start = text.find("[")
+            arr_end = text.rfind("]")
+            if arr_start != -1 and arr_end > arr_start:
+                text = text[arr_start : arr_end + 1]
+            parsed_arr = json.loads(text)
+            if not isinstance(parsed_arr, list):
+                last_err = "Unexpected JSON format from AI"
+                continue
+            default_st = style if style in ("tamil", "modern", "devotional") else "modern"
+            cleaned = []
+            seen_en = set()
+            for item in parsed_arr:
+                c = _sanitize_baby_name_entry(item, gender, default_st)
+                if not c:
+                    continue
+                low = c["en"].lower()
+                if low in seen_en:
+                    continue
+                seen_en.add(low)
+                cleaned.append(c)
+            if cleaned:
+                return cleaned, model_name, ""
+            last_err = "AI returned 0 valid names"
+        except urllib.error.HTTPError as he:
+            err_body = he.read().decode("utf-8", errors="replace")
+            if he.code in (400, 401, 403):
+                return [], model_name, f"Gemini API Key rejected (HTTP {he.code}). Please verify your API Key."
+            last_err = f"HTTP {he.code}: {err_body[:160]}"
+        except Exception as ex:
+            last_err = str(ex)
+    return [], "", last_err
+
+
 class PortalRequestHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
@@ -532,8 +764,37 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 return
             db_data = read_portal_db()
-            db_public = {k: v for k, v in db_data.items() if k not in ("smartCardLayouts", "idCardLearnedCrops")}
+            db_public = {
+                k: v for k, v in db_data.items()
+                if k not in ("smartCardLayouts", "idCardLearnedCrops", "astroSharedBabyNames", "serverSecrets")
+            }
             payload = json.dumps({"ok": True, "etag": db_etag, "cloudDb": get_cloud_db_public_status(), **db_public}, ensure_ascii=False).encode("utf-8")
+            self._send_json_bytes(200, payload)
+            return
+
+        if parsed.path == "/api/astro/names":
+            names_list = get_astro_shared_names()
+            api_key, key_src = get_server_gemini_api_key()
+            payload = json.dumps(
+                {
+                    "ok": True,
+                    "names": names_list,
+                    "count": len(names_list),
+                    "aiConfigured": bool(api_key),
+                    "aiSource": key_src,
+                },
+                ensure_ascii=False,
+            ).encode("utf-8")
+            self._send_json_bytes(200, payload)
+            return
+
+        if parsed.path == "/api/astro/admin-key":
+            api_key, key_src = get_server_gemini_api_key()
+            masked = (api_key[:6] + "..." + api_key[-4:]) if len(api_key) >= 12 else ("Configured" if api_key else "")
+            payload = json.dumps(
+                {"ok": True, "configured": bool(api_key), "source": key_src, "masked": masked},
+                ensure_ascii=False,
+            ).encode("utf-8")
             self._send_json_bytes(200, payload)
             return
 
@@ -740,6 +1001,90 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                     return
                 set_user_idcard_crops(uid, crops_data)
                 self._send_json_bytes(200, json.dumps({"ok": True, "userId": uid}).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/astro/names":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                raw_items = body.get("names") if isinstance(body.get("names"), list) else ([body] if body.get("en") else [])
+                added, total = add_astro_shared_names(raw_items)
+                self._send_json_bytes(
+                    200,
+                    json.dumps({"ok": True, "added": added, "totalShared": total}, ensure_ascii=False).encode("utf-8"),
+                )
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/astro/admin-key":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not verify_master_admin_password(body.get("adminPass")):
+                    self._send_json_bytes(403, json.dumps({"ok": False, "error": "Invalid Master Admin password"}).encode("utf-8"))
+                    return
+                new_key = str(body.get("apiKey") or "").strip()
+                set_server_gemini_api_key(new_key)
+                api_key, key_src = get_server_gemini_api_key()
+                masked = (api_key[:6] + "..." + api_key[-4:]) if len(api_key) >= 12 else ("Configured" if api_key else "")
+                self._send_json_bytes(
+                    200,
+                    json.dumps({"ok": True, "configured": bool(api_key), "source": key_src, "masked": masked}).encode("utf-8"),
+                )
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/astro/fetch-ai-names":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                api_key, _ = get_server_gemini_api_key()
+                if not api_key:
+                    client_key = str(body.get("clientApiKey") or "").strip()
+                    if client_key:
+                        api_key = client_key
+                if not api_key:
+                    self._send_json_bytes(
+                        200,
+                        json.dumps(
+                            {
+                                "ok": False,
+                                "needsKey": True,
+                                "error": "Gemini AI Key is not configured yet. Master Admin can paste a free Google Gemini API key in Portal Admin Settings (or Render GEMINI_API_KEY).",
+                            },
+                            ensure_ascii=False,
+                        ).encode("utf-8"),
+                    )
+                    return
+                fetched, model_used, err_msg = fetch_ai_baby_names_from_gemini(api_key, body)
+                if not fetched:
+                    self._send_json_bytes(
+                        200,
+                        json.dumps({"ok": False, "error": err_msg or "Could not fetch names from AI"}, ensure_ascii=False).encode("utf-8"),
+                    )
+                    return
+                added, total_shared = add_astro_shared_names(
+                    fetched,
+                    default_gender=str(body.get("gender") or "B"),
+                    default_style=str(body.get("style") or "modern"),
+                )
+                self._send_json_bytes(
+                    200,
+                    json.dumps(
+                        {
+                            "ok": True,
+                            "names": fetched,
+                            "addedCount": added,
+                            "totalShared": total_shared,
+                            "model": model_used,
+                        },
+                        ensure_ascii=False,
+                    ).encode("utf-8"),
+                )
             except Exception as e:
                 self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
             return

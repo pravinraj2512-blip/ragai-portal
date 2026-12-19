@@ -3384,6 +3384,29 @@
             <button class="btn btn-primary" onclick="adminSaveBankSettings()">
               💾 Save Razorpay &amp; Bank Settings
             </button>
+
+            <!-- Card A2: Live AI Fresh Baby Name Finder (Google Gemini Key) -->
+            <div style="margin-top:18px; padding-top:16px; border-top:1px dashed #cbd5e1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                <h4 style="margin:0; font-size:14px;">🔮 Astro AI Baby Name Finder (Google Gemini Key)</h4>
+                <span id="admGeminiKeyBadge" style="font-size:11px; font-weight:900; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#92400e;">Checking...</span>
+              </div>
+              <p class="sub" style="margin-bottom:8px;">
+                Paste ONE free Google Gemini API key (from <strong>aistudio.google.com</strong>). It is stored securely on the server (never shown to users) and powers the <strong>✨ Fetch 30 Fresh AI Names</strong> button + auto-growing baby name database for all users!
+              </p>
+              <div class="form-group">
+                <label>Google Gemini API Key (Optional — 1,370+ names work even without key)</label>
+                <input type="password" id="admGeminiApiKey" class="form-input" placeholder="AIzaSyxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-success btn-sm" onclick="adminSaveGeminiApiKey(false)">
+                  🔑 Save Gemini AI Key Securely
+                </button>
+                <button class="btn btn-outline btn-sm" onclick="adminSaveGeminiApiKey(true)">
+                  🧹 Clear Key
+                </button>
+              </div>
+            </div>
           </div>
 
           <!-- Card B: Direct Bank UPI QR & Admin Password -->
@@ -3668,7 +3691,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=98"></script>
+  <script src="./portal-main.js?v=99"></script>
 </body>
 
 </html>

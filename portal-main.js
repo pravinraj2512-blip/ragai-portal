@@ -558,6 +558,19 @@ const DEFAULT_SETTINGS = {
       clickCost: 10,
       distributorCost: 5,
       retailerCost: 10
+    },
+    {
+      id: 'astro-numerology',
+      title: 'Baby Naming, Numerology & Jathaga Porutham',
+      desc: 'Chaldean Baby Names (1,370+ & Live AI), 10 Porutham Marriage Match, Sevvai Dosham, Lo Shu Grid, Business/Vehicle/Mobile Numerology & A4 PDF.',
+      icon: '🔮',
+      category: 'astro',
+      bg: '#fef3c7',
+      type: 'iframe',
+      url: './astro-numerology-studio/index.html?v=1',
+      clickCost: 15,
+      distributorCost: 15,
+      retailerCost: 25
     }
   ]
 };
@@ -1484,13 +1497,13 @@ function getAppCategoryInfo(app) {
     (app.id === 'a4-collage' || app.id === 'passport-photo') ? 'photo' :
     (app.id === 'smart-card' || app.id === 'pan-photo-sign-resizer') ? 'idcard' :
     (app.id === 'doc-scanner' || app.id === 'pdf-compressor' || app.id === 'pdf-jpg-converter' || app.id === 'pdf-editor') ? 'pdf' :
-    (app.id === 'tamil-jathagam') ? 'astro' : 'idcard'
+    (app.id === 'tamil-jathagam' || app.id === 'astro-numerology') ? 'astro' : 'idcard'
   );
   const labels = {
     photo: '📸 Photo & Studio',
     idcard: '🪪 ID & PAN Card',
     pdf: '📄 PDF & Document',
-    astro: '📜 Horoscope'
+    astro: '📜 Horoscope & Astro'
   };
   return { key: cat, label: labels[cat] || '🛠️ Online Service' };
 }
@@ -1643,6 +1656,53 @@ function getAppVisualIllustrationSvg(app) {
         <text x="39" y="42" text-anchor="middle" fill="#991b1b" font-family="Arial,sans-serif" font-size="8" font-weight="900">நவாம்சம்</text>
       </g>
       <text x="180" y="126" text-anchor="middle" fill="#881337" font-family="Arial,sans-serif" font-size="10.5" font-weight="900">✨ 2-PAGE TAMIL JATHAGAM PDF</text>
+    </svg>`;
+  }
+
+  // 4B. BABY NAMING, CHALDEAN NUMEROLOGY & 10 PORUTHAM STUDIO — Royal Maroon/Gold + Baby Names + 10 Porutham + Lo Shu Grid
+  if (id === 'astro-numerology') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gAstroNum" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#450a0a"/><stop offset="52%" stop-color="#991b1b"/><stop offset="100%" stop-color="#d97706"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gAstroNum)"/>
+      <circle cx="44" cy="30" r="40" fill="rgba(253,224,71,0.12)"/>
+      <circle cx="320" cy="122" r="46" fill="rgba(253,224,71,0.12)"/>
+      <!-- Left Card: Baby Names & Chaldean -->
+      <rect x="26" y="16" width="144" height="118" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="2.2" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.35))"/>
+      <rect x="26" y="16" width="144" height="24" rx="10" fill="#7f1d1d"/>
+      <text x="98" y="32" text-anchor="middle" fill="#fef08a" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">👶 BABY NAMES &amp; AI</text>
+      <rect x="38" y="48" width="120" height="18" rx="5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1"/>
+      <text x="98" y="60" text-anchor="middle" fill="#7f1d1d" font-family="Arial,sans-serif" font-size="9" font-weight="900">★ KAVIN • கவின் (24→6)</text>
+      <rect x="38" y="72" width="120" height="18" rx="5" fill="#ecfdf5" stroke="#10b981" stroke-width="1"/>
+      <text x="98" y="84" text-anchor="middle" fill="#065f46" font-family="Arial,sans-serif" font-size="9" font-weight="900">★ AADHIRA • ஆதிரா (32→5)</text>
+      <rect x="38" y="96" width="120" height="26" rx="6" fill="#1e3a8a"/>
+      <text x="98" y="112" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">1,370+ &amp; LIVE AI NAMES</text>
+      <!-- Right Card: 10 Porutham & Lo Shu Grid -->
+      <rect x="190" y="16" width="144" height="118" rx="10" fill="#ffffff" stroke="#f59e0b" stroke-width="2.2" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.35))"/>
+      <rect x="190" y="16" width="144" height="24" rx="10" fill="#065f46"/>
+      <text x="262" y="32" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-size="9.5" font-weight="900">💑 10 PORUTHAM • 9/10</text>
+      <!-- Mini 3x3 Lo Shu Grid -->
+      <g transform="translate(202, 48)">
+        <rect width="54" height="54" rx="4" fill="#fef3c7" stroke="#991b1b" stroke-width="1.5"/>
+        <line x1="18" y1="0" x2="18" y2="54" stroke="#991b1b" stroke-width="1"/>
+        <line x1="36" y1="0" x2="36" y2="54" stroke="#991b1b" stroke-width="1"/>
+        <line x1="0" y1="18" x2="54" y2="18" stroke="#991b1b" stroke-width="1"/>
+        <line x1="0" y1="36" x2="54" y2="36" stroke="#991b1b" stroke-width="1"/>
+        <text x="9" y="13" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">4</text>
+        <text x="27" y="13" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">9</text>
+        <text x="45" y="13" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">2</text>
+        <text x="9" y="31" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">3</text>
+        <text x="27" y="31" text-anchor="middle" fill="#b45309" font-size="8" font-weight="900">5</text>
+        <text x="45" y="31" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">7</text>
+        <text x="9" y="49" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">8</text>
+        <text x="27" y="49" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">1</text>
+        <text x="45" y="49" text-anchor="middle" fill="#7f1d1d" font-size="8" font-weight="900">6</text>
+      </g>
+      <text x="294" y="61" text-anchor="middle" fill="#065f46" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">✔ Rajju OK</text>
+      <text x="294" y="76" text-anchor="middle" fill="#065f46" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">✔ Vedhai OK</text>
+      <text x="294" y="91" text-anchor="middle" fill="#991b1b" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">Lo Shu Grid</text>
+      <text x="262" y="122" text-anchor="middle" fill="#7f1d1d" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">A4 PDF + WHATSAPP PNG</text>
     </svg>`;
   }
 
@@ -2060,7 +2120,7 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
 // =========================================================================
 function openPortalApplication(appId) {
   let app = portalSettings.apps.find(a => a.id === appId || a.type === appId);
-  if (!app && (appId === 'id-card-print-studio' || appId === 'pdf-editor')) {
+  if (!app && (appId === 'id-card-print-studio' || appId === 'pdf-editor' || appId === 'astro-numerology')) {
     app = DEFAULT_SETTINGS.apps.find(a => a.id === appId);
     if (app) portalSettings.apps.push(JSON.parse(JSON.stringify(app)));
   }
@@ -2183,6 +2243,25 @@ async function loadIframeAppReliably(frame, app) {
           if (appJs) {
             html = html.replace(/<script[^>]*src=["']app\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${appJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
           }
+        } else if (folder === 'astro-numerology-studio') {
+          const [cssText, engJs, dbJs, appJs] = await Promise.all([
+            fetchFromCdn('astro-numerology-studio/style.css'),
+            fetchFromCdn('astro-numerology-studio/astro-numerology-engine.js'),
+            fetchFromCdn('astro-numerology-studio/baby-names-db.js'),
+            fetchFromCdn('astro-numerology-studio/app.js')
+          ]);
+          if (cssText) {
+            html = html.replace(/<link[^>]*href=["']style\.css[^"']*["'][^>]*>/i, () => `<style>${cssText}</style>`);
+          }
+          if (engJs) {
+            html = html.replace(/<script[^>]*src=["']\.\/astro-numerology-engine\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${engJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+          }
+          if (dbJs) {
+            html = html.replace(/<script[^>]*src=["']\.\/baby-names-db\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${dbJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+          }
+          if (appJs) {
+            html = html.replace(/<script[^>]*src=["']\.\/app\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${appJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+          }
         }
 
         frame.srcdoc = html;
@@ -2286,7 +2365,15 @@ function attachIframePerClickHook(frame) {
         onclickAttr.includes('downloadallscans') ||
         onclickAttr.includes('exportmultipagepdf') ||
         onclickAttr.includes('printcurrentscan') ||
+        onclickAttr.includes('exportbabyreportpdf') ||
+        onclickAttr.includes('exportbabywhatsapppng') ||
+        onclickAttr.includes('exportporuthampdf') ||
+        onclickAttr.includes('exportporuthamwhatsapppng') ||
+        onclickAttr.includes('exporttoolspdf') ||
         text.includes('print to a4') ||
+        text.includes('print a4 report') ||
+        text.includes('download a4 pdf') ||
+        text.includes('whatsapp image') ||
         text.includes('save pdf') ||
         text.includes('save image') ||
         text.includes('download all') ||
@@ -11277,6 +11364,63 @@ function renderAdminBankSection() {
   if (rKey) rKey.value = portalSettings.razorpayKeyId || '';
   if (rSec) rSec.value = portalSettings.razorpayKeySecret || '';
   updateAdminRazorpayBadge();
+  loadAdminGeminiKeyStatus();
+}
+
+async function loadAdminGeminiKeyStatus() {
+  const badge = document.getElementById('admGeminiKeyBadge');
+  const inp = document.getElementById('admGeminiApiKey');
+  if (!badge) return;
+  if (!window.location.protocol.startsWith('http')) {
+    badge.textContent = 'OFFLINE MODE';
+    badge.style.background = '#e2e8f0';
+    badge.style.color = '#475569';
+    return;
+  }
+  try {
+    const r = await fetch('./api/astro/admin-key', { cache: 'no-store' });
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && d.configured) {
+      badge.textContent = `✅ ACTIVE (${d.source === 'env' ? 'Render Env' : d.masked || 'Saved'})`;
+      badge.style.background = '#dcfce7';
+      badge.style.color = '#166534';
+      if (inp && !inp.value) inp.placeholder = `Saved (${d.masked || 'Active'}) — enter new key to replace`;
+    } else {
+      badge.textContent = '⚠️ NOT SET';
+      badge.style.background = '#fef3c7';
+      badge.style.color = '#92400e';
+    }
+  } catch (e) {}
+}
+
+async function adminSaveGeminiApiKey(clearKey = false) {
+  const inp = document.getElementById('admGeminiApiKey');
+  const keyVal = clearKey ? '' : ((inp && inp.value) || '').trim();
+  if (!clearKey && !keyVal) {
+    showToast('⚠️ Please paste your Google Gemini API Key first.', '#f59e0b');
+    return;
+  }
+  try {
+    const resp = await fetch('./api/astro/admin-key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        adminPass: portalSettings.masterAdminPass || 'admin123',
+        apiKey: keyVal
+      })
+    });
+    const d = await resp.json();
+    if (!resp.ok || !d.ok) {
+      showToast('❌ ' + ((d && d.error) || 'Failed to save Gemini API key'), '#e11d48');
+      return;
+    }
+    if (inp) inp.value = '';
+    loadAdminGeminiKeyStatus();
+    showToast(clearKey ? '🧹 Cleared Gemini AI API key.' : '✨ Gemini AI API Key saved securely on server! Live AI Baby Name Finder is NOW ACTIVE for all users.');
+  } catch (e) {
+    showToast('❌ Server unreachable while saving API key.', '#e11d48');
+  }
 }
 
 function adminUploadCustomQr(inputEl) {
