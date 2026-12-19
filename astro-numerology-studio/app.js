@@ -10,10 +10,10 @@
   const STORAGE_LOCAL_GEMINI_KEY = 'ragai_offline_astro_gemini_key_v1';
 
   const DEFAULT_BRANDING = {
-    name: 'RAGAI Astro & Numerology Studio',
+    name: 'Astro & Numerology Studio',
     tagline: 'Baby Naming • Chaldean Numerology • திருமணப் பொருத்தம்',
-    address: 'Kuranguchavadi, Salem - 636004',
-    phone: '+91 9445242542'
+    address: '',
+    phone: ''
   };
 
   function isPortalServerMode() {
@@ -92,7 +92,7 @@
     const h1 = document.getElementById('hdrCenterName');
     const sub = document.getElementById('hdrCenterSub');
     if (h1) h1.textContent = branding.name || DEFAULT_BRANDING.name;
-    if (sub) sub.textContent = `${branding.tagline} • ${branding.address} • ${branding.phone}`;
+    if (sub) sub.textContent = [branding.tagline, branding.address, branding.phone].filter(Boolean).join(' • ');
     const i1 = document.getElementById('setCenterName');
     const i2 = document.getElementById('setCenterTagline');
     const i3 = document.getElementById('setCenterAddr');
@@ -107,8 +107,8 @@
     branding = {
       name: (document.getElementById('setCenterName')?.value || '').trim() || DEFAULT_BRANDING.name,
       tagline: (document.getElementById('setCenterTagline')?.value || '').trim() || DEFAULT_BRANDING.tagline,
-      address: (document.getElementById('setCenterAddr')?.value || '').trim() || DEFAULT_BRANDING.address,
-      phone: (document.getElementById('setCenterPhone')?.value || '').trim() || DEFAULT_BRANDING.phone
+      address: (document.getElementById('setCenterAddr')?.value || '').trim(),
+      phone: (document.getElementById('setCenterPhone')?.value || '').trim()
     };
     try { localStorage.setItem(STORAGE_BRANDING, JSON.stringify(branding)); } catch (e) {}
     applyBrandingToUI();
@@ -175,7 +175,7 @@
     document.getElementById('babyGender').value = 'B';
     document.getElementById('babyFatherInit').value = 'P';
     document.getElementById('babyMotherInit').value = '';
-    document.getElementById('babyParentsRef').value = 'S/O Pravinraj & Aswini';
+    document.getElementById('babyParentsRef').value = 'S/O Karthik & Divya';
     document.getElementById('babyCustomNameInput').value = 'KARTHIK';
     runBabyAnalysis();
     showToast('✨ Loaded sample baby birth details!');
@@ -842,7 +842,7 @@
   window.runExtraNumerologyTools = function () {
     const E = ENG();
     const ownerName = (document.getElementById('toolsOwnerName')?.value || 'Owner').trim();
-    const dob = document.getElementById('toolsOwnerDob')?.value || '1992-12-25';
+    const dob = document.getElementById('toolsOwnerDob')?.value || '1995-06-15';
     const bizName = (document.getElementById('toolsBizName')?.value || '').trim();
     const vehNo   = (document.getElementById('toolsVehNo')?.value || '').trim();
     const mobNo   = (document.getElementById('toolsMobNo')?.value || '').trim();
@@ -916,7 +916,7 @@
     const vehEl = document.getElementById('toolsVehResult');
     if (vehEl) {
       if (!vehRes) {
-        vehEl.innerHTML = `<div style="font-size:12px; color:#64748b;">Enter a vehicle number plate (e.g. TN 30 CY 2512).</div>`;
+        vehEl.innerHTML = `<div style="font-size:12px; color:#64748b;">Enter a vehicle number plate (e.g. TN 01 AB 4567).</div>`;
       } else {
         vehEl.innerHTML = `
           <div class="row-2">
@@ -1004,7 +1004,7 @@
     ctx.strokeRect(34, H - 76, W - 68, 42);
     ctx.fillStyle = '#7f1d1d';
     ctx.font = '800 16px "Nirmala UI", "NotoSansTamilLocal", Arial, sans-serif';
-    ctx.fillText(`${branding.name} • ${branding.address} • ${branding.phone}`, W / 2, H - 55);
+    ctx.fillText([branding.name || DEFAULT_BRANDING.name, branding.address, branding.phone].filter(Boolean).join(' • '), W / 2, H - 55);
 
     return { canvas: c, ctx };
   }
@@ -1468,8 +1468,8 @@
     if (isEmbeddedInPortalIframe()) {
       const localKeyBox = document.getElementById('localGeminiKeyCard');
       if (localKeyBox) localKeyBox.style.display = 'none';
-      const topbar = document.querySelector('.topbar');
-      if (topbar) topbar.style.display = 'none';
+      const hdr = document.querySelector('.app-header');
+      if (hdr) hdr.style.display = 'none';
     } else {
       const keyInp = document.getElementById('setLocalGeminiKey');
       if (keyInp) {
