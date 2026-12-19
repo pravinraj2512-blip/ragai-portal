@@ -2206,7 +2206,7 @@ async function loadIframeAppReliably(frame, app) {
       }
 
       // If Render has not been redeployed yet and returns 404, seamlessly hydrate from jsDelivr CDN (fast & unblocked on Jio/Airtel/India) with GitHub Raw backup
-      const relPath = app.url.replace(/^\.\//, '');
+      const relPath = app.url.replace(/^\.\//, '').split('?')[0];
       const folder = relPath.split('/')[0];
       const cdnBases = [
         'https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main',
@@ -2251,16 +2251,17 @@ async function loadIframeAppReliably(frame, app) {
             fetchFromCdn('astro-numerology-studio/app.js')
           ]);
           if (cssText) {
-            html = html.replace(/<link[^>]*href=["']style\.css[^"']*["'][^>]*>/i, () => `<style>${cssText}</style>`);
+            const fixedCss = cssText.replace(/\.\.\/FamilyCardIDGenerator_V15_9_FIXED/g, new URL('./FamilyCardIDGenerator_V15_9_FIXED', window.location.href).href);
+            html = html.replace(/<link[^>]*href=["'](?:\.\/)?style\.css[^"']*["'][^>]*>/i, () => `<style>${fixedCss}</style>`);
           }
           if (engJs) {
-            html = html.replace(/<script[^>]*src=["']\.\/astro-numerology-engine\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${engJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+            html = html.replace(/<script[^>]*src=["'](?:\.\/)?astro-numerology-engine\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${engJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
           }
           if (dbJs) {
-            html = html.replace(/<script[^>]*src=["']\.\/baby-names-db\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${dbJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+            html = html.replace(/<script[^>]*src=["'](?:\.\/)?baby-names-db\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${dbJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
           }
           if (appJs) {
-            html = html.replace(/<script[^>]*src=["']\.\/app\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${appJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
+            html = html.replace(/<script[^>]*src=["'](?:\.\/)?app\.js[^"']*["'][^>]*><\/script>/i, () => `<script>${appJs.replace(/<\/script>/gi, '<\\/script>')}<\/script>`);
           }
         }
 
