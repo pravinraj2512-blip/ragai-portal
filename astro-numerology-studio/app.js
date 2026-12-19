@@ -62,7 +62,14 @@
   function loadBranding() {
     try {
       const raw = localStorage.getItem(STORAGE_BRANDING);
-      if (raw) return Object.assign({}, DEFAULT_BRANDING, JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && (String(parsed.address || '').includes('Kuranguchavadi') || String(parsed.phone || '').includes('9445242542'))) {
+          localStorage.removeItem(STORAGE_BRANDING);
+        } else {
+          return Object.assign({}, DEFAULT_BRANDING, parsed);
+        }
+      }
     } catch (e) {}
     // If embedded inside RAGAI Portal & user hasn't saved custom Astro branding yet, inherit logged-in shop details
     try {

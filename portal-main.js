@@ -567,7 +567,7 @@ const DEFAULT_SETTINGS = {
       category: 'astro',
       bg: '#fef3c7',
       type: 'iframe',
-      url: './astro-numerology-studio/index.html?v=2',
+      url: './astro-numerology-studio/index.html?v=3',
       clickCost: 15,
       distributorCost: 15,
       retailerCost: 25
@@ -638,9 +638,10 @@ function loadPortalSettings() {
         if (existingIdx === -1) {
           mergedApps.push(JSON.parse(JSON.stringify(defApp)));
         } else {
-          // Ensure canonical id and type are always up-to-date
+          // Ensure canonical id, type, and built-in iframe url are always up-to-date
           mergedApps[existingIdx].id = defApp.id;
           mergedApps[existingIdx].type = defApp.type;
+          if (defApp.url) mergedApps[existingIdx].url = defApp.url;
         }
       });
       return Object.assign({}, DEFAULT_SETTINGS, parsed, {
@@ -2205,18 +2206,25 @@ async function loadIframeAppReliably(frame, app) {
         return;
       }
 
-      // If Render has not been redeployed yet and returns 404, seamlessly hydrate from jsDelivr CDN (fast & unblocked on Jio/Airtel/India) with GitHub Raw backup
+      // If Render has not been redeployed yet and returns 404, seamlessly hydrate from GitHub Raw / jsDelivr CDN
       const relPath = app.url.replace(/^\.\//, '').split('?')[0];
       const folder = relPath.split('/')[0];
-      const cdnBases = [
-        'https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main',
-        'https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main'
-      ];
+      const bust = 'v=102';
+      const cdnBases = (folder === 'astro-numerology-studio')
+        ? [
+            'https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main',
+            'https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main'
+          ]
+        : [
+            'https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main',
+            'https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main'
+          ];
 
       async function fetchFromCdn(subPath) {
         for (const base of cdnBases) {
           try {
-            const r = await fetch(`${base}/${subPath}`);
+            const sep = base.includes('raw.githubusercontent.com') ? ('?' + bust) : '';
+            const r = await fetch(`${base}/${subPath}${sep}`, { cache: 'no-store' });
             if (r.ok) return await r.text();
           } catch (err) {}
         }
