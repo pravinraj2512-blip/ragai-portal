@@ -438,8 +438,8 @@ const DEFAULT_SETTINGS = {
   requireActivePlan: false,
   enableDemoPreview: true,
   monthlyPlanFee: 100,
-  quarterlyPlanFee: 250,
-  yearlyPlanFee: 1000,
+  quarterlyPlanFee: 225,
+  yearlyPlanFee: 800,
   monthlyBonusCredits: 0,
   yearlyBonusCredits: 0,
   razorpayKeyId: '',
@@ -805,8 +805,8 @@ function renderBankQrOrCustomImage(canvasId, imgId, amount) {
 
 function getPlanMeta(planType) {
   const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
-  const qFee = Number(portalSettings.quarterlyPlanFee ?? 250);
-  const yFee = Number(portalSettings.yearlyPlanFee ?? 1000);
+  const qFee = Number(portalSettings.quarterlyPlanFee ?? 225);
+  const yFee = Number(portalSettings.yearlyPlanFee ?? 800);
   if (planType === 'yearly') {
     return { key: 'yearly', fee: yFee, days: 365, roleUpgrade: 'distributor', label: 'Distributor Yearly Unlimited (365 Days)' };
   }
@@ -859,8 +859,8 @@ function syncPaymentModeVisibility() {
 
 function refreshRegistrationPricingAndQR() {
   const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
-  const qFee = Number(portalSettings.quarterlyPlanFee ?? 250);
-  const yFee = Number(portalSettings.yearlyPlanFee ?? 1000);
+  const qFee = Number(portalSettings.quarterlyPlanFee ?? 225);
+  const yFee = Number(portalSettings.yearlyPlanFee ?? 800);
   const minW = Number(portalSettings.minWalletLoad ?? 100);
 
   const elM = document.getElementById('lblRegMonthlyFee');
@@ -10253,8 +10253,8 @@ function openPlanSubscriptionModal() {
   }
 
   const mFee = Number(portalSettings.monthlyPlanFee ?? 100);
-  const qFee = Number(portalSettings.quarterlyPlanFee ?? 250);
-  const yFee = Number(portalSettings.yearlyPlanFee ?? 1000);
+  const qFee = Number(portalSettings.quarterlyPlanFee ?? 225);
+  const yFee = Number(portalSettings.yearlyPlanFee ?? 800);
 
   const elM = document.getElementById('lblModalMonthlyFee');
   const elQ = document.getElementById('lblModalQuarterlyFee');
