@@ -1757,12 +1757,21 @@ body.low-wallet-demo-mode .pan-demo-wm-wrap canvas {
 }
 .pdf-ed-stage {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 20px;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  min-height: 58vh;
+  flex-direction: column;
+  align-items: safe center;
+  justify-content: flex-start;
+  border-radius: 0;
+}
+.pdf-ed-stage #pdfEdCanvasWrap {
+  flex-shrink: 0;
+  margin: 0 auto !important;
+}
+.pdf-ed-stage canvas {
+  max-width: none;
 }
 .pdf-ed-dropzone {
   margin: auto;
