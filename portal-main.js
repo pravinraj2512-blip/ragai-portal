@@ -497,7 +497,7 @@ const DEFAULT_SETTINGS = {
       icon: '📄',
       bg: '#ede9fe',
       type: 'iframe',
-      url: './DocumentScannerPro/index.html?v=73',
+      url: './DocumentScannerPro/index.html?v=74',
       distributorCost: 5,
       retailerCost: 10
     },

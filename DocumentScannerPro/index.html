@@ -1678,6 +1678,7 @@
         offCtx.restore();
 
         doc.color = offCanvas.toDataURL('image/png');
+        doc._processedCache = null;
 
         doc.transform = { angle: 0.0, skewX: 0.0, skewY: 0.0, flipH: false, flipV: false };
         document.getElementById('sliderAngle').value = 0.0;
@@ -2031,6 +2032,7 @@
 
       const croppedDataUrl = offCanvas.toDataURL('image/png');
       doc.color = croppedDataUrl;
+      doc._processedCache = null;
       doc.res = `${targetW} × ${targetH} px`;
 
       renderDocList();
@@ -2152,22 +2154,104 @@
       }
     }
 
-    // 11. 90° ROTATE
-    function rotateDoc(deg) {
-      if (activeDocIndex < 0 || activeDocIndex >= documents.length) return;
-      const doc = documents[activeDocIndex];
-      doc.rotation = ((doc.rotation || 0) + deg) % 360;
+    // 11. TRUE PIXEL 90° ROTATE (Persists across Crop, Edit, Sliders, Print, PDF & Download!)
+    function rotateImageDataUrlExact(srcUrl, deg) {
+      return new Promise((resolve) => {
+        if (!srcUrl) { resolve({ url: srcUrl, width: 0, height: 0 }); return; }
+        const norm = ((deg % 360) + 360) % 360;
+        if (norm === 0) { resolve({ url: srcUrl, width: 0, height: 0 }); return; }
+        const img = new Image();
+        img.onload = function() {
+          const w = img.naturalWidth || img.width;
+          const h = img.naturalHeight || img.height;
+          if (!w || !h) { resolve({ url: srcUrl, width: 0, height: 0 }); return; }
+          const swap = (norm === 90 || norm === 270);
+          const c = document.createElement('canvas');
+          c.width = swap ? h : w;
+          c.height = swap ? w : h;
+          const ctx = c.getContext('2d');
+          ctx.translate(c.width / 2, c.height / 2);
+          ctx.rotate((norm * Math.PI) / 180);
+          ctx.drawImage(img, -w / 2, -h / 2);
+          resolve({ url: c.toDataURL('image/png'), width: c.width, height: c.height });
+        };
+        img.onerror = function() { resolve({ url: srcUrl, width: 0, height: 0 }); };
+        img.src = srcUrl;
+      });
+    }
 
-      if (applyToAllPages && documents.length > 1) {
-        documents.forEach((d, idx) => {
-          if (idx !== activeDocIndex) {
-            d.rotation = doc.rotation;
-          }
-        });
-        renderDocList();
+    function rotateCornersNormalized(corners, deg) {
+      if (!corners) return null;
+      const norm = ((deg % 360) + 360) % 360;
+      const rotPt = (p) => {
+        if (norm === 90)  return { x: 1 - p.y, y: p.x };
+        if (norm === 180) return { x: 1 - p.x, y: 1 - p.y };
+        if (norm === 270) return { x: p.y, y: 1 - p.x };
+        return { x: p.x, y: p.y };
+      };
+      if (norm === 90) {
+        return { tl: rotPt(corners.bl), tr: rotPt(corners.tl), br: rotPt(corners.tr), bl: rotPt(corners.br) };
       }
+      if (norm === 180) {
+        return { tl: rotPt(corners.br), tr: rotPt(corners.bl), br: rotPt(corners.tl), bl: rotPt(corners.tr) };
+      }
+      if (norm === 270) {
+        return { tl: rotPt(corners.tr), tr: rotPt(corners.br), br: rotPt(corners.bl), bl: rotPt(corners.tl) };
+      }
+      return corners;
+    }
 
-      loadAndRenderActiveDocument();
+    async function physicallyRotateDocument(doc, deg) {
+      const sameSource = (doc.color === doc.raw);
+      const rotRaw = await rotateImageDataUrlExact(doc.raw, deg);
+      let rotColor = rotRaw;
+      if (!sameSource && doc.color) {
+        rotColor = await rotateImageDataUrlExact(doc.color, deg);
+      }
+      doc.raw = rotRaw.url || doc.raw;
+      doc.color = rotColor.url || doc.color;
+      doc.rotation = 0;
+      doc._processedCache = null;
+      if (doc.corners) {
+        doc.corners = rotateCornersNormalized(doc.corners, deg);
+      }
+      const outW = rotColor.width || rotRaw.width;
+      const outH = rotColor.height || rotRaw.height;
+      if (outW && outH) {
+        doc.res = `${outW} × ${outH} px`;
+      }
+    }
+
+    let isRotatingNow = false;
+    async function rotateDoc(deg) {
+      if (isRotatingNow || activeDocIndex < 0 || activeDocIndex >= documents.length) return;
+      isRotatingNow = true;
+      try {
+        const doc = documents[activeDocIndex];
+        await physicallyRotateDocument(doc, deg);
+
+        if (applyToAllPages && documents.length > 1) {
+          for (let idx = 0; idx < documents.length; idx++) {
+            if (idx !== activeDocIndex) {
+              await physicallyRotateDocument(documents[idx], deg);
+            }
+          }
+        }
+
+        renderDocList();
+        if (isCornerAdjustMode) {
+          const rawImg = document.getElementById('rawStageImg');
+          rawImg.onload = () => {
+            setTimeout(initCornerPinsForCurrentDoc, 40);
+          };
+          rawImg.src = doc.raw;
+        } else {
+          loadAndRenderActiveDocument();
+        }
+        showToast("↻ Rotated 90° (Locked for Editing, Print & Download!)");
+      } finally {
+        isRotatingNow = false;
+      }
     }
 
     // 12. ZOOM
@@ -2592,10 +2676,12 @@
           try {
             const srcW = exportImg.naturalWidth || exportImg.width;
             const srcH = exportImg.naturalHeight || exportImg.height;
+            const rot90 = (((doc.rotation || 0) % 360) + 360) % 360;
+            const swapWH = (rot90 === 90 || rot90 === 270);
 
             const exportCanvas = document.createElement('canvas');
-            exportCanvas.width = srcW;
-            exportCanvas.height = srcH;
+            exportCanvas.width = swapWH ? srcH : srcW;
+            exportCanvas.height = swapWH ? srcW : srcH;
             const expCtx = exportCanvas.getContext('2d');
             expCtx.imageSmoothingEnabled = true;
             expCtx.imageSmoothingQuality = 'high';
@@ -2615,9 +2701,13 @@
 
             expCtx.filter = `contrast(${contrast.toFixed(2)}) brightness(${(brightness * exposure).toFixed(2)}) saturate(${sat.toFixed(2)})`;
 
-            // Apply Transform Matrix (Angle, Skew, Flips) - Strictly NO Grids
+            // Apply Transform Matrix (90° Rotation + Fine Angle, Skew, Flips) - Strictly NO Grids
             expCtx.save();
-            expCtx.translate(srcW / 2, srcH / 2);
+            expCtx.translate(exportCanvas.width / 2, exportCanvas.height / 2);
+
+            if (rot90 !== 0) {
+              expCtx.rotate((rot90 * Math.PI) / 180.0);
+            }
 
             const rad = ((doc.transform?.angle || 0.0) * Math.PI) / 180.0;
             expCtx.rotate(rad);
