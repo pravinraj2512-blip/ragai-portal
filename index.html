@@ -2208,7 +2208,7 @@
             <strong style="font-size:12px; color:#0f172a;">3. ✨ Brightness &amp; Contrast</strong>
             <button type="button" class="q-btn" onclick="resetIdCardEnhancements()">↺ Reset</button>
           </div>
-          <input type="hidden" id="idCardBorderMode" value="corner_marks_only">
+          <input type="hidden" id="idCardBorderMode" value="none">
           <input type="checkbox" id="chkIdMirrorPrint" style="display:none;">
 
           <!-- Whole Card Sliders -->
@@ -2334,8 +2334,15 @@
             </div>
           </div>
 
-          <!-- DIE-CUTTER ANTI-WHITE-EDGE COLOR BLEED & BACK ALIGNMENT (PREVENTS WHITE LINE WHEN CUTTING!) -->
+          <!-- OPTIONAL CUTTING MARKS, DIE-CUTTER ANTI-WHITE-EDGE BLEED & BACK ALIGNMENT -->
           <div style="background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:9px; padding:8px 10px; margin-top:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:7px; padding-bottom:6px; border-bottom:1px dashed #a7f3d0;">
+              <label style="display:flex; align-items:center; gap:7px; font-size:11.5px; font-weight:800; color:#065f46; margin:0; cursor:pointer;">
+                <input type="checkbox" id="chkIdCuttingMarks" onchange="onIdCuttingMarksToggle()" style="width:15px; height:15px; accent-color:#059669; cursor:pointer;">
+                <span>✂️ Print Cutting Marks / Scissor Guides (Optional)</span>
+              </label>
+              <span id="lblIdCutMarksStatus" style="font-size:10.5px; font-weight:800; color:#64748b;">OFF (Clean Card)</span>
+            </div>
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
               <label style="font-size:11.5px; font-weight:800; color:#065f46; margin:0;">
                 🛡️ Die-Cutter Anti-White-Edge Bleed (Optional):
@@ -3693,7 +3700,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=102"></script>
+  <script src="./portal-main.js?v=103"></script>
 </body>
 
 </html>

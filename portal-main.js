@@ -8228,8 +8228,25 @@ function resetIdCardEnhancements() {
   // Keep Optional Photo Brightening OFF by default when resetting!
   resetIdPhotoZoneForNewCard();
   const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_double_sided';
-  document.getElementById('idCardBorderMode').value = (mode === 'pvc_direct_cr80') ? 'none' : 'corner_marks_only';
+  const showCutMarks = Boolean(document.getElementById('chkIdCuttingMarks')?.checked);
+  document.getElementById('idCardBorderMode').value = (mode === 'pvc_direct_cr80' || !showCutMarks) ? 'none' : 'corner_marks_only';
   document.getElementById('chkIdMirrorPrint').checked = false;
+  refreshIdCardStudioPreview();
+}
+
+function onIdCuttingMarksToggle() {
+  const chk = document.getElementById('chkIdCuttingMarks');
+  const lbl = document.getElementById('lblIdCutMarksStatus');
+  const borderEl = document.getElementById('idCardBorderMode');
+  const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_double_sided';
+  const isOn = Boolean(chk && chk.checked);
+  if (lbl) {
+    lbl.textContent = isOn ? 'ON ✓' : 'OFF (Clean Card)';
+    lbl.style.color = isOn ? '#059669' : '#64748b';
+  }
+  if (borderEl) {
+    borderEl.value = (isOn && mode !== 'pvc_direct_cr80') ? 'corner_marks_only' : 'none';
+  }
   refreshIdCardStudioPreview();
 }
 
@@ -8550,10 +8567,11 @@ function onIdCardPrintModeChange() {
   if (subPvc) subPvc.style.display = (mode === 'pvc_direct_cr80') ? 'block' : 'none';
   if (subA4) subA4.style.display = (mode === 'a4_double_sided' || mode === 'a4_sheet') ? 'block' : 'none';
 
-  // For Direct PVC Card, use no border (full bleed); for 4x6 and A4 paper, use Corner Crop Marks Only (no border touching card)
+  // Respect the optional Cutting Marks checkbox (OFF by default; never force marks on Direct PVC Card)
   const borderEl = document.getElementById('idCardBorderMode');
+  const showCutMarks = Boolean(document.getElementById('chkIdCuttingMarks')?.checked);
   if (borderEl) {
-    borderEl.value = (mode === 'pvc_direct_cr80') ? 'none' : 'corner_marks_only';
+    borderEl.value = (mode === 'pvc_direct_cr80' || !showCutMarks) ? 'none' : 'corner_marks_only';
   }
 
   refreshIdCardStudioPreview();
@@ -9717,7 +9735,8 @@ function refreshIdCardStudioPreview() {
 
   const foldMode = document.getElementById('id6x4FoldMode')?.value || 'standard_gap';
   const sidesToPrint = document.getElementById('idSidesToPrint')?.value || 'both';
-  const borderMode = document.getElementById('idCardBorderMode')?.value || 'thin_border_marks';
+  const showCutMarks = Boolean(document.getElementById('chkIdCuttingMarks')?.checked);
+  const borderMode = (mode === 'pvc_direct_cr80' || !showCutMarks) ? 'none' : (document.getElementById('idCardBorderMode')?.value || 'corner_marks_only');
   const mirrorMode = !!document.getElementById('chkIdMirrorPrint')?.checked;
 
   const mainCanvas = document.getElementById('idCardMainSheetCanvas');
@@ -9834,71 +9853,73 @@ function refreshIdCardStudioPreview() {
       drawCardWithGuidesOnSheet(ctx, pair.frontCanvas, startX, topSlotY, cardW, cardH, 'bleed_only', false);
       drawCardWithGuidesOnSheet(ctx, pair.backCanvas, startX, botSlotY, cardW, cardH, 'bleed_only', false);
 
-      // CHOICE A SCISSOR CUT GUIDES (ALWAYS DRAWN LAST — IN FRONT OF CARDS & BLEED!):
+      // OPTIONAL CHOICE A SCISSOR CUT GUIDES (ONLY drawn when user enables Cutting Marks checkbox!):
       // 1) High-contrast crisp dotted border (• • • •) around BOTH Front & Back at exact 85.6 x 54.0 mm
       // 2) Full edge-to-edge dotted scissor entry lines from all 4 edges of the 4x6 paper!
-      ctx.save();
-      const edgePad = 24;
-      const rightX = startX + cardW;
-      const topEndY = topSlotY + cardH;
-      const botEndY = botSlotY + cardH;
+      if (showCutMarks) {
+        ctx.save();
+        const edgePad = 24;
+        const rightX = startX + cardW;
+        const topEndY = topSlotY + cardH;
+        const botEndY = botSlotY + cardH;
 
-      // Helper to stroke crisp round dots (• • • •) with subtle white halo so they are 100% visible over dark/colored edges & bleed!
-      const strokeHighContrastDots = (drawPathsFn, dotSize, dotGap, withWhiteHalo) => {
-        ctx.lineCap = 'round';
-        ctx.setLineDash([1, dotGap]);
-        if (withWhiteHalo) {
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-          ctx.lineWidth = dotSize + 3.5;
+        // Helper to stroke crisp round dots (• • • •) with subtle white halo so they are 100% visible over dark/colored edges & bleed!
+        const strokeHighContrastDots = (drawPathsFn, dotSize, dotGap, withWhiteHalo) => {
+          ctx.lineCap = 'round';
+          ctx.setLineDash([1, dotGap]);
+          if (withWhiteHalo) {
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.lineWidth = dotSize + 3.5;
+            drawPathsFn();
+          }
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = dotSize;
           drawPathsFn();
-        }
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = dotSize;
-        drawPathsFn();
-      };
+        };
 
-      // Step 1: Full edge-to-edge dotted scissor entry lines extending to all 4 edges of the 4x6 paper
-      strokeHighContrastDots(() => {
-        ctx.beginPath();
-        // 2 Vertical entry lines (top margin -> gap -> bottom margin)
-        ctx.moveTo(startX, edgePad); ctx.lineTo(startX, topSlotY - 8);
-        ctx.moveTo(rightX, edgePad); ctx.lineTo(rightX, topSlotY - 8);
-        ctx.moveTo(startX, topEndY + 8); ctx.lineTo(startX, botSlotY - 8);
-        ctx.moveTo(rightX, topEndY + 8); ctx.lineTo(rightX, botSlotY - 8);
-        ctx.moveTo(startX, botEndY + 8); ctx.lineTo(startX, portraitH - edgePad);
-        ctx.moveTo(rightX, botEndY + 8); ctx.lineTo(rightX, portraitH - edgePad);
+        // Step 1: Full edge-to-edge dotted scissor entry lines extending to all 4 edges of the 4x6 paper
+        strokeHighContrastDots(() => {
+          ctx.beginPath();
+          // 2 Vertical entry lines (top margin -> gap -> bottom margin)
+          ctx.moveTo(startX, edgePad); ctx.lineTo(startX, topSlotY - 8);
+          ctx.moveTo(rightX, edgePad); ctx.lineTo(rightX, topSlotY - 8);
+          ctx.moveTo(startX, topEndY + 8); ctx.lineTo(startX, botSlotY - 8);
+          ctx.moveTo(rightX, topEndY + 8); ctx.lineTo(rightX, botSlotY - 8);
+          ctx.moveTo(startX, botEndY + 8); ctx.lineTo(startX, portraitH - edgePad);
+          ctx.moveTo(rightX, botEndY + 8); ctx.lineTo(rightX, portraitH - edgePad);
 
-        // 4 Horizontal entry lines (left paper edge -> card edge, and right card edge -> right paper edge)
-        const hYs = [topSlotY, topEndY, botSlotY, botEndY];
-        for (let i = 0; i < hYs.length; i++) {
-          const hy = hYs[i];
-          ctx.moveTo(edgePad, hy); ctx.lineTo(startX - 8, hy);
-          ctx.moveTo(rightX + 8, hy); ctx.lineTo(portraitW - edgePad, hy);
-        }
-        ctx.stroke();
-      }, 3.6, 18, true);
+          // 4 Horizontal entry lines (left paper edge -> card edge, and right card edge -> right paper edge)
+          const hYs = [topSlotY, topEndY, botSlotY, botEndY];
+          for (let i = 0; i < hYs.length; i++) {
+            const hy = hYs[i];
+            ctx.moveTo(edgePad, hy); ctx.lineTo(startX - 8, hy);
+            ctx.moveTo(rightX + 8, hy); ctx.lineTo(portraitW - edgePad, hy);
+          }
+          ctx.stroke();
+        }, 3.6, 18, true);
 
-      // Step 2: High-contrast crisp dotted cutting box (• • • •) directly on exact 85.6 x 54.0 mm perimeter of BOTH Front & Back
-      strokeHighContrastDots(() => {
-        ctx.beginPath();
-        ctx.rect(startX, topSlotY, cardW, cardH);
-        ctx.rect(startX, botSlotY, cardW, cardH);
-        ctx.stroke();
-      }, 4.4, 18, true);
+        // Step 2: High-contrast crisp dotted cutting box (• • • •) directly on exact 85.6 x 54.0 mm perimeter of BOTH Front & Back
+        strokeHighContrastDots(() => {
+          ctx.beginPath();
+          ctx.rect(startX, topSlotY, cardW, cardH);
+          ctx.rect(startX, botSlotY, cardW, cardH);
+          ctx.stroke();
+        }, 4.4, 18, true);
 
-      // Step 3: Clean ✂ scissor marks in the outer white margin (never touching the cards!)
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#334155';
-      ctx.font = '700 42px "Segoe UI Symbol", "Arial Unicode MS", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      // Scissor marks along left margin next to Front & Back cut lines
-      ctx.fillText('✂', Math.round(startX * 0.45), topSlotY - 34);
-      ctx.fillText('✂', Math.round(startX * 0.45), botSlotY - 34);
-      // Scissor marks along top margin beside vertical cut lines
-      ctx.fillText('✂', startX - 36, Math.round(topSlotY * 0.36));
-      ctx.fillText('✂', rightX + 36, Math.round(topSlotY * 0.36));
-      ctx.restore();
+        // Step 3: Clean ✂ scissor marks in the outer white margin (never touching the cards!)
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 42px "Segoe UI Symbol", "Arial Unicode MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        // Scissor marks along left margin next to Front & Back cut lines
+        ctx.fillText('✂', Math.round(startX * 0.45), topSlotY - 34);
+        ctx.fillText('✂', Math.round(startX * 0.45), botSlotY - 34);
+        // Scissor marks along top margin beside vertical cut lines
+        ctx.fillText('✂', startX - 36, Math.round(topSlotY * 0.36));
+        ctx.fillText('✂', rightX + 36, Math.round(topSlotY * 0.36));
+        ctx.restore();
+      }
 
       // Show single centered 4x6 preview (hide Side 2 & hide 2-step Flip buttons!)
       if (stageGrid) stageGrid.style.gridTemplateColumns = '1fr';
