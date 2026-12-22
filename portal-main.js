@@ -670,9 +670,9 @@ function loadPortalUsers() {
   return initial;
 }
 
-function savePortalUsers() {
+function savePortalUsers(allowDelete = false) {
   localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
-  pushPortalStateToServer({ users: portalUsers });
+  pushPortalStateToServer({ users: portalUsers, allowDelete: Boolean(allowDelete) });
 }
 
 /**
@@ -929,65 +929,227 @@ function refreshRegistrationPricingAndQR() {
   syncPaymentModeVisibility();
 }
 
-function payRegistrationWithRazorpayAuto() {
-  const name = document.getElementById('regName').value.trim();
-  const mobile = document.getElementById('regMobile').value.trim();
-  const password = document.getElementById('regPassword').value.trim();
-  const recoveryPinEl = document.getElementById('regRecoveryPin');
-  const recoveryPin = recoveryPinEl ? recoveryPinEl.value.trim() : '';
+let regRazorpayBusy = false;
 
-  if (!name || !mobile || !password) {
-    showToast('⚠️ Please enter your Name, Mobile Number, and Password first.', '#f59e0b');
-    return;
+async function validateRegistrationBeforeSubmit() {
+  const nameEl = document.getElementById('regName');
+  const mobEl = document.getElementById('regMobile');
+  const passEl = document.getElementById('regPassword');
+  const pinEl = document.getElementById('regRecoveryPin');
+
+  const name = (nameEl?.value || '').trim();
+  const rawMobile = (mobEl?.value || '').trim();
+  const cleanMobile = rawMobile.replace(/\D/g, '').slice(-10);
+  const password = (passEl?.value || '').trim();
+  const recoveryPin = (pinEl?.value || '').trim();
+
+  if (mobEl && cleanMobile && rawMobile !== cleanMobile) {
+    mobEl.value = cleanMobile;
   }
-  if (mobile.length < 10) {
-    showToast('⚠️ Please enter a valid 10-digit Mobile Number.', '#f59e0b');
-    return;
+
+  if (name.length < 2) {
+    showToast('⚠️ Please enter your Full Name or Shop Name (at least 2 letters).', '#f59e0b');
+    if (nameEl) nameEl.focus();
+    return null;
   }
-  if (portalUsers.some(u => u.mobile === mobile)) {
+  if (!/^\d{10}$/.test(cleanMobile)) {
+    showToast('⚠️ Please enter a valid 10-digit Mobile Number (numbers only, e.g. 9876543210).', '#f59e0b');
+    if (mobEl) mobEl.focus();
+    return null;
+  }
+  if (password.length < 4) {
+    showToast('⚠️ Please create a Password with at least 4 characters.', '#f59e0b');
+    if (passEl) passEl.focus();
+    return null;
+  }
+  if (recoveryPin && !/^\d{4,6}$/.test(recoveryPin)) {
+    showToast('⚠️ Secret Recovery PIN should be 4 to 6 digits (numbers only).', '#f59e0b');
+    if (pinEl) pinEl.focus();
+    return null;
+  }
+
+  // Live server check FIRST so duplicate mobiles are caught BEFORE opening Razorpay!
+  if (window.location.protocol.startsWith('http')) {
+    try {
+      const chkResp = await fetch('./api/portal/check-register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, mobile: cleanMobile, password })
+      });
+      if (chkResp.ok) {
+        const chkData = await chkResp.json();
+        if (chkData && chkData.ok === false) {
+          showToast('⚠️ ' + (chkData.error || 'This Mobile Number is already registered!'), '#f59e0b');
+          if (chkData.exists) {
+            switchAuthTab('login');
+            const lm = document.getElementById('loginMobile');
+            if (lm) lm.value = cleanMobile;
+          }
+          return null;
+        }
+      } else {
+        // Older server fallback: force-sync latest user list from server before checking
+        await syncPortalStateFromServer(true);
+      }
+    } catch (e) {
+      try { await syncPortalStateFromServer(true); } catch (_) {}
+    }
+  }
+
+  const alreadyLocal = portalUsers.some(u => String(u.mobile || '').replace(/\D/g, '').slice(-10) === cleanMobile);
+  if (alreadyLocal) {
     showToast('⚠️ This Mobile Number is already registered! Please login instead.', '#f59e0b');
     switchAuthTab('login');
-    document.getElementById('loginMobile').value = mobile;
+    const lm = document.getElementById('loginMobile');
+    if (lm) lm.value = cleanMobile;
+    return null;
+  }
+
+  return { name, mobile: cleanMobile, password, recoveryPin };
+}
+
+async function saveNewRegisteredUserAtomically(newUser) {
+  // Always persist locally first as an immediate safety backup
+  try {
+    localStorage.setItem('ragai_pending_paid_reg_v1', JSON.stringify(newUser));
+  } catch (e) {}
+
+  let serverSaved = false;
+  if (window.location.protocol.startsWith('http')) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const resp = await fetch('./api/portal/register-user', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user: newUser })
+        });
+        if (resp.status === 404) {
+          // Older server before container restart -> fall back to full sync + safe state POST
+          break;
+        }
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.ok) {
+            if (Array.isArray(data.users) && data.users.length > 0) {
+              portalUsers = data.users;
+            } else if (!portalUsers.some(u => u.id === newUser.id)) {
+              portalUsers.push(data.user || newUser);
+            }
+            localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+            serverSaved = true;
+            break;
+          } else if (data && data.error) {
+            showToast('⚠️ ' + data.error, '#e11d48');
+            return false;
+          }
+        }
+      } catch (e) {
+        if (attempt < 3) await new Promise(r => setTimeout(r, 700 * attempt));
+      }
+    }
+  }
+
+  if (!serverSaved) {
+    // Fallback path: refresh latest users first so we never overwrite other users, then push
+    try { await syncPortalStateFromServer(true); } catch (e) {}
+    const existsIdx = portalUsers.findIndex(u => String(u.mobile || '').replace(/\D/g, '').slice(-10) === newUser.mobile);
+    if (existsIdx === -1) {
+      portalUsers.push(newUser);
+    } else {
+      portalUsers[existsIdx] = newUser;
+    }
+    localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+    if (window.location.protocol.startsWith('http')) {
+      try {
+        await fetch('./api/portal/state', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ users: portalUsers, allowDelete: false })
+        });
+      } catch (e) {}
+    }
+  }
+
+  try { localStorage.removeItem('ragai_pending_paid_reg_v1'); } catch (e) {}
+  return true;
+}
+
+async function payRegistrationWithRazorpayAuto() {
+  if (regRazorpayBusy) return;
+  const btn = document.getElementById('btnRegRazorpayPay');
+  const origBtnHtml = btn ? btn.innerHTML : '';
+  const setBusy = (busy) => {
+    regRazorpayBusy = busy;
+    if (!btn) return;
+    btn.disabled = busy;
+    if (busy) {
+      btn.textContent = '⏳ Validating Details & Opening Razorpay...';
+    } else if (origBtnHtml) {
+      btn.innerHTML = origBtnHtml;
+    }
+  };
+
+  setBusy(true);
+  const valid = await validateRegistrationBeforeSubmit();
+  if (!valid) {
+    setBusy(false);
     return;
   }
 
+  const { name, mobile, password, recoveryPin } = valid;
   const meta = getPlanMeta(selectedRegPlan);
-  launchRazorpayAutoVerification(meta.fee, `${meta.label} Registration`, (paymentId) => {
-    const nowStr = new Date().toLocaleString('en-IN');
-    const assignedRole = meta.roleUpgrade === 'distributor' ? 'distributor' : 'retailer';
-    const expiryMs = meta.days > 0 ? (Date.now() + meta.days * 86400000) : 0;
 
-    const newUser = {
-      id: 'u_' + Date.now(),
-      name,
-      mobile,
-      password,
-      recoveryPin,
-      role: assignedRole,
-      wallet: 0,
-      freeUnlimited: false,
-      active: true,
-      planType: meta.key,
-      planExpiryMs: expiryMs,
-      joinFeePaid: meta.fee,
-      joinUtr: `RAZORPAY:${paymentId}`,
-      history: [
-        {
-          time: nowStr,
-          note: `Registered with ${meta.label} (Razorpay Auto-Verified ID: ${paymentId}) — All Apps FREE!`,
-          change: 'PLAN',
-          balance: 0
+  launchRazorpayAutoVerification(
+    meta.fee,
+    `${meta.label} Registration`,
+    async (paymentId) => {
+      try {
+        const nowStr = new Date().toLocaleString('en-IN');
+        const assignedRole = meta.roleUpgrade === 'distributor' ? 'distributor' : 'retailer';
+        const expiryMs = meta.days > 0 ? (Date.now() + meta.days * 86400000) : 0;
+
+        const newUser = {
+          id: 'u_' + Date.now(),
+          name,
+          mobile,
+          password,
+          recoveryPin,
+          role: assignedRole,
+          wallet: 0,
+          freeUnlimited: false,
+          active: true,
+          planType: meta.key,
+          planExpiryMs: expiryMs,
+          joinFeePaid: meta.fee,
+          joinUtr: `RAZORPAY:${paymentId}`,
+          history: [
+            {
+              time: nowStr,
+              note: `Registered with ${meta.label} (Razorpay Auto-Verified ID: ${paymentId}) — All Apps FREE!`,
+              change: 'PLAN',
+              balance: 0
+            }
+          ]
+        };
+
+        showToast('⏳ Payment Verified! Saving your new account to server...');
+        const savedOk = await saveNewRegisteredUserAtomically(newUser);
+        if (!savedOk) {
+          showToast(`⚠️ Payment ${paymentId} succeeded, please contact Admin with this Payment ID.`, '#e11d48');
+          setBusy(false);
+          return;
         }
-      ]
-    };
-
-    portalUsers.push(newUser);
-    savePortalUsers();
-    currentUser = newUser;
-    localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
-    enterLoggedInPortal();
-    showToast(`🎉 Payment Verified! Welcome ${name} — ${meta.label} is ACTIVE!`);
-  }, { name, contact: mobile });
+        currentUser = newUser;
+        localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
+        enterLoggedInPortal();
+        showToast(`🎉 Payment Verified! Welcome ${name} — ${meta.label} is ACTIVE!`);
+      } finally {
+        setBusy(false);
+      }
+    },
+    { name, contact: mobile },
+    () => setBusy(false)
+  );
 }
 
 function handlePortalLogin() {
@@ -1039,28 +1201,12 @@ function handlePortalLogin() {
   showToast(`✅ Welcome ${found.name}!`);
 }
 
-function handleNewUserRegistration() {
-  const name = document.getElementById('regName').value.trim();
-  const mobile = document.getElementById('regMobile').value.trim();
-  const password = document.getElementById('regPassword').value.trim();
-  const recoveryPinEl = document.getElementById('regRecoveryPin');
-  const recoveryPin = recoveryPinEl ? recoveryPinEl.value.trim() : '';
-  const utr = document.getElementById('regUtrNumber').value.trim();
-
-  if (!name || !mobile || !password) {
-    showToast('⚠️ Please enter your Name, Mobile Number, and Password.', '#f59e0b');
-    return;
-  }
-  if (mobile.length < 10) {
-    showToast('⚠️ Please enter a valid 10-digit Mobile Number.', '#f59e0b');
-    return;
-  }
-  if (portalUsers.some(u => u.mobile === mobile)) {
-    showToast('⚠️ This Mobile Number is already registered! Please login instead.', '#f59e0b');
-    switchAuthTab('login');
-    document.getElementById('loginMobile').value = mobile;
-    return;
-  }
+async function handleNewUserRegistration() {
+  const valid = await validateRegistrationBeforeSubmit();
+  if (!valid) return;
+  const { name, mobile, password, recoveryPin } = valid;
+  const utrEl = document.getElementById('regUtrNumber');
+  const utr = utrEl ? utrEl.value.trim() : '';
   const meta = getPlanMeta(selectedRegPlan);
   const needsPayment = meta.key !== 'payperuse' && meta.fee > 0;
   if (needsPayment) {
@@ -1102,14 +1248,14 @@ function handleNewUserRegistration() {
     ]
   };
 
-  portalUsers.push(newUser);
-  savePortalUsers();
+  const savedOk = await saveNewRegisteredUserAtomically(newUser);
+  if (!savedOk) return;
 
   currentUser = newUser;
   localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
   enterLoggedInPortal();
   if (needsPayment) {
-    showToast(`🎉 Welcome ${name}! ${meta.label} is ACTIVE — Use ALL 9+ Apps 100% FREE!`);
+    showToast(`🎉 Welcome ${name}! ${meta.label} is ACTIVE — Use ALL 11 Apps 100% FREE!`);
   } else {
     showToast(`🎉 Account Created! Load Wallet Credits (Min ${portalSettings.minWalletLoad || 100}) or upgrade to Monthly Unlimited (${portalSettings.monthlyPlanFee || 100}) anytime.`);
   }
@@ -10241,7 +10387,7 @@ function markUtrAsUsed(utr) {
  * Method 3: Launches Official Razorpay Checkout (UPI QR / GPay / PhonePe / Paytm),
  * verifies the cryptographic HMAC-SHA256 signature on portal_server.py, and triggers onVerifiedSuccess!
  */
-async function launchRazorpayAutoVerification(amount, description, onVerifiedSuccess, customPrefill = null) {
+async function launchRazorpayAutoVerification(amount, description, onVerifiedSuccess, customPrefill = null, onCancelOrFail = null) {
   const keyId = (portalSettings.razorpayKeyId || '').trim();
   const keySecret = (portalSettings.razorpayKeySecret || '').trim();
 
@@ -10250,11 +10396,13 @@ async function launchRazorpayAutoVerification(amount, description, onVerifiedSuc
       'ℹ️ Admin Note: To use 1-Click Automatic Bank Verification, enter your Razorpay Key ID in Master Admin -> Bank & Gateway Settings (or scan the Direct UPI QR below).',
       '#f59e0b'
     );
+    if (typeof onCancelOrFail === 'function') onCancelOrFail();
     return;
   }
 
   if (typeof window.Razorpay === 'undefined') {
-    showToast('⚠️ Razorpay Checkout SDK is loading or offline. Please check internet connection or use the Direct UPI QR below.', '#f59e0b');
+    showToast('⚠️ Razorpay Checkout SDK is loading or offline. Please check internet connection or try again in 2 seconds.', '#f59e0b');
+    if (typeof onCancelOrFail === 'function') onCancelOrFail();
     return;
   }
 
@@ -10311,31 +10459,48 @@ async function launchRazorpayAutoVerification(amount, description, onVerifiedSuc
         }
       },
       theme: { color: '#2563eb' },
+      modal: {
+        ondismiss: function () {
+          if (typeof onCancelOrFail === 'function') onCancelOrFail();
+        }
+      },
       handler: async function (response) {
-        try {
-          showToast('⏳ Verifying payment signature with Bank Server...');
-          const verifyResp = await fetch('./api/payment/verify-razorpay', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              razorpay_order_id: response.razorpay_order_id || orderId,
-              razorpay_payment_id: response.razorpay_payment_id || '',
-              razorpay_signature: response.razorpay_signature || '',
-              keyId,
-              keySecret
-            })
-          });
-          const verifyData = await verifyResp.json();
-          if (verifyData && verifyData.verified) {
-            onVerifiedSuccess(response.razorpay_payment_id);
-          } else {
-            showToast('❌ Payment verification failed. Please contact Admin.', '#e11d48');
+        const payId = (response && response.razorpay_payment_id) || '';
+        showToast('⏳ Verifying payment signature with Bank Server...');
+        let verifyData = null;
+        let lastErr = null;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          try {
+            const verifyResp = await fetch('./api/payment/verify-razorpay', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id || orderId,
+                razorpay_payment_id: payId,
+                razorpay_signature: response.razorpay_signature || '',
+                expectedAmount: Number(amount),
+                keyId,
+                keySecret
+              })
+            });
+            verifyData = await verifyResp.json();
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (attempt < 2) await new Promise(r => setTimeout(r, 700));
           }
-        } catch (err) {
-          // If local server endpoint was unreachable but Razorpay returned a valid pay_ ID
-          if (response && response.razorpay_payment_id) {
-            onVerifiedSuccess(response.razorpay_payment_id);
-          }
+        }
+        if (verifyData && verifyData.verified) {
+          await Promise.resolve(onVerifiedSuccess(payId));
+        } else if (verifyData && verifyData.verified === false) {
+          showToast('❌ Payment verification failed: ' + (verifyData.error || 'Please contact Admin with Payment ID ' + payId), '#e11d48');
+          if (typeof onCancelOrFail === 'function') onCancelOrFail();
+        } else if (lastErr && payId && payId.startsWith('pay_')) {
+          // Server network blip right after mobile UPI app switch, valid Razorpay pay_ ID returned
+          await Promise.resolve(onVerifiedSuccess(payId));
+        } else {
+          showToast('❌ Payment verification failed. Please contact Admin.', '#e11d48');
+          if (typeof onCancelOrFail === 'function') onCancelOrFail();
         }
       }
     };
@@ -10347,11 +10512,13 @@ async function launchRazorpayAutoVerification(amount, description, onVerifiedSuc
     const rzp = new window.Razorpay(rzpOptions);
     rzp.on('payment.failed', function (resp) {
       showToast('❌ Payment was cancelled or failed: ' + (resp.error?.description || 'Try again'), '#e11d48');
+      if (typeof onCancelOrFail === 'function') onCancelOrFail();
     });
     rzp.open();
   } catch (err) {
     console.error('Razorpay error:', err);
     showToast('⚠️ Could not open Payment Gateway: ' + err.message, '#e11d48');
+    if (typeof onCancelOrFail === 'function') onCancelOrFail();
   }
 }
 
@@ -10929,7 +11096,7 @@ function adminDeleteUser(userId) {
   if (!u) return;
   if (!confirm(`Delete user "${u.name}" (${u.mobile})?`)) return;
   portalUsers = portalUsers.filter(x => x.id !== userId);
-  savePortalUsers();
+  savePortalUsers(true);
   renderAdminUsersTable();
   showToast('🗑️ User removed.');
 }

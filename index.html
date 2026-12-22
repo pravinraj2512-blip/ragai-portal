@@ -242,7 +242,7 @@
         </div>
         <div class="form-group">
           <label>Mobile Number (This will be your Login ID) *</label>
-          <input type="tel" id="regMobile" class="form-input" placeholder="Enter 10-digit Mobile Number" maxlength="10">
+          <input type="tel" id="regMobile" class="form-input" placeholder="Enter 10-digit Mobile Number" maxlength="10" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)">
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div class="form-group">
@@ -296,7 +296,7 @@
           <div style="font-size:11.5px; color:#047857; font-weight:700; margin-bottom:10px;">
             Instant bank verification — your account &amp; <strong id="lblRegRzpPlanName">Monthly Unlimited</strong> activate automatically in 1 second!
           </div>
-          <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
+          <button type="button" id="btnRegRazorpayPay" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
             onclick="payRegistrationWithRazorpayAuto()">
             ⚡ Pay ₹<span id="lblRegRzpAmt">100</span> via Razorpay &amp; Activate Account
           </button>
@@ -3700,7 +3700,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=104"></script>
+  <script src="./portal-main.js?v=105"></script>
 </body>
 
 </html>

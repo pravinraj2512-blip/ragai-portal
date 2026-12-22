@@ -281,7 +281,51 @@ def read_portal_db():
         return {"settings": None, "users": None}
 
 
-def write_portal_db(settings=None, users=None):
+def _merge_users_safely(existing_users, incoming_users):
+    """Merge incoming user updates with existing server users without losing newly registered users from other devices."""
+    if not isinstance(existing_users, list) or not existing_users:
+        return incoming_users if isinstance(incoming_users, list) else []
+    if not isinstance(incoming_users, list):
+        return existing_users
+
+    by_id = {}
+    by_mobile = {}
+    merged = []
+    for u in existing_users:
+        if not isinstance(u, dict):
+            continue
+        uid = str(u.get("id") or "").strip()
+        mob = "".join(c for c in str(u.get("mobile") or "") if c.isdigit())[-10:]
+        idx = len(merged)
+        merged.append(u)
+        if uid:
+            by_id[uid] = idx
+        if mob:
+            by_mobile[mob] = idx
+
+    for u in incoming_users:
+        if not isinstance(u, dict):
+            continue
+        uid = str(u.get("id") or "").strip()
+        mob = "".join(c for c in str(u.get("mobile") or "") if c.isdigit())[-10:]
+        hit_idx = by_id.get(uid) if uid in by_id else (by_mobile.get(mob) if mob in by_mobile else None)
+        if hit_idx is not None:
+            merged[hit_idx] = u
+            if uid:
+                by_id[uid] = hit_idx
+            if mob:
+                by_mobile[mob] = hit_idx
+        else:
+            idx = len(merged)
+            merged.append(u)
+            if uid:
+                by_id[uid] = idx
+            if mob:
+                by_mobile[mob] = idx
+    return merged
+
+
+def write_portal_db(settings=None, users=None, allow_delete=False):
     with DB_LOCK:
         current = {"settings": None, "users": None}
         if os.path.isfile(PORTAL_DB_PATH):
@@ -295,13 +339,69 @@ def write_portal_db(settings=None, users=None):
         if settings is not None:
             current["settings"] = settings
         if users is not None:
-            current["users"] = users
+            if allow_delete or not isinstance(current.get("users"), list):
+                current["users"] = users
+            else:
+                current["users"] = _merge_users_safely(current.get("users"), users)
         tmp_path = PORTAL_DB_PATH + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(current, f, indent=2, ensure_ascii=False)
         os.replace(tmp_path, PORTAL_DB_PATH)
     schedule_cloud_db_push()
     return current
+
+
+def register_user_atomically(new_user):
+    if not isinstance(new_user, dict):
+        return False, "Invalid user payload", None, []
+    mob = "".join(c for c in str(new_user.get("mobile") or "") if c.isdigit())[-10:]
+    name = str(new_user.get("name") or "").strip()
+    pwd = str(new_user.get("password") or "").strip()
+    if len(name) < 2:
+        return False, "Please enter a valid Name / Shop Name.", None, []
+    if len(mob) != 10:
+        return False, "Please enter a valid 10-digit Mobile Number.", None, []
+    if len(pwd) < 4:
+        return False, "Password must be at least 4 characters.", None, []
+    new_user["mobile"] = mob
+    new_user["name"] = name
+    new_user["password"] = pwd
+
+    with DB_LOCK:
+        current = {"settings": None, "users": []}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        users = current.get("users")
+        if not isinstance(users, list):
+            users = []
+
+        join_utr = str(new_user.get("joinUtr") or "").strip()
+        for existing in users:
+            if not isinstance(existing, dict):
+                continue
+            ex_mob = "".join(c for c in str(existing.get("mobile") or "") if c.isdigit())[-10:]
+            if ex_mob == mob:
+                # Idempotent retry with the exact same Razorpay payment ID
+                if join_utr and join_utr.startswith("RAZORPAY:") and existing.get("joinUtr") == join_utr:
+                    return True, "", existing, users
+                return False, "This Mobile Number is already registered! Please login instead.", existing, users
+            if join_utr and join_utr.startswith("RAZORPAY:") and existing.get("joinUtr") == join_utr:
+                return False, "This Razorpay Payment ID was already used to activate an account.", existing, users
+
+        users.append(new_user)
+        current["users"] = users
+        tmp_path = PORTAL_DB_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PORTAL_DB_PATH)
+    schedule_cloud_db_push()
+    return True, "", new_user, users
 
 
 def get_user_smartcard_layout(user_id):
@@ -851,16 +951,69 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length).decode("utf-8"))
                 new_settings = body.get("settings") if "settings" in body else None
                 new_users = body.get("users") if "users" in body else None
-                updated = write_portal_db(settings=new_settings, users=new_users)
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"ok": True, **updated}, ensure_ascii=False).encode("utf-8"))
+                allow_delete = bool(body.get("allowDelete", False))
+                updated = write_portal_db(settings=new_settings, users=new_users, allow_delete=allow_delete)
+                pub_updated = {
+                    k: v for k, v in updated.items()
+                    if k not in ("smartCardLayouts", "idCardLearnedCrops", "astroSharedBabyNames", "serverSecrets")
+                }
+                self._send_json_bytes(200, json.dumps({"ok": True, **pub_updated}, ensure_ascii=False).encode("utf-8"))
             except Exception as e:
-                self.send_response(500)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        # 0B. PRE-PAYMENT LIVE REGISTRATION VALIDATION (CATCHES DUPLICATE MOBILES BEFORE RAZORPAY CHARGES!)
+        if parsed.path == "/api/portal/check-register":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                name = str(body.get("name") or "").strip()
+                mob = "".join(c for c in str(body.get("mobile") or "") if c.isdigit())[-10:]
+                pwd = str(body.get("password") or "").strip()
+                if len(name) < 2:
+                    self._send_json_bytes(200, json.dumps({"ok": False, "error": "Please enter your Full Name or Shop Name."}).encode("utf-8"))
+                    return
+                if len(mob) != 10:
+                    self._send_json_bytes(200, json.dumps({"ok": False, "error": "Please enter a valid 10-digit Mobile Number (numbers only)."}).encode("utf-8"))
+                    return
+                if len(pwd) < 4:
+                    self._send_json_bytes(200, json.dumps({"ok": False, "error": "Password must be at least 4 characters."}).encode("utf-8"))
+                    return
+                db = read_portal_db()
+                users = db.get("users") if isinstance(db.get("users"), list) else []
+                exists = any(
+                    "".join(c for c in str(u.get("mobile") or "") if c.isdigit())[-10:] == mob
+                    for u in users if isinstance(u, dict)
+                )
+                if exists:
+                    self._send_json_bytes(200, json.dumps({
+                        "ok": False,
+                        "exists": True,
+                        "error": "This Mobile Number is already registered! Please switch to Login instead."
+                    }).encode("utf-8"))
+                    return
+                self._send_json_bytes(200, json.dumps({"ok": True, "available": True, "mobile": mob}).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        # 0C. ATOMIC NEW USER REGISTRATION (PREVENTS RACE CONDITIONS / LOST PAID ACCOUNTS!)
+        if parsed.path == "/api/portal/register-user":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                new_user = body.get("user")
+                ok, err_msg, saved_user, all_users = register_user_atomically(new_user)
+                if not ok:
+                    self._send_json_bytes(200, json.dumps({"ok": False, "error": err_msg}, ensure_ascii=False).encode("utf-8"))
+                    return
+                self._send_json_bytes(200, json.dumps({
+                    "ok": True,
+                    "user": saved_user,
+                    "users": all_users
+                }, ensure_ascii=False).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
             return
 
         # 1. CREATE RAZORPAY ORDER FOR AUTOMATIC BANK / UPI VERIFICATION
@@ -922,7 +1075,7 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 )
             return
 
-        # 2. CRYPTOGRAPHICALLY VERIFY RAZORPAY PAYMENT SIGNATURE / STATUS
+        # 2. CRYPTOGRAPHICALLY VERIFY RAZORPAY PAYMENT SIGNATURE / STATUS + AMOUNT + AUTO-CAPTURE
         if parsed.path == "/api/payment/verify-razorpay":
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -932,17 +1085,45 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 signature = str(body.get("razorpay_signature", "")).strip()
                 key_id = str(body.get("keyId", "")).strip()
                 key_secret = str(body.get("keySecret", "")).strip()
+                expected_amount_inr = float(body.get("expectedAmount", 0) or 0)
 
                 if not payment_id:
                     raise ValueError("Missing razorpay_payment_id")
 
+                # Fallback to server-saved Razorpay keys if client omitted them
+                db_snap = read_portal_db()
+                srv_settings = db_snap.get("settings") if isinstance(db_snap.get("settings"), dict) else {}
+                if not key_id:
+                    key_id = str(srv_settings.get("razorpayKeyId") or "").strip()
+                if not key_secret:
+                    key_secret = str(srv_settings.get("razorpayKeySecret") or "").strip()
+
+                # Reject already-used Razorpay payment IDs to stop replay attacks
+                pay_tag = f"RAZORPAY:{payment_id}"
+                existing_users = db_snap.get("users") if isinstance(db_snap.get("users"), list) else []
+                already_used = any(
+                    isinstance(u, dict) and str(u.get("joinUtr") or "") == pay_tag
+                    for u in existing_users
+                )
+                if already_used:
+                    self._send_json_bytes(200, json.dumps({
+                        "ok": True,
+                        "verified": False,
+                        "payment_id": payment_id,
+                        "error": "This payment ID was already used."
+                    }).encode("utf-8"))
+                    return
+
                 verified = False
+                fail_reason = ""
                 if order_id and signature and key_secret:
                     msg = f"{order_id}|{payment_id}".encode("utf-8")
                     expected = hmac.new(key_secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
                     verified = hmac.compare_digest(expected, signature)
+                    if not verified:
+                        fail_reason = "Invalid payment signature"
                 elif key_id and key_secret:
-                    # Verify payment status directly from Razorpay API
+                    # Verify payment status & exact amount directly from Razorpay API
                     auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode("ascii")
                     req = urllib.request.Request(
                         f"https://api.razorpay.com/v1/payments/{payment_id}",
@@ -951,22 +1132,49 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                     )
                     with urllib.request.urlopen(req, timeout=12) as resp:
                         pay_data = json.loads(resp.read().decode("utf-8"))
-                    verified = pay_data.get("status") in ("captured", "authorized")
+                    p_status = str(pay_data.get("status") or "").lower()
+                    p_amount_paise = int(pay_data.get("amount") or 0)
+                    expected_paise = int(round(expected_amount_inr * 100)) if expected_amount_inr > 0 else 0
+
+                    if p_status not in ("captured", "authorized"):
+                        verified = False
+                        fail_reason = f"Payment status is '{p_status}' (not completed)"
+                    elif expected_paise > 0 and p_amount_paise < expected_paise:
+                        verified = False
+                        fail_reason = f"Paid amount ₹{p_amount_paise/100:.2f} is less than plan fee ₹{expected_amount_inr:.2f}"
+                    else:
+                        # Auto-capture authorized payments so Razorpay never auto-refunds after 5 days
+                        if p_status == "authorized":
+                            try:
+                                cap_payload = json.dumps({"amount": p_amount_paise, "currency": "INR"}).encode("utf-8")
+                                cap_req = urllib.request.Request(
+                                    f"https://api.razorpay.com/v1/payments/{payment_id}/capture",
+                                    data=cap_payload,
+                                    headers={
+                                        "Content-Type": "application/json",
+                                        "Authorization": f"Basic {auth_str}"
+                                    },
+                                    method="POST"
+                                )
+                                with urllib.request.urlopen(cap_req, timeout=10) as cap_resp:
+                                    cap_resp.read()
+                            except Exception:
+                                pass
+                        verified = True
                 else:
-                    # Standard Checkout callback with valid pay_... ID when Key Secret is omitted
                     verified = payment_id.startswith("pay_")
 
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(
-                    json.dumps({"ok": True, "verified": verified, "payment_id": payment_id}).encode("utf-8")
+                self._send_json_bytes(
+                    200,
+                    json.dumps({
+                        "ok": True,
+                        "verified": verified,
+                        "payment_id": payment_id,
+                        "error": fail_reason
+                    }).encode("utf-8")
                 )
             except Exception as e:
-                self.send_response(400)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.end_headers()
-                self.wfile.write(json.dumps({"ok": False, "verified": False, "error": str(e)}).encode("utf-8"))
+                self._send_json_bytes(400, json.dumps({"ok": False, "verified": False, "error": str(e)}).encode("utf-8"))
             return
 
         if parsed.path == "/api/smartcard/user-layout":
