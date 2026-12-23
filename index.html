@@ -2709,14 +2709,14 @@
       </div>
     </div>
 
-    <!-- MANUAL PDF FRONT & BACK MARKER MODAL (ZERO AUTO-CUT GUESSING!) -->
+    <!-- MANUAL PDF FRONT & BACK MARKER MODAL (1-CLICK PRESETS + ZOOM + MAGNIFIER + FINE NUDGE!) -->
     <div id="idPdfCropModal" class="modal-overlay">
-      <div class="modal-box wide" style="max-width:1060px;">
+      <div class="modal-box wide" style="max-width:1180px;">
         <div class="modal-header">
           <div>
-            <h3>✂️ Smart Auto-Detect &amp; Learn FRONT / BACK Crop</h3>
+            <h3>✂️ Smart Auto-Detect &amp; Precision FRONT / BACK Cropper</h3>
             <p id="lblCropModalStepBanner" style="font-size:12.5px; font-weight:800; color:#047857; margin-top:2px;">
-              🟢 STEP 1: Check or adjust the GREEN (Front) and BLUE (Back) boxes below, then click Apply.
+              🟢 Pick a 1-Click Card Preset below, drag GREEN (Front) / BLUE (Back), or use 1px Fine-Nudge buttons, then click Apply.
             </p>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
@@ -2728,7 +2728,7 @@
 
         <!-- Smart Auto-Detect + Remember-For-Next-Time Bar -->
         <div id="idCropLearningBar"
-          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px; background:#ecfdf5; border:1.5px solid #6ee7b7; padding:7px 12px; border-radius:10px;">
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:7px; background:#ecfdf5; border:1.5px solid #6ee7b7; padding:6px 11px; border-radius:10px;">
           <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:800; color:#065f46; margin:0; cursor:pointer;">
             <input type="checkbox" id="chkIdRememberCropType" checked style="width:15px; height:15px;">
             <span id="lblIdRememberCropType">🧠 Remember this Front &amp; Back crop for future PDFs of this type (1-click auto-crop next time!)</span>
@@ -2745,24 +2745,50 @@
           </div>
         </div>
 
-        <!-- Clean Manual Marking & Zoom Toolbar (No Auto-Cut Buttons) -->
+        <!-- 1-CLICK OFFICIAL CARD PRESET TEMPLATES BAR -->
+        <div id="idCropPresetsBar"
+          style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px; background:#eff6ff; border:1.5px solid #bfdbfe; padding:6px 10px; border-radius:10px;">
+          <span style="font-size:11.5px; font-weight:900; color:#1e3a8a; margin-right:2px;">⚡ 1-Click Presets:</span>
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 9px; font-size:11.5px; font-weight:800;"
+            onclick="applyOfficialIdCropPreset('eaadhaar_cr80')">🪪 e-Aadhaar (Card)</button>
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 9px; font-size:11.5px; font-weight:800;"
+            onclick="applyOfficialIdCropPreset('eaadhaar_long')">📄 Long Aadhaar</button>
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 9px; font-size:11.5px; font-weight:800;"
+            onclick="applyOfficialIdCropPreset('epan_nsdl')">💳 e-PAN (NSDL)</button>
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 9px; font-size:11.5px; font-weight:800;"
+            onclick="applyOfficialIdCropPreset('epan_uti')">💳 e-PAN (UTI)</button>
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 9px; font-size:11.5px; font-weight:800;"
+            onclick="applyOfficialIdCropPreset('evoter_epic')">🗳️ e-Voter</button>
+          <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 9px; font-size:11.5px; font-weight:800;"
+            onclick="applyOfficialIdCropPreset('ayushman_eshram')">🏥 Ayushman / e-Shram</button>
+          <label style="margin-left:auto; display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:800; color:#1e3a8a; cursor:pointer;">
+            <input type="checkbox" id="chkIdCropLockRatio" style="width:14px; height:14px; accent-color:#2563eb;">
+            <span>📐 Lock Exact Card Ratio</span>
+          </label>
+        </div>
+
+        <!-- Clean Manual Marking & Zoom Toolbar -->
         <div
-          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px; background:#f1f5f9; padding:8px 12px; border-radius:10px;">
+          style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:9px; background:#f1f5f9; padding:7px 11px; border-radius:10px;">
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <button type="button" id="btnCropTargetFront" class="btn btn-primary btn-sm"
               onclick="setIdManualCropTarget('front')" style="background:#059669; border-color:#059669;">
-              🟢 Mark FRONT
+              🟢 Draw FRONT
             </button>
             <button type="button" id="btnCropTargetBack" class="btn btn-outline btn-sm" style="background:#fff;"
               onclick="setIdManualCropTarget('back')">
-              🔵 Mark BACK
+              🔵 Draw BACK
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="matchBackCropSizeToFront()" title="Copy Front card's exact Width, Height & vertical alignment to Back card">
+              ⚖️ Match Back Size
             </button>
             <button type="button" class="btn btn-outline btn-sm" style="background:#fff;"
               onclick="resetManualPdfCropBoxes()" title="Clear both boxes and mark again from Step 1">
-              🔄 Clear &amp; Re-Mark
+              🔄 Clear
             </button>
-            <div id="idCropPdfPageSwitcher" style="display:none; align-items:center; gap:4px; margin-left:6px; padding-left:8px; border-left:1.5px solid #cbd5e1;">
-              <span style="font-size:11px; font-weight:800; color:#334155;">PDF Page:</span>
+            <div id="idCropPdfPageSwitcher" style="display:none; align-items:center; gap:4px; margin-left:4px; padding-left:7px; border-left:1.5px solid #cbd5e1;">
+              <span style="font-size:11px; font-weight:800; color:#334155;">Page:</span>
               <button type="button" id="btnCropPagePrev" class="btn btn-outline btn-sm" style="background:#fff; padding:3px 7px;" onclick="switchIdCropPdfPage(-1)">◀</button>
               <span id="lblCropPdfPageNum" style="font-size:11.5px; font-weight:900; color:#0f172a;">1 / 1</span>
               <button type="button" id="btnCropPageNext" class="btn btn-outline btn-sm" style="background:#fff; padding:3px 7px;" onclick="switchIdCropPdfPage(1)">▶</button>
@@ -2771,47 +2797,114 @@
 
           <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
             <span style="font-size:11.5px; font-weight:800; color:#1e3a8a;">🔍 Zoom:</span>
-            <button type="button" id="btnCropZoomFull" class="btn btn-primary btn-sm"
-              onclick="setCropModalViewZoom('full_page')" title="Show full PDF page">📄 Full Page</button>
-            <button type="button" id="btnCropZoomCards" class="btn btn-outline btn-sm" style="background:#fff;"
-              onclick="setCropModalViewZoom('focus_cards')" title="Zoom tightly into your marked Front & Back boxes">🔍 Zoom Marked</button>
+            <button type="button" id="btnCropZoomFull" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setCropModalViewZoom('full_page')" title="Show full PDF page">📄 Full</button>
+            <button type="button" id="btnCropZoomCards" class="btn btn-primary btn-sm"
+              onclick="setCropModalViewZoom('focus_cards')" title="Zoom tightly into both Front & Back boxes">🔍 Both Cards</button>
+            <button type="button" id="btnCropZoomFront" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setCropModalViewZoom('focus_front')" title="Fill screen with FRONT card for pixel-exact edges">🟢 Front</button>
+            <button type="button" id="btnCropZoomBack" class="btn btn-outline btn-sm" style="background:#fff;"
+              onclick="setCropModalViewZoom('focus_back')" title="Fill screen with BACK card for pixel-exact edges">🔵 Back</button>
             <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 8px;"
-              onclick="stepCropModalZoom(1.25)" title="Zoom In">➕</button>
+              onclick="stepCropModalZoom(1.28)" title="Zoom In">➕</button>
             <button type="button" class="btn btn-outline btn-sm" style="background:#fff; padding:4px 8px;"
-              onclick="stepCropModalZoom(0.8)" title="Zoom Out">➖</button>
+              onclick="stepCropModalZoom(0.78)" title="Zoom Out">➖</button>
           </div>
         </div>
 
-        <!-- Two-Column Workspace: Left = PDF Page with Manual Draw + 3.2x Zoom Loupe, Right = Live Marked Previews -->
-        <div style="display:grid; grid-template-columns:1fr 270px; gap:14px; align-items:start;">
+        <!-- Two-Column Workspace: Left = Zoomed PDF Page + 3.2x Magnifier Loupe, Right = Big Live Preview + 1px Precision Nudge -->
+        <div style="display:grid; grid-template-columns:1fr 315px; gap:14px; align-items:start;">
           <div id="idCropScrollContainer"
-            style="max-height:66vh; overflow:auto; background:#0f172a; padding:12px; border-radius:12px; display:flex; justify-content:center; align-items:center; position:relative;">
+            style="max-height:68vh; overflow:auto; background:#0f172a; padding:12px; border-radius:12px; display:flex; justify-content:center; align-items:center; position:relative;">
             <canvas id="idPdfManualCropCanvas"
-              style="cursor:crosshair; max-width:100%; max-height:62vh; width:auto; height:auto; background:#fff; box-shadow:0 8px 25px rgba(0,0,0,0.45);"></canvas>
+              style="cursor:crosshair; max-width:100%; max-height:64vh; width:auto; height:auto; background:#fff; box-shadow:0 8px 25px rgba(0,0,0,0.45);"></canvas>
           </div>
 
-          <!-- Live Extracted Cards Side Panel inside Modal -->
+          <!-- Live Extracted Cards + 1px Precision Nudge Side Panel inside Modal -->
           <div
-            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:10px;">
-            <div
-              style="font-size:12px; font-weight:800; color:#0f172a; text-align:center; border-bottom:1px solid #e2e8f0; padding-bottom:6px;">
-              👀 Live Marked Preview (85.6×54 mm)
+            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:8px; max-height:68vh; overflow-y:auto;">
+            <div id="lblCropLivePreviewTitle"
+              style="font-size:12px; font-weight:800; color:#0f172a; text-align:center; border-bottom:1px solid #e2e8f0; padding-bottom:5px;">
+              👀 Live Cropped Card Preview
             </div>
-            <div>
-              <div style="font-size:11px; font-weight:800; color:#059669; margin-bottom:4px;">🟢 FRONT CARD PREVIEW:
+
+            <!-- Live Front & Back Side-by-Side / Stacked Previews -->
+            <div style="display:grid; grid-template-columns:1fr; gap:7px;">
+              <div onclick="setIdCropFineNudgeSide('front')" style="cursor:pointer;" title="Click to select FRONT for fine-nudge">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                  <span style="font-size:11px; font-weight:800; color:#059669;">🟢 FRONT PREVIEW</span>
+                  <span id="badgeNudgeActiveFront" style="font-size:10px; font-weight:900; background:#dcfce7; color:#047857; padding:1px 6px; border-radius:99px;">Selected</span>
+                </div>
+                <canvas id="idModalLiveFrontPreview" width="428" height="270"
+                  style="width:100%; height:auto; background:#fff; border:2px solid #10b981; border-radius:6px; display:block;"></canvas>
               </div>
-              <canvas id="idModalLiveFrontPreview" width="428" height="270"
-                style="width:100%; height:auto; background:#fff; border:2px solid #10b981; border-radius:6px;"></canvas>
-            </div>
-            <div>
-              <div style="font-size:11px; font-weight:800; color:#2563eb; margin-bottom:4px;">🔵 BACK CARD PREVIEW:
+              <div onclick="setIdCropFineNudgeSide('back')" style="cursor:pointer;" title="Click to select BACK for fine-nudge">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:3px;">
+                  <span style="font-size:11px; font-weight:800; color:#2563eb;">🔵 BACK PREVIEW</span>
+                  <span id="badgeNudgeActiveBack" style="display:none; font-size:10px; font-weight:900; background:#dbeafe; color:#1d4ed8; padding:1px 6px; border-radius:99px;">Selected</span>
+                </div>
+                <canvas id="idModalLiveBackPreview" width="428" height="270"
+                  style="width:100%; height:auto; background:#fff; border:2px solid #3b82f6; border-radius:6px; display:block;"></canvas>
               </div>
-              <canvas id="idModalLiveBackPreview" width="428" height="270"
-                style="width:100%; height:auto; background:#fff; border:2px solid #3b82f6; border-radius:6px;"></canvas>
             </div>
+
+            <!-- 🎯 1-CLICK PRECISION FINE-ADJUST NUDGE CONTROLS (ZERO SHAKY MOUSE DRAGGING!) -->
+            <div style="background:#ffffff; border:1.5px solid #cbd5e1; border-radius:10px; padding:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:4px;">
+                <span style="font-size:11px; font-weight:900; color:#0f172a;">🎯 Fine-Adjust (1px):</span>
+                <div style="display:flex; gap:4px;">
+                  <button type="button" id="btnNudgeSelectFront" class="btn btn-primary btn-sm" style="padding:2px 8px; font-size:10.5px; background:#059669; border-color:#059669;" onclick="setIdCropFineNudgeSide('front')">🟢 Front</button>
+                  <button type="button" id="btnNudgeSelectBack" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:10.5px; background:#fff;" onclick="setIdCropFineNudgeSide('back')">🔵 Back</button>
+                </div>
+              </div>
+
+              <!-- Move Whole Box (Arrows or Keyboard Arrow Keys) -->
+              <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin-bottom:6px;">
+                <button type="button" class="q-btn" style="padding:4px 2px; font-size:11px; font-weight:800;" onclick="nudgeIdCropBox('move', -1, 0)" title="Move Left (or Left Arrow key)">◀ L</button>
+                <button type="button" class="q-btn" style="padding:4px 2px; font-size:11px; font-weight:800;" onclick="nudgeIdCropBox('move', 1, 0)" title="Move Right (or Right Arrow key)">R ▶</button>
+                <button type="button" class="q-btn" style="padding:4px 2px; font-size:11px; font-weight:800;" onclick="nudgeIdCropBox('move', 0, -1)" title="Move Up (or Up Arrow key)">▲ U</button>
+                <button type="button" class="q-btn" style="padding:4px 2px; font-size:11px; font-weight:800;" onclick="nudgeIdCropBox('move', 0, 1)" title="Move Down (or Down Arrow key)">D ▼</button>
+              </div>
+
+              <!-- Trim / Expand Individual Edges (Top / Bottom / Left / Right) -->
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; font-size:10.5px; font-weight:800; color:#334155;">
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:3px 5px; border-radius:6px; border:1px solid #e2e8f0;">
+                  <span>Top</span>
+                  <span style="display:flex; gap:3px;">
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('top', 0, -1)" title="Expand Top edge up">+</button>
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('top', 0, 1)" title="Trim Top edge down">−</button>
+                  </span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:3px 5px; border-radius:6px; border:1px solid #e2e8f0;">
+                  <span>Bottom</span>
+                  <span style="display:flex; gap:3px;">
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('bottom', 0, 1)" title="Expand Bottom edge down">+</button>
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('bottom', 0, -1)" title="Trim Bottom edge up">−</button>
+                  </span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:3px 5px; border-radius:6px; border:1px solid #e2e8f0;">
+                  <span>Left</span>
+                  <span style="display:flex; gap:3px;">
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('left', -1, 0)" title="Expand Left edge outward">+</button>
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('left', 1, 0)" title="Trim Left edge inward">−</button>
+                  </span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; padding:3px 5px; border-radius:6px; border:1px solid #e2e8f0;">
+                  <span>Right</span>
+                  <span style="display:flex; gap:3px;">
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('right', 1, 0)" title="Expand Right edge outward">+</button>
+                    <button type="button" class="q-btn" style="padding:1px 6px;" onclick="nudgeIdCropBox('right', -1, 0)" title="Trim Right edge inward">−</button>
+                  </span>
+                </div>
+              </div>
+              <div style="font-size:10px; color:#64748b; text-align:center; margin-top:4px;">
+                ⌨️ Tip: Use <strong>Arrow Keys</strong> to move (hold <strong>Shift</strong> for 5× speed).
+              </div>
+            </div>
+
             <span id="lblCropInstruction"
-              style="font-size:11px; font-weight:700; color:#475569; text-align:center; line-height:1.35;">
-              👉 Drag a GREEN box over the FRONT card, then a BLUE box over the BACK card.
+              style="font-size:10.5px; font-weight:700; color:#475569; text-align:center; line-height:1.3;">
+              👉 Click any Preset or Zoom 🟢 Front / 🔵 Back to snap edges pixel-perfectly.
             </span>
             <button type="button" class="btn btn-success" style="width:100%; justify-content:center;"
               onclick="applyDualBoxCropAndClose()">
@@ -3729,7 +3822,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=106"></script>
+  <script src="./portal-main.js?v=107"></script>
 </body>
 
 </html>

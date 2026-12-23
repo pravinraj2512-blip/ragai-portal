@@ -7820,12 +7820,12 @@ function snapCropBoxesToPreset(preset) {
   resetManualPdfCropBoxes();
 }
 
-function recomputeCropFocusViewport() {
+function recomputeCropFocusViewport(onlySide = null) {
   const fb = idCardStudioState.frontBoxNorm;
   const bb = idCardStudioState.backBoxNorm;
   const activePg = idCardStudioState.pdfActivePageIdx || 0;
-  const useF = fb && idCardStudioState.cropModalMode !== 'single_back' && (idCardStudioState.frontBoxPageIdx || 0) === activePg;
-  const useB = bb && idCardStudioState.cropModalMode !== 'single_front' && (idCardStudioState.backBoxPageIdx || 0) === activePg;
+  const useF = (!onlySide || onlySide === 'front') && fb && idCardStudioState.cropModalMode !== 'single_back' && (idCardStudioState.frontBoxPageIdx || 0) === activePg;
+  const useB = (!onlySide || onlySide === 'back') && bb && idCardStudioState.cropModalMode !== 'single_front' && (idCardStudioState.backBoxPageIdx || 0) === activePg;
 
   if (!useF && !useB) {
     idCardStudioState.cropViewportNorm = { x: 0, y: 0, w: 1, h: 1 };
@@ -7842,8 +7842,8 @@ function recomputeCropFocusViewport() {
     maxX = Math.max(maxX, bb.x + bb.w); maxY = Math.max(maxY, bb.y + bb.h);
   }
 
-  const padX = 0.05;
-  const padY = 0.08;
+  const padX = onlySide ? 0.04 : 0.045;
+  const padY = onlySide ? 0.05 : 0.07;
   const vx = Math.max(0, minX - padX);
   const vy = Math.max(0, minY - padY);
   const vw = Math.min(1 - vx, (maxX - minX) + padX * 2);
@@ -7852,30 +7852,209 @@ function recomputeCropFocusViewport() {
   idCardStudioState.cropViewportNorm = {
     x: vx,
     y: vy,
-    w: Math.max(0.2, vw),
-    h: Math.max(0.2, vh)
+    w: Math.max(0.18, vw),
+    h: Math.max(0.18, vh)
   };
 }
 
 function setCropModalViewZoom(mode) {
-  idCardStudioState.cropViewZoomMode = mode === 'focus_cards' ? 'focus_cards' : 'full_page';
-  if (idCardStudioState.cropViewZoomMode === 'focus_cards') {
-    recomputeCropFocusViewport();
+  const validModes = ['full_page', 'focus_cards', 'focus_front', 'focus_back'];
+  const m = validModes.includes(mode) ? mode : 'full_page';
+  idCardStudioState.cropViewZoomMode = m;
+
+  // If focusing on a single side located on a different PDF page, switch to that page automatically
+  if (m === 'focus_front' && idCardStudioState.frontBoxNorm) {
+    const fPg = idCardStudioState.frontBoxPageIdx || 0;
+    if ((idCardStudioState.pdfActivePageIdx || 0) !== fPg && idCardStudioState.pdfPagesCanvases?.[fPg]) {
+      idCardStudioState.pdfActivePageIdx = fPg;
+      idCardStudioState.pdfFullPageCanvas = idCardStudioState.pdfPagesCanvases[fPg];
+      updateIdCropModalStepUI();
+    }
+    setIdCropFineNudgeSide('front');
+    recomputeCropFocusViewport('front');
+  } else if (m === 'focus_back' && idCardStudioState.backBoxNorm) {
+    const bPg = idCardStudioState.backBoxPageIdx || 0;
+    if ((idCardStudioState.pdfActivePageIdx || 0) !== bPg && idCardStudioState.pdfPagesCanvases?.[bPg]) {
+      idCardStudioState.pdfActivePageIdx = bPg;
+      idCardStudioState.pdfFullPageCanvas = idCardStudioState.pdfPagesCanvases[bPg];
+      updateIdCropModalStepUI();
+    }
+    setIdCropFineNudgeSide('back');
+    recomputeCropFocusViewport('back');
+  } else if (m === 'focus_cards') {
+    recomputeCropFocusViewport(null);
   } else {
     idCardStudioState.cropViewportNorm = { x: 0, y: 0, w: 1, h: 1 };
   }
-  const bFocus = document.getElementById('btnCropZoomCards');
-  const bFull = document.getElementById('btnCropZoomFull');
-  const isFocus = idCardStudioState.cropViewZoomMode === 'focus_cards';
-  if (bFocus) {
-    bFocus.className = isFocus ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
-    bFocus.style.background = isFocus ? '' : '#ffffff';
-  }
-  if (bFull) {
-    bFull.className = !isFocus ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
-    bFull.style.background = !isFocus ? '' : '#ffffff';
-  }
+
+  const btnMap = {
+    full_page: 'btnCropZoomFull',
+    focus_cards: 'btnCropZoomCards',
+    focus_front: 'btnCropZoomFront',
+    focus_back: 'btnCropZoomBack'
+  };
+  Object.entries(btnMap).forEach(([k, id]) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const active = k === m;
+    btn.className = active ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    btn.style.background = active ? '' : '#ffffff';
+  });
   renderDualCropModalCanvas();
+}
+
+function setIdCropFineNudgeSide(side) {
+  const s = side === 'back' ? 'back' : 'front';
+  idCardStudioState.fineNudgeSide = s;
+  const bF = document.getElementById('btnNudgeSelectFront');
+  const bB = document.getElementById('btnNudgeSelectBack');
+  const tF = document.getElementById('badgeNudgeActiveFront');
+  const tB = document.getElementById('badgeNudgeActiveBack');
+  if (bF) {
+    bF.className = s === 'front' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bF.style.background = s === 'front' ? '#059669' : '#ffffff';
+    bF.style.borderColor = s === 'front' ? '#059669' : '';
+  }
+  if (bB) {
+    bB.className = s === 'back' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bB.style.background = s === 'back' ? '#2563eb' : '#ffffff';
+    bB.style.borderColor = s === 'back' ? '#2563eb' : '';
+  }
+  if (tF) tF.style.display = s === 'front' ? 'inline-block' : 'none';
+  if (tB) tB.style.display = s === 'back' ? 'inline-block' : 'none';
+}
+
+function getTargetIdCropAspectRatio() {
+  if (isLongAadhaarModeActive()) return 87.0 / 215.0;
+  return (idCardStudioState.cardOrientation === 'portrait') ? (54.0 / 85.6) : (85.6 / 54.0);
+}
+
+function nudgeIdCropBox(action, dxSteps, dySteps, mult = 1) {
+  const full = idCardStudioState.pdfFullPageCanvas;
+  if (!full) return;
+  const side = idCardStudioState.fineNudgeSide === 'back' ? 'back' : 'front';
+  const box = side === 'back' ? idCardStudioState.backBoxNorm : idCardStudioState.frontBoxNorm;
+  if (!box) {
+    showToast(`⚠️ Mark the ${side === 'back' ? 'BACK' : 'FRONT'} box first (or pick a 1-Click Preset above).`, '#f59e0b');
+    return;
+  }
+  // Exact 2px precision nudge on the rendered PDF canvas (Shift = 5x)
+  const stepX = (2.0 * mult) / Math.max(400, full.width);
+  const stepY = (2.0 * mult) / Math.max(400, full.height);
+  const dx = dxSteps * stepX;
+  const dy = dySteps * stepY;
+  let { x, y, w, h } = box;
+
+  if (action === 'move') {
+    x = Math.max(0, Math.min(1 - w, x + dx));
+    y = Math.max(0, Math.min(1 - h, y + dy));
+  } else if (action === 'top') {
+    const newY = Math.max(0, Math.min(y + h - 0.03, y + dy));
+    h = (y + h) - newY;
+    y = newY;
+  } else if (action === 'bottom') {
+    h = Math.max(0.03, Math.min(1 - y, h + dy));
+  } else if (action === 'left') {
+    const newX = Math.max(0, Math.min(x + w - 0.03, x + dx));
+    w = (x + w) - newX;
+    x = newX;
+  } else if (action === 'right') {
+    w = Math.max(0.03, Math.min(1 - x, w + dx));
+  }
+
+  const updated = { x, y, w, h };
+  if (side === 'back') idCardStudioState.backBoxNorm = updated;
+  else idCardStudioState.frontBoxNorm = updated;
+
+  renderDualCropModalCanvas();
+  applyCropBoxesToRawCanvases();
+}
+
+function matchBackCropSizeToFront() {
+  const fb = idCardStudioState.frontBoxNorm;
+  const bb = idCardStudioState.backBoxNorm;
+  if (!fb || !bb) {
+    showToast('⚠️ Both FRONT and BACK boxes must be marked first.', '#f59e0b');
+    return;
+  }
+  const samePage = (idCardStudioState.frontBoxPageIdx || 0) === (idCardStudioState.backBoxPageIdx || 0);
+  const newW = Math.min(1, fb.w);
+  const newH = Math.min(1, fb.h);
+  const newX = Math.max(0, Math.min(1 - newW, bb.x));
+  const newY = samePage ? fb.y : Math.max(0, Math.min(1 - newH, bb.y));
+  idCardStudioState.backBoxNorm = { x: newX, y: newY, w: newW, h: newH };
+  renderDualCropModalCanvas();
+  applyCropBoxesToRawCanvases();
+  showToast('⚖️ Matched BACK card exact Width, Height & Alignment to FRONT!');
+}
+
+function applyOfficialIdCropPreset(presetId) {
+  const pages = idCardStudioState.pdfPagesCanvases || [];
+  const full = idCardStudioState.pdfFullPageCanvas || pages[0];
+  if (!full) {
+    showToast('⚠️ Upload a PDF first before choosing a preset.', '#f59e0b');
+    return;
+  }
+
+  let fBox = null, bBox = null, fPg = 0, bPg = 0, label = '';
+  if (presetId === 'eaadhaar_cr80') {
+    fBox = { x: 0.077, y: 0.703, w: 0.416, h: 0.188 };
+    bBox = { x: 0.507, y: 0.703, w: 0.416, h: 0.188 };
+    label = 'e-Aadhaar (Standard Card)';
+  } else if (presetId === 'eaadhaar_long') {
+    const det = detectLongAadhaarBoxesFromCanvas(full);
+    fBox = det.front;
+    bBox = det.back;
+    label = 'Long Size Aadhaar (87×215 mm)';
+    if (!isLongAadhaarModeActive()) {
+      const sel = document.getElementById('idPrintModeSelect');
+      if (sel) sel.value = 'long_aadhaar_half_a4';
+      idCardStudioState._wasLongAadhaarMode = true;
+      onIdCardPrintModeChange();
+    }
+  } else if (presetId === 'epan_nsdl') {
+    fBox = { x: 0.068, y: 0.706, w: 0.416, h: 0.186 };
+    bBox = { x: 0.514, y: 0.706, w: 0.416, h: 0.186 };
+    label = 'e-PAN (NSDL / Protean)';
+  } else if (presetId === 'epan_uti') {
+    fBox = { x: 0.066, y: 0.678, w: 0.418, h: 0.188 };
+    bBox = { x: 0.512, y: 0.678, w: 0.418, h: 0.188 };
+    label = 'e-PAN (UTIITSL)';
+  } else if (presetId === 'evoter_epic') {
+    if (pages.length >= 2) {
+      fBox = detectSingleCardBoxOnPage(pages[0]);
+      bBox = detectSingleCardBoxOnPage(pages[1]);
+      fPg = 0; bPg = 1;
+    } else {
+      fBox = { x: 0.064, y: 0.145, w: 0.418, h: 0.188 };
+      bBox = { x: 0.516, y: 0.145, w: 0.418, h: 0.188 };
+    }
+    label = 'e-Voter (e-EPIC)';
+  } else if (presetId === 'ayushman_eshram') {
+    const det = autoDetectIdCardFrontBackBoxes(pages);
+    if (det) {
+      fBox = det.frontBox; bBox = det.backBox;
+      fPg = det.frontPageIdx; bPg = det.backPageIdx;
+    } else {
+      fBox = { x: 0.06, y: 0.08, w: 0.42, h: 0.22 };
+      bBox = { x: 0.52, y: 0.08, w: 0.42, h: 0.22 };
+    }
+    label = 'Ayushman / e-Shram';
+  }
+
+  if (!fBox || !bBox) return;
+  idCardStudioState.frontBoxNorm = { ...fBox };
+  idCardStudioState.backBoxNorm = { ...bBox };
+  idCardStudioState.frontBoxPageIdx = fPg;
+  idCardStudioState.backBoxPageIdx = bPg;
+  idCardStudioState.pdfActivePageIdx = fPg;
+  idCardStudioState.pdfFullPageCanvas = pages[fPg] || full;
+  idCardStudioState.manualCropTarget = null;
+  setIdCropFineNudgeSide('front');
+  updateIdCropModalStepUI();
+  setCropModalViewZoom('focus_cards');
+  applyCropBoxesToRawCanvases();
+  showToast(`⚡ Applied "${label}" Preset & zoomed in! Use Fine-Adjust or click Apply.`);
 }
 
 function stepCropModalZoom(factor) {
@@ -7913,9 +8092,17 @@ function openIdPdfManualCropperModal(modeOverride, startFreshManual = false) {
       idCardStudioState.manualCropTarget = !idCardStudioState.frontBoxNorm ? 'front' : (!idCardStudioState.backBoxNorm ? 'back' : null);
     }
   }
-  // Open at Full Page so user sees the entire loaded PDF cleanly and can mark Front & Back accurately!
-  setCropModalViewZoom('full_page');
+  // Auto-zoom straight into marked Front & Back cards when boxes exist (big & clear!), or Full Page when starting fresh
+  const hasBoxesNow = Boolean(idCardStudioState.frontBoxNorm || idCardStudioState.backBoxNorm);
+  setIdCropFineNudgeSide(idCardStudioState.cropModalMode === 'single_back' ? 'back' : 'front');
+  setCropModalViewZoom(hasBoxesNow ? 'focus_cards' : 'full_page');
   updateIdCropModalStepUI();
+  const prevTitle = document.getElementById('lblCropLivePreviewTitle');
+  if (prevTitle) {
+    prevTitle.textContent = isLongAadhaarModeActive()
+      ? '👀 Live Cropped Preview (Long 87×215 mm)'
+      : '👀 Live Cropped Preview (85.6×54 mm)';
+  }
   const learnBar = document.getElementById('idCropLearningBar');
   if (learnBar) learnBar.style.display = (idCardStudioState.cropModalMode === 'dual' && idCardStudioState.currentDocSig) ? 'flex' : 'none';
   updateIdPdfLearnedStatusUI(
@@ -8268,6 +8455,7 @@ function bindIdManualCropCanvasEvents() {
     if (idCardStudioState.cropModalMode !== 'single_back' && idCardStudioState.frontBoxNorm && (idCardStudioState.frontBoxPageIdx || 0) === activePg) {
       const hitF = hitTestBox(pt, idCardStudioState.frontBoxNorm);
       if (hitF) {
+        setIdCropFineNudgeSide('front');
         idCardStudioState.activeDragAction = {
           boxKey: 'front',
           mode: hitF,
@@ -8281,6 +8469,7 @@ function bindIdManualCropCanvasEvents() {
     if (idCardStudioState.cropModalMode !== 'single_front' && idCardStudioState.backBoxNorm && (idCardStudioState.backBoxPageIdx || 0) === activePg) {
       const hitB = hitTestBox(pt, idCardStudioState.backBoxNorm);
       if (hitB) {
+        setIdCropFineNudgeSide('back');
         idCardStudioState.activeDragAction = {
           boxKey: 'back',
           mode: hitB,
@@ -8321,11 +8510,21 @@ function bindIdManualCropCanvasEvents() {
     const ob = act.origBox;
     let nb = { ...ob };
 
+    const lockRatio = Boolean(document.getElementById('chkIdCropLockRatio')?.checked);
+    const fullCan = idCardStudioState.pdfFullPageCanvas;
+    const pageAspect = (fullCan && fullCan.height) ? (fullCan.width / fullCan.height) : (210 / 297);
+    const targetCardAspect = getTargetIdCropAspectRatio(); // physical W/H
+    // Normalized height for a given normalized width: (w * fullW) / (h * fullH) = targetCardAspect => h = w * pageAspect / targetCardAspect
+    const normHForW = (nw) => (nw * pageAspect) / Math.max(0.1, targetCardAspect);
+
     if (act.mode === 'draw') {
-      nb.x = Math.min(act.startPt.x, pt.x);
-      nb.y = Math.min(act.startPt.y, pt.y);
-      nb.w = Math.max(0.03, Math.abs(pt.x - act.startPt.x));
-      nb.h = Math.max(0.03, Math.abs(pt.y - act.startPt.y));
+      const rawW = Math.max(0.03, Math.abs(pt.x - act.startPt.x));
+      let rawH = Math.max(0.03, Math.abs(pt.y - act.startPt.y));
+      if (lockRatio) rawH = Math.max(0.03, Math.min(1, normHForW(rawW)));
+      nb.x = pt.x >= act.startPt.x ? act.startPt.x : Math.max(0, act.startPt.x - rawW);
+      nb.y = pt.y >= act.startPt.y ? act.startPt.y : Math.max(0, act.startPt.y - rawH);
+      nb.w = Math.min(1 - nb.x, rawW);
+      nb.h = Math.min(1 - nb.y, rawH);
     } else if (act.mode === 'move') {
       nb.x = Math.max(0, Math.min(1 - ob.w, ob.x + dx));
       nb.y = Math.max(0, Math.min(1 - ob.h, ob.y + dy));
@@ -8335,6 +8534,12 @@ function bindIdManualCropCanvasEvents() {
       if (act.mode.includes('e')) x2 = Math.min(1, Math.max(x1 + 0.03, x2 + dx));
       if (act.mode.includes('n')) y1 = Math.max(0, Math.min(y2 - 0.03, y1 + dy));
       if (act.mode.includes('s')) y2 = Math.min(1, Math.max(y1 + 0.03, y2 + dy));
+      if (lockRatio && (act.mode === 'nw' || act.mode === 'ne' || act.mode === 'sw' || act.mode === 'se')) {
+        const curW = x2 - x1;
+        const lockedH = Math.max(0.03, normHForW(curW));
+        if (act.mode.includes('n')) y1 = Math.max(0, y2 - lockedH);
+        else y2 = Math.min(1, y1 + lockedH);
+      }
       nb = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
     }
 
@@ -8369,6 +8574,19 @@ function bindIdManualCropCanvasEvents() {
     updateIdCropModalStepUI();
     renderDualCropModalCanvas();
     applyCropBoxesToRawCanvases();
+  });
+
+  // Keyboard Arrow-Key Precision Nudge while the Crop Modal is open (Shift = 5x speed)
+  window.addEventListener('keydown', (e) => {
+    const modal = document.getElementById('idPdfCropModal');
+    if (!modal || !modal.classList.contains('open')) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    const mult = e.shiftKey ? 5 : 1;
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); nudgeIdCropBox('move', -1, 0, mult); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); nudgeIdCropBox('move', 1, 0, mult); }
+    else if (e.key === 'ArrowUp')    { e.preventDefault(); nudgeIdCropBox('move', 0, -1, mult); }
+    else if (e.key === 'ArrowDown')  { e.preventDefault(); nudgeIdCropBox('move', 0, 1, mult); }
   });
 }
 
@@ -8743,11 +8961,21 @@ function bindIdPhotoZoneEditorEvents() {
     const ob = act.origBox;
     let nb = { ...ob };
 
+    const lockRatio = Boolean(document.getElementById('chkIdCropLockRatio')?.checked);
+    const fullCan = idCardStudioState.pdfFullPageCanvas;
+    const pageAspect = (fullCan && fullCan.height) ? (fullCan.width / fullCan.height) : (210 / 297);
+    const targetCardAspect = getTargetIdCropAspectRatio(); // physical W/H
+    // Normalized height for a given normalized width: (w * fullW) / (h * fullH) = targetCardAspect => h = w * pageAspect / targetCardAspect
+    const normHForW = (nw) => (nw * pageAspect) / Math.max(0.1, targetCardAspect);
+
     if (act.mode === 'draw') {
-      nb.x = Math.min(act.startPt.x, pt.x);
-      nb.y = Math.min(act.startPt.y, pt.y);
-      nb.w = Math.max(0.03, Math.abs(pt.x - act.startPt.x));
-      nb.h = Math.max(0.03, Math.abs(pt.y - act.startPt.y));
+      const rawW = Math.max(0.03, Math.abs(pt.x - act.startPt.x));
+      let rawH = Math.max(0.03, Math.abs(pt.y - act.startPt.y));
+      if (lockRatio) rawH = Math.max(0.03, Math.min(1, normHForW(rawW)));
+      nb.x = pt.x >= act.startPt.x ? act.startPt.x : Math.max(0, act.startPt.x - rawW);
+      nb.y = pt.y >= act.startPt.y ? act.startPt.y : Math.max(0, act.startPt.y - rawH);
+      nb.w = Math.min(1 - nb.x, rawW);
+      nb.h = Math.min(1 - nb.y, rawH);
     } else if (act.mode === 'move') {
       nb.x = Math.max(0, Math.min(1 - ob.w, ob.x + dx));
       nb.y = Math.max(0, Math.min(1 - ob.h, ob.y + dy));
@@ -8757,6 +8985,12 @@ function bindIdPhotoZoneEditorEvents() {
       if (act.mode.includes('e')) x2 = Math.min(1, Math.max(x1 + 0.03, x2 + dx));
       if (act.mode.includes('n')) y1 = Math.max(0, Math.min(y2 - 0.03, y1 + dy));
       if (act.mode.includes('s')) y2 = Math.min(1, Math.max(y1 + 0.03, y2 + dy));
+      if (lockRatio && (act.mode === 'nw' || act.mode === 'ne' || act.mode === 'sw' || act.mode === 'se')) {
+        const curW = x2 - x1;
+        const lockedH = Math.max(0.03, normHForW(curW));
+        if (act.mode.includes('n')) y1 = Math.max(0, y2 - lockedH);
+        else y2 = Math.min(1, y1 + lockedH);
+      }
       nb = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
     }
 
