@@ -7201,9 +7201,107 @@ function detectSingleCardBoxOnPage(srcCanvas) {
   };
 }
 
+function isLongAadhaarModeActive() {
+  return (document.getElementById('idPrintModeSelect')?.value || '') === 'long_aadhaar_half_a4';
+}
+
+function getEffectiveIdCropKey(sig) {
+  if (!sig || !sig.key) return '';
+  return isLongAadhaarModeActive() ? (sig.key + '__long_aadhaar') : sig.key;
+}
+
+/**
+ * Detects the exact full-length Long Size Aadhaar Front (Left column) and Back (Right column)
+ * outer frame boxes (approx 87 x 215 mm each on UIDAI A4 e-Aadhaar PDF).
+ */
+function detectLongAadhaarBoxesFromCanvas(pageCanvas) {
+  const fallback = {
+    front: { x: 0.077, y: 0.166, w: 0.416, h: 0.725 },
+    back:  { x: 0.507, y: 0.166, w: 0.416, h: 0.725 }
+  };
+  if (!pageCanvas || !pageCanvas.width || !pageCanvas.height) return fallback;
+  try {
+    const sw = 420;
+    const sh = Math.max(120, Math.round((pageCanvas.height / pageCanvas.width) * sw));
+    const tmp = document.createElement('canvas');
+    tmp.width = sw;
+    tmp.height = sh;
+    const ctx = tmp.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, sw, sh);
+    ctx.drawImage(pageCanvas, 0, 0, sw, sh);
+    const data = ctx.getImageData(0, 0, sw, sh).data;
+    const isInk = (x, y) => {
+      const i = (y * sw + x) * 4;
+      return (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) < 225;
+    };
+
+    const scanHalf = (xStartFrac, xEndFrac) => {
+      const x0 = Math.max(2, Math.floor(sw * xStartFrac));
+      const x1 = Math.min(sw - 3, Math.floor(sw * xEndFrac));
+      const y0 = Math.floor(sh * 0.08);
+      const y1 = Math.floor(sh * 0.96);
+      let minX = x1, maxX = x0, minY = y1, maxY = y0, hits = 0;
+      for (let y = y0; y <= y1; y++) {
+        let rowHits = 0;
+        let rMinX = x1, rMaxX = x0;
+        for (let x = x0; x <= x1; x++) {
+          if (isInk(x, y)) {
+            rowHits++;
+            if (x < rMinX) rMinX = x;
+            if (x > rMaxX) rMaxX = x;
+          }
+        }
+        // Require a real horizontal border or content row (ignore isolated stray pixels)
+        if (rowHits >= 6) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          if (rMinX < minX) minX = rMinX;
+          if (rMaxX > maxX) maxX = rMaxX;
+          hits += rowHits;
+        }
+      }
+      const wFrac = (maxX - minX) / sw;
+      const hFrac = (maxY - minY) / sh;
+      if (hits < 400 || wFrac < 0.28 || wFrac > 0.48 || hFrac < 0.55 || hFrac > 0.88) {
+        return null;
+      }
+      return {
+        x: Math.max(0, (minX - 1) / sw),
+        y: Math.max(0, (minY - 1) / sh),
+        w: Math.min(1, (maxX - minX + 2) / sw),
+        h: Math.min(1, (maxY - minY + 2) / sh)
+      };
+    };
+
+    const fBox = scanHalf(0.02, 0.498);
+    const bBox = scanHalf(0.502, 0.98);
+    if (fBox && bBox) {
+      // Align vertical bounds identically across Front & Back so Front & Back match 100% on flip!
+      const topY = Math.min(fBox.y, bBox.y);
+      const botY = Math.max(fBox.y + fBox.h, bBox.y + bBox.h);
+      const sharedH = Math.min(1 - topY, botY - topY);
+      return {
+        front: { x: fBox.x, y: topY, w: fBox.w, h: sharedH },
+        back:  { x: bBox.x, y: topY, w: bBox.w, h: sharedH }
+      };
+    }
+  } catch (e) {}
+  return fallback;
+}
+
 function autoDetectIdCardFrontBackBoxes(renderedPages) {
   const pages = Array.isArray(renderedPages) ? renderedPages : [];
   if (!pages.length) return null;
+  if (isLongAadhaarModeActive() && pages.length === 1) {
+    const longBoxes = detectLongAadhaarBoxesFromCanvas(pages[0]);
+    return {
+      frontBox: longBoxes.front,
+      backBox: longBoxes.back,
+      frontPageIdx: 0,
+      backPageIdx: 0
+    };
+  }
   if (pages.length >= 2) {
     const fBox = detectSingleCardBoxOnPage(pages[0]);
     const bBox = detectSingleCardBoxOnPage(pages[1]);
@@ -7229,8 +7327,9 @@ function updateIdPdfLearnedStatusUI(mode, sigLabel) {
   const lblRem = document.getElementById('lblIdRememberCropType');
   const btnForget = document.getElementById('btnResetSavedCropType');
   const sig = idCardStudioState.currentDocSig;
-  const hasSaved = Boolean(sig && idCardStudioState.learnedCropsMap && idCardStudioState.learnedCropsMap[sig.key]);
-  const niceName = sigLabel || (sig ? sig.label : 'this PDF');
+  const effKey = getEffectiveIdCropKey(sig);
+  const hasSaved = Boolean(effKey && idCardStudioState.learnedCropsMap && idCardStudioState.learnedCropsMap[effKey]);
+  const niceName = sigLabel || (sig ? (isLongAadhaarModeActive() ? `${sig.label} (Long Aadhaar)` : sig.label) : 'this PDF');
 
   if (badge) {
     if (sig) {
@@ -7279,8 +7378,9 @@ function reRunSmartAutoDetectInCropModal() {
 
 function forgetSavedCropForCurrentDocType() {
   const sig = idCardStudioState.currentDocSig;
-  if (!sig || !idCardStudioState.learnedCropsMap || !idCardStudioState.learnedCropsMap[sig.key]) return;
-  delete idCardStudioState.learnedCropsMap[sig.key];
+  const effKey = getEffectiveIdCropKey(sig);
+  if (!effKey || !idCardStudioState.learnedCropsMap || !idCardStudioState.learnedCropsMap[effKey]) return;
+  delete idCardStudioState.learnedCropsMap[effKey];
   persistIdCardLearnedCropsToServer();
   updateIdPdfLearnedStatusUI('default');
   showToast(`🗑️ Forgot saved crop for "${sig.label}". Next upload will auto-detect fresh.`);
@@ -7289,7 +7389,8 @@ function forgetSavedCropForCurrentDocType() {
 async function applySmartAutoOrLearnedCrop(renderedPages, docSig) {
   await loadIdCardLearnedCropsForUser(false);
   idCardStudioState.currentDocSig = docSig;
-  const saved = docSig && idCardStudioState.learnedCropsMap ? idCardStudioState.learnedCropsMap[docSig.key] : null;
+  const effKey = getEffectiveIdCropKey(docSig);
+  const saved = effKey && idCardStudioState.learnedCropsMap ? idCardStudioState.learnedCropsMap[effKey] : null;
 
   if (saved && saved.frontBox && saved.backBox) {
     // OPTION A: Repeat upload of a learned PDF type -> Instant pixel-accurate auto-crop, zero popup!
@@ -7818,7 +7919,7 @@ function openIdPdfManualCropperModal(modeOverride, startFreshManual = false) {
   const learnBar = document.getElementById('idCropLearningBar');
   if (learnBar) learnBar.style.display = (idCardStudioState.cropModalMode === 'dual' && idCardStudioState.currentDocSig) ? 'flex' : 'none';
   updateIdPdfLearnedStatusUI(
-    idCardStudioState.currentDocSig && idCardStudioState.learnedCropsMap && idCardStudioState.learnedCropsMap[idCardStudioState.currentDocSig.key]
+    idCardStudioState.currentDocSig && idCardStudioState.learnedCropsMap && idCardStudioState.learnedCropsMap[getEffectiveIdCropKey(idCardStudioState.currentDocSig)]
       ? 'learned_applied'
       : 'auto_first_time'
   );
@@ -7868,8 +7969,9 @@ function applyDualBoxCropAndClose() {
     if (!idCardStudioState.learnedCropsMap || typeof idCardStudioState.learnedCropsMap !== 'object') {
       idCardStudioState.learnedCropsMap = {};
     }
-    idCardStudioState.learnedCropsMap[sig.key] = {
-      label: sig.label,
+    const effKey = getEffectiveIdCropKey(sig);
+    idCardStudioState.learnedCropsMap[effKey] = {
+      label: isLongAadhaarModeActive() ? `${sig.label} (Long Aadhaar)` : sig.label,
       frontBox: { ...idCardStudioState.frontBoxNorm },
       backBox: { ...idCardStudioState.backBoxNorm },
       frontPageIdx: idCardStudioState.frontBoxPageIdx || 0,
@@ -8682,12 +8784,50 @@ function selectCleanIdPrintMode(mode) {
   onIdCardPrintModeChange();
 }
 
+function autoRecropLongAadhaarFromLoadedPdf(silentIfEmpty = false) {
+  const pages = idCardStudioState.pdfPagesCanvases || [];
+  if (!pages.length) {
+    if (!silentIfEmpty) {
+      showToast('📄 Please upload an e-Aadhaar PDF first — it will auto-crop the Full Long Front & Back!', '#0284c7');
+    }
+    return;
+  }
+  const sig = idCardStudioState.currentDocSig;
+  const effKey = getEffectiveIdCropKey(sig);
+  const saved = effKey && idCardStudioState.learnedCropsMap ? idCardStudioState.learnedCropsMap[effKey] : null;
+  if (saved && saved.frontBox && saved.backBox) {
+    idCardStudioState.frontBoxNorm = { ...saved.frontBox };
+    idCardStudioState.backBoxNorm = { ...saved.backBox };
+    idCardStudioState.frontBoxPageIdx = Math.min(pages.length - 1, Math.max(0, Number(saved.frontPageIdx) || 0));
+    idCardStudioState.backBoxPageIdx = Math.min(pages.length - 1, Math.max(0, Number(saved.backPageIdx) || 0));
+    applyCropBoxesToRawCanvases();
+    updateIdPdfLearnedStatusUI('learned_applied');
+    showToast('✅ Auto-cropped Full Long Size Aadhaar (87×215 mm) using your saved layout!');
+    return;
+  }
+  const det = autoDetectIdCardFrontBackBoxes(pages);
+  if (det) {
+    idCardStudioState.frontBoxNorm = { ...det.frontBox };
+    idCardStudioState.backBoxNorm = { ...det.backBox };
+    idCardStudioState.frontBoxPageIdx = det.frontPageIdx;
+    idCardStudioState.backBoxPageIdx = det.backPageIdx;
+    applyCropBoxesToRawCanvases();
+    updateIdPdfLearnedStatusUI('auto_first_time');
+    showToast('✨ Auto-cropped Full Long Size Aadhaar Front & Back (87×215 mm)! Click "Adjust / Re-Mark" anytime to fine-tune.');
+  }
+}
+
 function onIdCardPrintModeChange() {
+  const prevWasLong = Boolean(idCardStudioState._wasLongAadhaarMode);
   const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_double_sided';
+  const isLongNow = mode === 'long_aadhaar_half_a4';
+  idCardStudioState._wasLongAadhaarMode = isLongNow;
 
   const b4x6 = document.getElementById('btnIdMode4x6');
   const bPvc = document.getElementById('btnIdModePvc');
   const bA4 = document.getElementById('btnIdModeA4');
+  const bLong = document.getElementById('btnIdModeLongAadhaar');
+  const sizeBadge = document.getElementById('lblIdStudioCardSizeBadge');
 
   if (b4x6) {
     const act = mode === '4x6_double_sided';
@@ -8704,20 +8844,35 @@ function onIdCardPrintModeChange() {
     bA4.className = act ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
     bA4.style.background = act ? '' : '#ffffff';
   }
+  if (bLong) {
+    bLong.className = isLongNow ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    bLong.style.background = isLongNow ? '' : '#ffffff';
+  }
+  if (sizeBadge) {
+    sizeBadge.textContent = isLongNow ? 'Long 87×215 mm (Half-A4)' : 'Exact 85.6×54 mm';
+  }
 
   const sub4x6 = document.getElementById('idSubOpts4x6Clean');
   const subPvc = document.getElementById('idSubOptsPvcClean');
   const subA4 = document.getElementById('idSubOptsA4Clean');
+  const subLong = document.getElementById('idSubOptsLongAadhaar');
 
   if (sub4x6) sub4x6.style.display = (mode === '4x6_double_sided') ? 'block' : 'none';
   if (subPvc) subPvc.style.display = (mode === 'pvc_direct_cr80') ? 'block' : 'none';
   if (subA4) subA4.style.display = (mode === 'a4_double_sided' || mode === 'a4_sheet') ? 'block' : 'none';
+  if (subLong) subLong.style.display = isLongNow ? 'block' : 'none';
 
   // Respect the optional Cutting Marks checkbox (OFF by default; never force marks on Direct PVC Card)
   const borderEl = document.getElementById('idCardBorderMode');
   const showCutMarks = Boolean(document.getElementById('chkIdCuttingMarks')?.checked);
   if (borderEl) {
     borderEl.value = (mode === 'pvc_direct_cr80' || !showCutMarks) ? 'none' : 'corner_marks_only';
+  }
+
+  // Seamlessly switch loaded PDF crop between Full Long Aadhaar and standard CR80 card when toggling modes!
+  if (prevWasLong !== isLongNow && idCardStudioState.pdfPagesCanvases && idCardStudioState.pdfPagesCanvases.length > 0) {
+    autoRecropLongAadhaarFromLoadedPdf(true);
+    return;
   }
 
   refreshIdCardStudioPreview();
@@ -9042,11 +9197,12 @@ function clearIdCardPrinterAll() {
  * with brightness/contrast, manual rotation, and optional marked Photo Zone applied upright.
  */
 function buildUprightIdCardCanvas(side, opts = {}) {
-  const DPI = 600;
+  const isLong = isLongAadhaarModeActive();
+  const DPI = isLong ? 400 : 600;
   const MM_TO_PX = DPI / 25.4;
-  const isPort = idCardStudioState.cardOrientation === 'portrait';
-  const cardW = Math.round((isPort ? 54.0 : 85.6) * MM_TO_PX);
-  const cardH = Math.round((isPort ? 85.6 : 54.0) * MM_TO_PX);
+  const isPort = isLong ? true : (idCardStudioState.cardOrientation === 'portrait');
+  const cardW = Math.round((isLong ? 87.0 : (isPort ? 54.0 : 85.6)) * MM_TO_PX);
+  const cardH = Math.round((isLong ? 215.0 : (isPort ? 85.6 : 54.0)) * MM_TO_PX);
 
   const tile = document.createElement('canvas');
   tile.width = cardW;
@@ -9067,13 +9223,13 @@ function buildUprightIdCardCanvas(side, opts = {}) {
     ctx.strokeRect(24, 24, cardW - 48, cardH - 48);
     ctx.setLineDash([]);
     ctx.fillStyle = '#64748b';
-    ctx.font = `800 ${isPort ? 52 : 64}px Inter, sans-serif`;
+    ctx.font = `800 ${isLong ? 54 : (isPort ? 52 : 64)}px Inter, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const dimLbl = isPort ? '54.0 × 85.6 mm' : '85.6 × 54.0 mm';
-    ctx.fillText(side === 'front' ? `FRONT ID CARD (${dimLbl})` : `BACK ID CARD (${dimLbl})`, cardW / 2, cardH / 2 - 35);
+    const dimLbl = isLong ? '87 × 215 mm' : (isPort ? '54.0 × 85.6 mm' : '85.6 × 54.0 mm');
+    ctx.fillText(side === 'front' ? (isLong ? `LONG AADHAAR FRONT (${dimLbl})` : `FRONT ID CARD (${dimLbl})`) : (isLong ? `LONG AADHAAR BACK (${dimLbl})` : `BACK ID CARD (${dimLbl})`), cardW / 2, cardH / 2 - 35);
     ctx.font = `600 ${isPort ? 34 : 42}px Inter, sans-serif`;
-    ctx.fillText('Upload PDF or Image on the Left', cardW / 2, cardH / 2 + 45);
+    ctx.fillText(isLong ? 'Upload e-Aadhaar PDF on the Left' : 'Upload PDF or Image on the Left', cardW / 2, cardH / 2 + 45);
     return tile;
   }
 
@@ -9882,7 +10038,10 @@ function refreshIdCardStudioPreview() {
   const foldMode = document.getElementById('id6x4FoldMode')?.value || 'standard_gap';
   const sidesToPrint = document.getElementById('idSidesToPrint')?.value || 'both';
   const showCutMarks = Boolean(document.getElementById('chkIdCuttingMarks')?.checked);
-  const borderMode = (mode === 'pvc_direct_cr80' || !showCutMarks) ? 'none' : (document.getElementById('idCardBorderMode')?.value || 'corner_marks_only');
+  // Keep Optional Cutting Marks & Optional Bleed independent: 'bleed_only' allows bleed with ZERO cutting marks!
+  const borderMode = (mode === 'pvc_direct_cr80')
+    ? 'none'
+    : (showCutMarks ? 'corner_marks_only' : 'bleed_only');
   const mirrorMode = !!document.getElementById('chkIdMirrorPrint')?.checked;
 
   const mainCanvas = document.getElementById('idCardMainSheetCanvas');
@@ -10137,6 +10296,85 @@ function refreshIdCardStudioPreview() {
       pageCssSize: '4in 6in portrait',
       widthMm: 101.6,
       heightMm: 152.4,
+      orientation: 'portrait',
+      twoPage: true
+    };
+    return;
+  }
+
+  // MODE 4: LONG SIZE AADHAAR ON VERTICAL HALF-CUT A4 SYNTHETIC SHEET (105 x 297 mm, CENTER-FED!)
+  if (mode === 'long_aadhaar_half_a4') {
+    const DPI = 400;
+    const MM_TO_PX = DPI / 25.4;
+    const sheetMode = document.getElementById('idLongAadhaarSheetMode')?.value || 'a4_center_fed';
+    const isExactStrip = (sheetMode === 'half_a4_exact');
+    const sheetWidthMm = isExactStrip ? 105.0 : 210.0;
+    const sheetHeightMm = 297.0;
+    const sheetW = Math.round(sheetWidthMm * MM_TO_PX);
+    const sheetH = Math.round(sheetHeightMm * MM_TO_PX);
+    const cardW = Math.round(87.0 * MM_TO_PX);  // 1370 px (exact 87.0 mm)
+    const cardH = Math.round(215.0 * MM_TO_PX); // 3386 px (exact 215.0 mm)
+
+    const longFrontTile = buildUprightIdCardCanvas('front');
+    const longBackTile = buildUprightIdCardCanvas('back');
+
+    // Update mini front & back previews proportionally for tall Long Aadhaar
+    if (miniF) {
+      miniF.width = 514;
+      miniF.height = 324;
+      const mfCtx = miniF.getContext('2d');
+      mfCtx.fillStyle = '#f8fafc';
+      mfCtx.fillRect(0, 0, 514, 324);
+      const mh = 312, mw = Math.round(mh * (87 / 215));
+      mfCtx.drawImage(longFrontTile, Math.round((514 - mw) / 2), 6, mw, mh);
+    }
+    if (miniB) {
+      miniB.width = 514;
+      miniB.height = 324;
+      const mbCtx = miniB.getContext('2d');
+      mbCtx.fillStyle = '#f8fafc';
+      mbCtx.fillRect(0, 0, 514, 324);
+      const mh = 312, mw = Math.round(mh * (87 / 215));
+      mbCtx.drawImage(longBackTile, Math.round((514 - mw) / 2), 6, mw, mh);
+    }
+
+    const composeLongHalfA4Side = (destCanvas, isBackSide) => {
+      destCanvas.width = sheetW;
+      destCanvas.height = sheetH;
+      const ctx = destCanvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, sheetW, sheetH);
+
+      const bShiftXMm = isBackSide ? (parseFloat(document.getElementById('idBackShiftX')?.value || '0') || 0) : 0;
+      const bShiftYMm = isBackSide ? (parseFloat(document.getElementById('idBackShiftY')?.value || '0') || 0) : 0;
+      // Dead-center horizontally AND vertically so Front & Back align 100% identically when flipping the Half-A4 sheet!
+      const startX = Math.round((sheetW - cardW) / 2 + bShiftXMm * MM_TO_PX);
+      const startY = Math.round((sheetH - cardH) / 2 + bShiftYMm * MM_TO_PX);
+      const tile = isBackSide ? longBackTile : longFrontTile;
+
+      drawCardWithGuidesOnSheet(ctx, tile, startX, startY, cardW, cardH, borderMode, false);
+    };
+
+    composeLongHalfA4Side(mainCanvas, false);
+    if (page2Canvas) composeLongHalfA4Side(page2Canvas, true);
+
+    if (headEl) headEl.textContent = isExactStrip
+      ? 'Long Size Aadhaar Preview — Exact 105×297 mm Half-A4 Strip (Front & Back)'
+      : 'Long Size Aadhaar Preview — Center-Fed Half-A4 Synthetic Sheet (A4 Print Mode)';
+    if (subEl) subEl.textContent = isExactStrip
+      ? 'Exact 105×297 mm sheet with 87×215 mm Long Aadhaar centered (9 mm L/R margin). Step 1: Print FRONT ➡️ Flip strip ➡️ Step 2: Print BACK.'
+      : 'Load your 105×297 mm Half-A4 Synthetic Sheet in the CENTER of your Epson/Canon tray & keep Paper = A4. Step 1: Print FRONT ➡️ Flip ➡️ Step 2: Print BACK!';
+    if (badgeEl) badgeEl.textContent = isExactStrip ? '🪪 Long Aadhaar (105×297 mm)' : '🪪 Long Aadhaar (A4 Center-Fed)';
+    if (cap1) cap1.textContent = 'SIDE 1 (HALF-A4 SYNTHETIC): LONG AADHAAR FRONT (87 × 215 mm)';
+    if (cap2) cap2.textContent = 'SIDE 2 (FLIP HALF-A4): LONG AADHAAR BACK (87 × 215 mm)';
+
+    idCardStudioState.lastSheetMeta = {
+      mode: 'long_aadhaar_half_a4',
+      pageCssSize: `${sheetWidthMm}mm ${sheetHeightMm}mm portrait`,
+      widthMm: sheetWidthMm,
+      heightMm: sheetHeightMm,
       orientation: 'portrait',
       twoPage: true
     };

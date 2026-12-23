@@ -2092,20 +2092,20 @@
           </div>
         </div>
 
-        <!-- STEP 2: ONLY 3 CLEAN FRONT & BACK PRINT MODES (4x6 PAPER / DIRECT PVC / A4 PAPER) -->
+        <!-- STEP 2: 4 CLEAN FRONT & BACK PRINT MODES (4x6 / DIRECT PVC / A4 / LONG AADHAAR HALF-A4) -->
         <div
           style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:11px 12px; margin-bottom:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <strong style="font-size:12.5px; color:#1e3a8a;">2. 🖨️ Choose Print Size (All Modes Print Side 1 Front +
               Side 2 Back)</strong>
-            <span
+            <span id="lblIdStudioCardSizeBadge"
               style="font-size:10.5px; font-weight:800; background:#dbeafe; color:#1d4ed8; padding:2px 7px; border-radius:99px;">Exact
               85.6×54 mm</span>
           </div>
 
-          <!-- 3 Clean 1-Click Mode Buttons (Hidden select kept for compatibility) -->
+          <!-- 4 Clean 1-Click Mode Buttons (Hidden select kept for compatibility) -->
           <input type="hidden" id="idPrintModeSelect" value="4x6_double_sided">
-          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:10px;">
+          <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; margin-bottom:10px;">
             <button type="button" id="btnIdMode4x6" class="btn btn-primary btn-sm"
               style="justify-content:center; padding:8px 6px; font-size:12px;"
               onclick="selectCleanIdPrintMode('4x6_double_sided')">
@@ -2120,6 +2120,11 @@
               style="justify-content:center; padding:8px 6px; font-size:12px; background:#fff;"
               onclick="selectCleanIdPrintMode('a4_double_sided')">
               📄 3. A4 Paper
+            </button>
+            <button type="button" id="btnIdModeLongAadhaar" class="btn btn-outline btn-sm"
+              style="justify-content:center; padding:8px 6px; font-size:12px; background:#fff;"
+              onclick="selectCleanIdPrintMode('long_aadhaar_half_a4')">
+              🪪 4. Long Aadhaar (Half-A4)
             </button>
           </div>
 
@@ -2197,6 +2202,30 @@
               <div id="idQueueHintA4" style="font-size:10.5px; color:#475569; margin-top:4px; line-height:1.35;">
                 Lock each customer's card to add it to the A4 sheet, then upload the next customer's ID card.
               </div>
+            </div>
+          </div>
+
+          <!-- OPTION D: LONG SIZE AADHAAR ON VERTICAL HALF-CUT A4 SYNTHETIC SHEET (105x297mm, CENTER-FED!) -->
+          <div id="idSubOptsLongAadhaar"
+            style="display:none; background:#ffffff; border:1.5px solid #6ee7b7; border-radius:8px; padding:9px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+              <strong style="font-size:11.5px; color:#065f46;">🪪 Long Size Aadhaar (`87 × 215 mm` Exact 1:1)</strong>
+              <button type="button" class="q-btn" style="background:#ecfdf5; border-color:#34d399; color:#047857; font-weight:800;"
+                onclick="autoRecropLongAadhaarFromLoadedPdf()">
+                ✂️ Auto-Crop Full Long Aadhaar
+              </button>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+              <label style="font-size:11px; font-weight:800; color:#1e40af; margin:0;">Printer Feed Mode:</label>
+              <select id="idLongAadhaarSheetMode" class="form-select"
+                style="width:auto; flex:1; min-width:170px; padding:4px 8px; font-size:11.5px; font-weight:800;"
+                onchange="refreshIdCardStudioPreview()">
+                <option value="a4_center_fed" selected>⭐ A4 Center-Fed (Epson L3210/L805/Canon G — No Custom Paper Needed!)</option>
+                <option value="half_a4_exact">📏 Exact 105×297 mm Half-A4 Strip (Custom Driver / PDF)</option>
+              </select>
+            </div>
+            <div style="font-size:10.5px; color:#065f46; background:#ecfdf5; border:1px solid #a7f3d0; border-radius:6px; padding:6px 8px; line-height:1.4;">
+              💡 <strong>How to Print on Half-A4 Synthetic Sheet:</strong> Cut 1 A4 Synthetic Sheet lengthwise into 2 strips (<strong>105 × 297 mm</strong>). Load 1 strip in the <strong>center</strong> of the rear tray, keep Print Paper = <strong>A4</strong>, click <strong>Step 1: Print FRONT</strong> ➡️ Flip strip ➡️ <strong>Step 2: Flip &amp; Print BACK</strong>!
             </div>
           </div>
         </div>
@@ -3700,7 +3729,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=105"></script>
+  <script src="./portal-main.js?v=106"></script>
 </body>
 
 </html>
