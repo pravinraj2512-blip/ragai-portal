@@ -2670,10 +2670,999 @@ function triggerPortalDirectPrint(pageDataUrls, pageCssSize, widthMm, heightMm) 
 }
 
 // =========================================================================
-// BUILT-IN APP 2: PASSPORT SIZE PHOTO MAKER
+// BUILT-IN APP 2: PASSPORT SIZE PHOTO MAKER (+ FREE IN-BROWSER AI BG REMOVER & STUDIO FIX)
 // =========================================================================
 const STORAGE_KEY_PASSPORT_PRINT_PREFS = 'ragai_passport_print_prefs_v1';
 let lastPassportSheetStats = null;
+
+function createDefaultPassAiSlot() {
+  return {
+    rawImg: null,
+    isSample: false,
+    workCanvas: null,
+    maskCanvas: null,
+    aiBaseMaskCanvas: null,
+    skinMask: null,
+    bgRemoved: false,
+    bgColor: '#ffffff',
+    edgeFeather: 1.2,
+    studioNeutralize: false,
+    studioStrength: 65,
+    outputCanvas: null
+  };
+}
+
+const passAiState = {
+  1: createDefaultPassAiSlot(),
+  2: createDefaultPassAiSlot()
+};
+let passAiActiveSlot = 1;
+let passAiBusy = false;
+let _passAiSegmenterPromise = null;
+let _passAiSegmenterCache = null;
+
+// Touch-up brush modal state
+const passBrushState = {
+  open: false,
+  slot: 1,
+  mode: 'restore', // 'restore' | 'erase'
+  drawing: false,
+  lastX: 0,
+  lastY: 0,
+  hoverX: -1,
+  hoverY: -1,
+  preModalMaskBackup: null,
+  undoStack: [],
+  bound: false
+};
+
+function getEffectivePassportImg(slot) {
+  const st = passAiState[slot];
+  if (st && st.outputCanvas) return st.outputCanvas;
+  return slot === 1 ? passImg1 : passImg2;
+}
+
+function buildPassportWorkCanvas(img) {
+  const nw = img.naturalWidth || img.width || 0;
+  const nh = img.naturalHeight || img.height || 0;
+  if (!nw || !nh) return null;
+  const MAX_DIM = 1200; // Crisp enough for 600 DPI 3.5x4.5cm (827x1063px) while instant in JS
+  const scale = Math.min(1, MAX_DIM / Math.max(nw, nh));
+  const w = Math.max(1, Math.round(nw * scale));
+  const h = Math.max(1, Math.round(nh * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, w, h);
+  return c;
+}
+
+function cloneCanvas2d(src) {
+  if (!src) return null;
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(src, 0, 0);
+  return c;
+}
+
+function hexToRgbTuple(hex) {
+  const clean = String(hex || '#ffffff').replace('#', '').trim();
+  const full = clean.length === 3
+    ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
+    : clean.padEnd(6, 'f').slice(0, 6);
+  const n = parseInt(full, 16);
+  if (Number.isNaN(n)) return [255, 255, 255];
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// Fast O(N) 2-pass separable box filter for Float32Array (used by Guided Filter)
+function separableBoxFilterFloat(src, w, h, radius) {
+  const r = Math.max(1, Math.min(radius, Math.floor(Math.min(w, h) / 4)));
+  const tmp = new Float32Array(w * h);
+  const dst = new Float32Array(w * h);
+
+  // Horizontal pass
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let sum = 0;
+    for (let x = -r; x <= r; x++) {
+      const cx = x < 0 ? 0 : (x >= w ? w - 1 : x);
+      sum += src[row + cx];
+    }
+    const win = 2 * r + 1;
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = sum / win;
+      const outX = x - r;
+      const inX = x + r + 1;
+      const cOut = outX < 0 ? 0 : outX;
+      const cIn = inX >= w ? w - 1 : inX;
+      sum += src[row + cIn] - src[row + cOut];
+    }
+  }
+
+  // Vertical pass
+  for (let x = 0; x < w; x++) {
+    let sum = 0;
+    for (let y = -r; y <= r; y++) {
+      const cy = y < 0 ? 0 : (y >= h ? h - 1 : y);
+      sum += tmp[cy * w + x];
+    }
+    const win = 2 * r + 1;
+    for (let y = 0; y < h; y++) {
+      dst[y * w + x] = sum / win;
+      const outY = y - r;
+      const inY = y + r + 1;
+      const cOut = outY < 0 ? 0 : outY;
+      const cIn = inY >= h ? h - 1 : inY;
+      sum += tmp[cIn * w + x] - tmp[cOut * w + x];
+    }
+  }
+  return dst;
+}
+
+// Fast Guided Filter (He et al. 2010): snaps coarse AI mask razor-sharply onto high-res hair/collar edges
+function refineMaskWithGuidedFilter(rgbaBytes, rawMaskFloat, w, h, radius, eps) {
+  const n = w * h;
+  const I = new Float32Array(n);
+  const II = new Float32Array(n);
+  const IP = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4;
+    const lum = (0.299 * rgbaBytes[o] + 0.587 * rgbaBytes[o + 1] + 0.114 * rgbaBytes[o + 2]) / 255.0;
+    const p = rawMaskFloat[i];
+    I[i] = lum;
+    II[i] = lum * lum;
+    IP[i] = lum * p;
+  }
+
+  const meanI = separableBoxFilterFloat(I, w, h, radius);
+  const meanP = separableBoxFilterFloat(rawMaskFloat, w, h, radius);
+  const corrI = separableBoxFilterFloat(II, w, h, radius);
+  const corrIP = separableBoxFilterFloat(IP, w, h, radius);
+
+  const a = new Float32Array(n);
+  const b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const varI = Math.max(0, corrI[i] - meanI[i] * meanI[i]);
+    const covIP = corrIP[i] - meanI[i] * meanP[i];
+    const ai = covIP / (varI + eps);
+    a[i] = ai;
+    b[i] = meanP[i] - ai * meanI[i];
+  }
+
+  const meanA = separableBoxFilterFloat(a, w, h, radius);
+  const meanB = separableBoxFilterFloat(b, w, h, radius);
+
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    // Blend 75% guided + 25% raw AI so interior dark/white clothing never develops holes
+    const g = meanA[i] * I[i] + meanB[i];
+    let v = 0.75 * g + 0.25 * rawMaskFloat[i];
+    // Clean soft-threshold matte (remove faint background ghost < 0.09, solidify solid interior > 0.90)
+    if (v <= 0.09) v = 0;
+    else if (v >= 0.90) v = 1;
+    else {
+      const t = (v - 0.09) / (0.90 - 0.09);
+      v = t * t * (3 - 2 * t); // smoothstep for silky hair anti-aliasing
+    }
+    out[i] = v;
+  }
+  return out;
+}
+
+// Phone Photo Studio Neutralizer: Auto White-Balance (kills yellow/green indoor cast) + Soft Face Shadow Lift + Crispness
+function applyStudioNeutralizerToCanvas(srcCanvas, strengthPct, maskCanvas, skinMask) {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const ctx = outCanvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(srcCanvas, 0, 0);
+
+  const s = Math.max(0, Math.min(1, (parseFloat(strengthPct) || 0) / 100));
+  if (s <= 0.01) return outCanvas;
+
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  // Optional foreground mask for accurate subject-only exposure & white balance measurement
+  let maskBytes = null;
+  if (maskCanvas && maskCanvas.width === w && maskCanvas.height === h) {
+    maskBytes = maskCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  }
+
+  let sumR = 0, sumG = 0, sumB = 0, wbCount = 0;
+  let sumLum = 0, lumCount = 0;
+  const xMin = Math.floor(w * 0.18), xMax = Math.floor(w * 0.82);
+  const yMin = Math.floor(h * 0.10), yMax = Math.floor(h * 0.86);
+
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      const idx = y * w + x;
+      const o = idx * 4;
+      const isFg = maskBytes ? (maskBytes[o] > 180) : (x >= xMin && x <= xMax && y >= yMin && y <= yMax);
+      if (!isFg) continue;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      sumLum += lum;
+      lumCount++;
+
+      // Sample non-clipped, moderately neutral pixels for color cast estimation
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const sat = maxC > 1 ? (maxC - minC) / maxC : 0;
+      if (lum > 45 && lum < 238 && sat < 0.42) {
+        sumR += r;
+        sumG += g;
+        sumB += b;
+        wbCount++;
+      }
+    }
+  }
+
+  // 1. Conservative Studio White-Balance Gains (removes yellow tungsten / green fluorescent cast)
+  let rGain = 1.0, gGain = 1.0, bGain = 1.0;
+  if (wbCount > 40) {
+    const avgR = sumR / wbCount;
+    const avgG = sumG / wbCount;
+    const avgB = sumB / wbCount;
+    const avgGray = (avgR + avgG + avgB) / 3.0;
+    const wbWeight = 0.58 * s;
+    rGain = 1 + (avgGray / Math.max(20, avgR) - 1) * wbWeight;
+    gGain = 1 + (avgGray / Math.max(20, avgG) - 1) * wbWeight;
+    bGain = 1 + (avgGray / Math.max(20, avgB) - 1) * wbWeight;
+    // Clamp conservatively so natural Indian skin tones stay warm & realistic (never cold/blue)
+    rGain = Math.max(0.88, Math.min(1.13, rGain));
+    gGain = Math.max(0.88, Math.min(1.12, gGain));
+    bGain = Math.max(0.88, Math.min(1.18, bGain));
+    if (rGain < gGain * 0.94) rGain = gGain * 0.94;
+  }
+
+  // 2. Adaptive Studio Exposure & Face Shadow Lift
+  const meanLum = lumCount > 20 ? (sumLum / lumCount) : 130;
+  const targetLum = 148;
+  const exposureDeficit = Math.max(0, Math.min(1, (targetLum - meanLum) / 75));
+  const baseGamma = 1.0 - s * (0.09 + 0.17 * exposureDeficit); // 0.74..1.0
+  const shadowLiftAmt = s * (0.14 + 0.14 * exposureDeficit);
+  const contrastAmt = s * 0.13;
+
+  // Build 256-entry tone LUT for blazing speed
+  const baseLut = new Float32Array(256);
+  const skinLut = new Float32Array(256);
+  for (let v = 0; v < 256; v++) {
+    const x = v / 255.0;
+    // Gentle gamma + shadow lift (lifts dark chin/eye shadows while protecting bright shirts from blowing out)
+    let y = Math.pow(x, baseGamma);
+    const shadowMask = (1 - x) * (1 - x) * x * 4.0; // peaks in dark midtones
+    y = Math.min(1, y + shadowMask * shadowLiftAmt);
+    // Subtle studio S-curve for crisp depth
+    const sCurve = y - contrastAmt * Math.sin(Math.PI * 2 * y) * 0.25;
+    baseLut[v] = Math.max(0, Math.min(255, sCurve * 255));
+
+    // Slightly warmer/softer shadow fill for detected face & neck skin
+    let ys = Math.pow(x, Math.max(0.70, baseGamma - 0.05 * s));
+    ys = Math.min(1, ys + shadowMask * (shadowLiftAmt + 0.08 * s));
+    const sCurveSkin = ys - (contrastAmt * 0.7) * Math.sin(Math.PI * 2 * ys) * 0.25;
+    skinLut[v] = Math.max(0, Math.min(255, sCurveSkin * 255));
+  }
+
+  const totalPx = w * h;
+  const hasSkinMask = skinMask && skinMask.length === totalPx;
+
+  for (let i = 0; i < totalPx; i++) {
+    const o = i * 4;
+    let r = d[o] * rGain;
+    let g = d[o + 1] * gGain;
+    let b = d[o + 2] * bGain;
+    const ri = r < 0 ? 0 : (r > 255 ? 255 : r | 0);
+    const gi = g < 0 ? 0 : (g > 255 ? 255 : g | 0);
+    const bi = b < 0 ? 0 : (b > 255 ? 255 : b | 0);
+
+    let skinW = 0;
+    if (hasSkinMask) {
+      skinW = skinMask[i];
+    } else if (ri > 70 && gi > 42 && bi > 25 && ri > gi && gi > bi && (ri - bi) > 14 && (ri - gi) > 6) {
+      skinW = 0.6;
+    }
+
+    if (skinW > 0.05) {
+      d[o] = Math.round(baseLut[ri] * (1 - skinW) + skinLut[ri] * skinW);
+      d[o + 1] = Math.round(baseLut[gi] * (1 - skinW) + skinLut[gi] * skinW);
+      d[o + 2] = Math.round(baseLut[bi] * (1 - skinW) + skinLut[bi] * skinW);
+    } else {
+      d[o] = Math.round(baseLut[ri]);
+      d[o + 1] = Math.round(baseLut[gi]);
+      d[o + 2] = Math.round(baseLut[bi]);
+    }
+  }
+
+  // 3. Lightweight Studio Crispness (Unsharp Mask on Luminance to clear phone lens softness)
+  const sharpAmt = 0.34 * s;
+  if (sharpAmt > 0.04) {
+    const copy = new Uint8ClampedArray(d);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const o = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const center = copy[o + c];
+          const avgNb = (
+            copy[o - 4 + c] + copy[o + 4 + c] +
+            copy[o - w * 4 + c] + copy[o + w * 4 + c]
+          ) * 0.25;
+          const diff = center - avgNb;
+          // Ignore tiny sensor noise (< 3), sharpen real detail cleanly
+          if (Math.abs(diff) > 3) {
+            const val = center + diff * sharpAmt;
+            d[o + c] = val < 0 ? 0 : (val > 255 ? 255 : val);
+          }
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  return outCanvas;
+}
+
+function rebuildPassportSlotOutput(slot) {
+  const st = passAiState[slot];
+  if (!st || !st.workCanvas) {
+    if (st) st.outputCanvas = null;
+    updatePassportPreview();
+    return;
+  }
+
+  const w = st.workCanvas.width;
+  const h = st.workCanvas.height;
+
+  // Step 1: Optional Studio Neutralizer on foreground photo
+  let fgCanvas = st.workCanvas;
+  if (st.studioNeutralize && st.studioStrength > 0) {
+    fgCanvas = applyStudioNeutralizerToCanvas(
+      st.workCanvas,
+      st.studioStrength,
+      st.bgRemoved ? st.maskCanvas : null,
+      st.skinMask
+    );
+  }
+
+  // Step 2: If AI Background Removal is NOT active, output is simply fgCanvas
+  if (!st.bgRemoved || !st.maskCanvas) {
+    st.outputCanvas = fgCanvas;
+    updatePassportPreview();
+    return;
+  }
+
+  // Step 3: Build optionally feathered alpha matte
+  const featherCanvas = document.createElement('canvas');
+  featherCanvas.width = w;
+  featherCanvas.height = h;
+  const fctx = featherCanvas.getContext('2d', { willReadFrequently: true });
+  fctx.fillStyle = '#000000';
+  fctx.fillRect(0, 0, w, h);
+  const featherPx = Math.max(0, Math.min(4, parseFloat(st.edgeFeather) || 0));
+  if (featherPx > 0.05) {
+    fctx.filter = `blur(${featherPx.toFixed(1)}px)`;
+  }
+  fctx.drawImage(st.maskCanvas, 0, 0, w, h);
+  fctx.filter = 'none';
+
+  // Step 4: Composite fgCanvas over solid background color with gentle edge spill cleanup
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const octx = outCanvas.getContext('2d', { willReadFrequently: true });
+
+  const fgData = fgCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const mData = fctx.getImageData(0, 0, w, h).data;
+  const outImg = octx.createImageData(w, h);
+  const out = outImg.data;
+  const [bgR, bgG, bgB] = hexToRgbTuple(st.bgColor || '#ffffff');
+  const bgIsLight = (bgR + bgG + bgB) > 480;
+
+  const totalPx = w * h;
+  for (let i = 0; i < totalPx; i++) {
+    const o = i * 4;
+    let a = mData[o] / 255.0;
+    if (a <= 0.015) {
+      out[o] = bgR;
+      out[o + 1] = bgG;
+      out[o + 2] = bgB;
+      out[o + 3] = 255;
+      continue;
+    }
+    if (a >= 0.985) {
+      out[o] = fgData[o];
+      out[o + 1] = fgData[o + 1];
+      out[o + 2] = fgData[o + 2];
+      out[o + 3] = 255;
+      continue;
+    }
+
+    // Semi-transparent hair/collar edge pixel: lightly suppress colored room spill
+    let r = fgData[o], g = fgData[o + 1], b = fgData[o + 2];
+    if (bgIsLight && a < 0.72) {
+      // Gently neutralize excessive green/yellow room-wall tint on fine outer hair fringe
+      const avg = (r + g + b) / 3.0;
+      const despill = (1 - a) * 0.45;
+      r = r * (1 - despill) + avg * despill;
+      g = g * (1 - despill) + avg * despill;
+      b = b * (1 - despill) + avg * despill;
+    }
+    const invA = 1 - a;
+    out[o] = Math.round(r * a + bgR * invA);
+    out[o + 1] = Math.round(g * a + bgG * invA);
+    out[o + 2] = Math.round(b * a + bgB * invA);
+    out[o + 3] = 255;
+  }
+
+  octx.putImageData(outImg, 0, 0);
+  st.outputCanvas = outCanvas;
+  updatePassportPreview();
+}
+
+function setPassportAiStatus(html, tone) {
+  const el = document.getElementById('lblPassAiStatus');
+  if (!el) return;
+  el.innerHTML = html;
+  if (tone === 'busy') {
+    el.style.color = '#1d4ed8';
+    el.style.background = '#eff6ff';
+    el.style.borderColor = '#93c5fd';
+  } else if (tone === 'ok') {
+    el.style.color = '#065f46';
+    el.style.background = '#ecfdf5';
+    el.style.borderColor = '#6ee7b7';
+  } else if (tone === 'warn') {
+    el.style.color = '#92400e';
+    el.style.background = '#fffbeb';
+    el.style.borderColor = '#fcd34d';
+  } else if (tone === 'err') {
+    el.style.color = '#991b1b';
+    el.style.background = '#fef2f2';
+    el.style.borderColor = '#fca5a5';
+  } else {
+    el.style.color = '#0f766e';
+    el.style.background = '#ffffff';
+    el.style.borderColor = '#99f6e4';
+  }
+}
+
+function syncPassportAiStudioUI() {
+  const hasPhoto2 = Boolean(passImg2);
+  const slotBar = document.getElementById('passAiSlotBar');
+  if (slotBar) {
+    slotBar.style.display = hasPhoto2 ? 'flex' : 'none';
+  }
+  if (!hasPhoto2) passAiActiveSlot = 1;
+
+  const btnS1 = document.getElementById('btnPassAiSlot1');
+  const btnS2 = document.getElementById('btnPassAiSlot2');
+  if (btnS1 && btnS2) {
+    btnS1.className = passAiActiveSlot === 1 ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    btnS2.className = passAiActiveSlot === 2 ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    btnS1.textContent = passAiState[1].bgRemoved ? '📸 Photo 1 ✓' : '📸 Photo 1';
+    btnS2.textContent = passAiState[2].bgRemoved ? '📸 Photo 2 ✓' : '📸 Photo 2';
+  }
+
+  const st = passAiState[passAiActiveSlot] || passAiState[1];
+  const btnRemove = document.getElementById('btnPassRemoveBg');
+  const btnBrush = document.getElementById('btnPassTouchUpBrush');
+  const btnRestore = document.getElementById('btnPassRestoreOrigBg');
+  const featherInput = document.getElementById('passEdgeFeather');
+  const featherLbl = document.getElementById('lblPassEdgeFeather');
+  const customColorInput = document.getElementById('passBgCustomColor');
+  const chkStudio = document.getElementById('chkPassStudioNeutralize');
+  const studioRow = document.getElementById('passStudioStrengthRow');
+  const studioSlider = document.getElementById('passStudioStrength');
+  const studioLbl = document.getElementById('lblPassStudioStrength');
+
+  if (btnRemove && !passAiBusy) {
+    btnRemove.disabled = false;
+    btnRemove.textContent = st.bgRemoved ? '✂️ Re-Run AI Cutout' : '✂️ Remove Background (AI)';
+  }
+  if (btnBrush) {
+    btnBrush.disabled = !st.bgRemoved || !st.maskCanvas;
+    btnBrush.style.opacity = btnBrush.disabled ? '0.55' : '1';
+  }
+  if (btnRestore) {
+    btnRestore.style.display = st.bgRemoved ? 'inline-flex' : 'none';
+  }
+  if (featherInput) featherInput.value = String(st.edgeFeather);
+  if (featherLbl) featherLbl.textContent = `${Number(st.edgeFeather).toFixed(1)}px`;
+  if (customColorInput) customColorInput.value = st.bgColor || '#ffffff';
+
+  // Highlight active BG swatch
+  const swatches = document.querySelectorAll('#passAiStudioCard .pass-bg-swatch');
+  swatches.forEach(btn => {
+    const c = (btn.getAttribute('data-color') || '').toLowerCase();
+    const isSel = c === String(st.bgColor || '#ffffff').toLowerCase();
+    btn.style.border = isSel ? '2.5px solid #2563eb' : '2px solid #cbd5e1';
+    btn.style.transform = isSel ? 'scale(1.08)' : 'scale(1)';
+  });
+
+  if (chkStudio) chkStudio.checked = Boolean(st.studioNeutralize);
+  if (studioRow) studioRow.style.display = st.studioNeutralize ? 'flex' : 'none';
+  if (studioSlider) studioSlider.value = String(st.studioStrength);
+  if (studioLbl) studioLbl.textContent = `${st.studioStrength}%`;
+
+  if (!passAiBusy) {
+    if (st.bgRemoved) {
+      setPassportAiStatus(`✅ <strong>Photo ${passAiActiveSlot}:</strong> Background replaced cleanly! Tap any color swatch above or use <strong>🖌️ Touch-Up</strong> for fine hair/collar edits.`, 'ok');
+    } else if (st.isSample || !st.workCanvas) {
+      setPassportAiStatus('💡 Upload a phone photo &amp; click <strong>Remove Background (AI)</strong> to replace messy wall/room background instantly.', 'idle');
+    } else {
+      setPassportAiStatus(`📸 <strong>Photo ${passAiActiveSlot} ready!</strong> Click <strong>✂️ Remove Background (AI)</strong> or tick <strong>✨ Neutralize Phone Lighting</strong> below.`, 'idle');
+    }
+  }
+}
+
+function selectPassportAiSlot(slot) {
+  if (slot === 2 && !passImg2) return;
+  passAiActiveSlot = slot;
+  syncPassportAiStudioUI();
+}
+
+function setPassportBgColor(hex) {
+  const st = passAiState[passAiActiveSlot];
+  if (!st) return;
+  st.bgColor = hex || '#ffffff';
+  syncPassportAiStudioUI();
+  if (st.bgRemoved) {
+    rebuildPassportSlotOutput(passAiActiveSlot);
+  }
+}
+
+function onPassportEdgeFeatherChange(val) {
+  const st = passAiState[passAiActiveSlot];
+  if (!st) return;
+  st.edgeFeather = Math.max(0, Math.min(4, parseFloat(val) || 0));
+  const lbl = document.getElementById('lblPassEdgeFeather');
+  if (lbl) lbl.textContent = `${st.edgeFeather.toFixed(1)}px`;
+  if (st.bgRemoved) {
+    rebuildPassportSlotOutput(passAiActiveSlot);
+  }
+}
+
+function restorePassportOriginalBg() {
+  const st = passAiState[passAiActiveSlot];
+  if (!st) return;
+  st.bgRemoved = false;
+  rebuildPassportSlotOutput(passAiActiveSlot);
+  syncPassportAiStudioUI();
+  showToast(`↺ Restored original background for Photo ${passAiActiveSlot}`);
+}
+
+function onPassportStudioNeutralizeToggle() {
+  const st = passAiState[passAiActiveSlot];
+  const chk = document.getElementById('chkPassStudioNeutralize');
+  if (!st || !chk) return;
+  st.studioNeutralize = Boolean(chk.checked);
+  const row = document.getElementById('passStudioStrengthRow');
+  if (row) row.style.display = st.studioNeutralize ? 'flex' : 'none';
+  rebuildPassportSlotOutput(passAiActiveSlot);
+  if (st.studioNeutralize) {
+    showToast(`✨ Phone Studio Lighting applied to Photo ${passAiActiveSlot}!`);
+  }
+}
+
+function onPassportStudioStrengthChange(val) {
+  const st = passAiState[passAiActiveSlot];
+  if (!st) return;
+  st.studioStrength = Math.max(0, Math.min(100, parseInt(val, 10) || 65));
+  const lbl = document.getElementById('lblPassStudioStrength');
+  if (lbl) lbl.textContent = `${st.studioStrength}%`;
+  if (st.studioNeutralize) {
+    rebuildPassportSlotOutput(passAiActiveSlot);
+  }
+}
+
+// Lazy-load 100% Free Client-Side Google MediaPipe Portrait Segmenter from CDN (Zero Render Bandwidth!)
+// Uses WASM CPU delegate for 100% consistent results across all shop PCs (avoids silent blank WebGL GPU masks)
+async function ensurePassportAiSegmenter(onStatus, forceFastModel) {
+  if (!forceFastModel && _passAiSegmenterCache && _passAiSegmenterCache.primary) {
+    return _passAiSegmenterCache.primary;
+  }
+  if (forceFastModel && _passAiSegmenterCache && _passAiSegmenterCache.fast) {
+    return _passAiSegmenterCache.fast;
+  }
+
+  const VISION_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const MODEL_MULTICLASS = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
+  const MODEL_FAST = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+
+  if (!_passAiSegmenterCache) _passAiSegmenterCache = {};
+
+  if (!_passAiSegmenterCache.vision || !_passAiSegmenterCache.fileset) {
+    if (!_passAiSegmenterPromise) {
+      _passAiSegmenterPromise = (async () => {
+        if (onStatus) onStatus('⏳ Loading Free AI Engine (1st time only, cached in browser)...');
+        const vision = await import(`${VISION_CDN}/vision_bundle.mjs`);
+        const fileset = await vision.FilesetResolver.forVisionTasks(`${VISION_CDN}/wasm`);
+        _passAiSegmenterCache.vision = vision;
+        _passAiSegmenterCache.fileset = fileset;
+        return _passAiSegmenterCache;
+      })();
+    }
+    try {
+      await _passAiSegmenterPromise;
+    } catch (err) {
+      _passAiSegmenterPromise = null;
+      throw err;
+    }
+  }
+
+  const { vision, fileset } = _passAiSegmenterCache;
+
+  const createCpuSegmenter = async (modelUrl, mode) => {
+    const seg = await vision.ImageSegmenter.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      outputCategoryMask: false,
+      outputConfidenceMasks: true
+    });
+    return { segmenter: seg, mode };
+  };
+
+  if (forceFastModel) {
+    if (onStatus) onStatus('⏳ Running secondary portrait detector (250 KB)...');
+    _passAiSegmenterCache.fast = await createCpuSegmenter(MODEL_FAST, 'binary');
+    return _passAiSegmenterCache.fast;
+  }
+
+  try {
+    if (onStatus) onStatus('⏳ Downloading Studio HD Portrait AI Model (1st time ~5s, cached forever)...');
+    _passAiSegmenterCache.primary = await createCpuSegmenter(MODEL_MULTICLASS, 'multiclass');
+  } catch (multiErr) {
+    if (onStatus) onStatus('⏳ Loading Fast Portrait AI Model (250 KB)...');
+    _passAiSegmenterCache.primary = await createCpuSegmenter(MODEL_FAST, 'binary');
+  }
+  return _passAiSegmenterCache.primary;
+}
+
+function extractMaskFromMediaPipeResult(engine, res, totalPx) {
+  const masks = res && res.confidenceMasks ? res.confidenceMasks : [];
+  if (!masks.length) {
+    throw new Error('No segmentation mask returned by AI engine.');
+  }
+  const rawFg = new Float32Array(totalPx);
+  let skinMask = null;
+  let fgCount = 0;
+
+  if (engine.mode === 'multiclass' && masks.length >= 4) {
+    // MediaPipe multiclass: 0=background, 1=hair, 2=body-skin, 3=face-skin, 4=clothes, 5=others
+    const bgArr = masks[0].getAsFloat32Array();
+    const bodySkin = masks[2].getAsFloat32Array();
+    const faceSkin = masks[3].getAsFloat32Array();
+    skinMask = new Float32Array(totalPx);
+    for (let i = 0; i < totalPx; i++) {
+      const fg = 1.0 - bgArr[i];
+      const v = fg < 0 ? 0 : (fg > 1 ? 1 : fg);
+      rawFg[i] = v;
+      if (v > 0.35) fgCount++;
+      const sk = bodySkin[i] + faceSkin[i];
+      skinMask[i] = sk > 1 ? 1 : sk;
+    }
+  } else {
+    // Binary selfie_segmenter: masks[0] = foreground person confidence
+    const fgArr = masks[0].getAsFloat32Array();
+    for (let i = 0; i < totalPx; i++) {
+      const fg = fgArr[i];
+      const v = fg < 0 ? 0 : (fg > 1 ? 1 : fg);
+      rawFg[i] = v;
+      if (v > 0.35) fgCount++;
+    }
+  }
+
+  masks.forEach(m => { try { if (m && typeof m.close === 'function') m.close(); } catch (e) {} });
+  return { rawFg, skinMask, fgRatio: fgCount / Math.max(1, totalPx) };
+}
+
+async function runPassportAiBgRemove(explicitSlot) {
+  if (passAiBusy) return;
+  const slot = explicitSlot || passAiActiveSlot || 1;
+  const st = passAiState[slot];
+  if (!st || !st.workCanvas || st.isSample) {
+    showToast(`📸 Please upload a customer photo in Photo ${slot} first!`);
+    setPassportAiStatus(`⚠️ Upload a customer photo in <strong>Photo ${slot}</strong> first, then click <strong>Remove Background (AI)</strong>.`, 'warn');
+    return;
+  }
+
+  passAiBusy = true;
+  const btnRemove = document.getElementById('btnPassRemoveBg');
+  if (btnRemove) {
+    btnRemove.disabled = true;
+    btnRemove.textContent = '⏳ Removing BG...';
+  }
+
+  try {
+    const engine = await ensurePassportAiSegmenter((msg) => setPassportAiStatus(msg, 'busy'), false);
+    setPassportAiStatus(`✂️ Detecting hair, face &amp; shoulders on Photo ${slot} + sharpening edges...`, 'busy');
+    await new Promise(r => setTimeout(r, 30));
+
+    const w = st.workCanvas.width;
+    const h = st.workCanvas.height;
+    const totalPx = w * h;
+
+    let parsed = extractMaskFromMediaPipeResult(engine, engine.segmenter.segment(st.workCanvas), totalPx);
+
+    // Smart Fallback: if multiclass detects < 5% person (e.g. unusual lighting/angle), cross-check with fast selfie_segmenter
+    if (parsed.fgRatio < 0.05 && engine.mode === 'multiclass') {
+      try {
+        const fastEngine = await ensurePassportAiSegmenter((msg) => setPassportAiStatus(msg, 'busy'), true);
+        const fastParsed = extractMaskFromMediaPipeResult(fastEngine, fastEngine.segmenter.segment(st.workCanvas), totalPx);
+        if (fastParsed.fgRatio > parsed.fgRatio) {
+          parsed = fastParsed;
+        }
+      } catch (fbErr) {
+        console.warn('Secondary portrait detector fallback skipped:', fbErr);
+      }
+    }
+
+    const rawFg = parsed.rawFg;
+    const skinMask = parsed.skinMask;
+
+    // Edge-Aware Fast Guided Filter: snap AI probability mask cleanly onto real high-res hair/collar edges
+    const rgba = st.workCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const guidedRadius = Math.max(4, Math.min(10, Math.round(Math.min(w, h) * 0.0085)));
+    const refined = refineMaskWithGuidedFilter(rgba, rawFg, w, h, guidedRadius, 0.008);
+
+    // Store editable mask canvas (R=G=B=alpha 0..255, A=255)
+    const mCanvas = document.createElement('canvas');
+    mCanvas.width = w;
+    mCanvas.height = h;
+    const mctx = mCanvas.getContext('2d', { willReadFrequently: true });
+    const mImg = mctx.createImageData(w, h);
+    const md = mImg.data;
+    for (let i = 0; i < totalPx; i++) {
+      const aByte = Math.max(0, Math.min(255, Math.round(refined[i] * 255)));
+      const o = i * 4;
+      md[o] = aByte;
+      md[o + 1] = aByte;
+      md[o + 2] = aByte;
+      md[o + 3] = 255;
+    }
+    mctx.putImageData(mImg, 0, 0);
+
+    st.maskCanvas = mCanvas;
+    st.aiBaseMaskCanvas = cloneCanvas2d(mCanvas);
+    st.skinMask = skinMask;
+    st.bgRemoved = true;
+
+    rebuildPassportSlotOutput(slot);
+    showToast(`✅ Background removed on Photo ${slot}! Pick White/Blue or tap 🖌️ Touch-Up.`);
+  } catch (err) {
+    console.error('Passport AI BG Removal error:', err);
+    setPassportAiStatus(`❌ AI model could not load (${err && err.message ? err.message : 'check internet'}). Please try again.`, 'err');
+    showToast('⚠️ Could not run AI Background Removal. Please check internet & retry.');
+  } finally {
+    passAiBusy = false;
+    syncPassportAiStudioUI();
+  }
+}
+
+// =========================================================================
+// PASSPORT AI TOUCH-UP BRUSH MODAL (2-SECOND HAIR / EAR / COLLAR FIX)
+// =========================================================================
+function bindPassportBrushEventsOnce() {
+  if (passBrushState.bound) return;
+  const canvas = document.getElementById('passBrushCanvas');
+  if (!canvas) return;
+  passBrushState.bound = true;
+
+  const getCanvasPoint = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / Math.max(1, rect.width);
+    const scaleY = canvas.height / Math.max(1, rect.height);
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  };
+
+  const paintBrushStamp = (st, x, y) => {
+    if (!st || !st.maskCanvas) return;
+    const mctx = st.maskCanvas.getContext('2d', { willReadFrequently: true });
+    const sizeSlider = parseFloat(document.getElementById('passBrushSize').value) || 26;
+    const radius = Math.max(3, (sizeSlider / 2) * (st.maskCanvas.width / 420));
+    const colorVal = passBrushState.mode === 'restore' ? '255,255,255' : '0,0,0';
+    const grad = mctx.createRadialGradient(x, y, radius * 0.45, x, y, radius);
+    grad.addColorStop(0, `rgba(${colorVal},1)`);
+    grad.addColorStop(1, `rgba(${colorVal},0)`);
+    mctx.fillStyle = grad;
+    mctx.beginPath();
+    mctx.arc(x, y, radius, 0, Math.PI * 2);
+    mctx.fill();
+  };
+
+  const paintStrokeSegment = (st, x0, y0, x1, y1) => {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(dist / 3));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      paintBrushStamp(st, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+    }
+  };
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!passBrushState.open) return;
+    const st = passAiState[passBrushState.slot];
+    if (!st || !st.maskCanvas) return;
+    e.preventDefault();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+
+    // Save undo snapshot (up to 15 strokes)
+    passBrushState.undoStack.push(cloneCanvas2d(st.maskCanvas));
+    if (passBrushState.undoStack.length > 15) passBrushState.undoStack.shift();
+
+    const pt = getCanvasPoint(e);
+    passBrushState.drawing = true;
+    passBrushState.lastX = pt.x;
+    passBrushState.lastY = pt.y;
+    passBrushState.hoverX = pt.x;
+    passBrushState.hoverY = pt.y;
+    paintBrushStamp(st, pt.x, pt.y);
+    renderPassportBrushCanvas();
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!passBrushState.open) return;
+    const pt = getCanvasPoint(e);
+    passBrushState.hoverX = pt.x;
+    passBrushState.hoverY = pt.y;
+    if (passBrushState.drawing) {
+      e.preventDefault();
+      const st = passAiState[passBrushState.slot];
+      paintStrokeSegment(st, passBrushState.lastX, passBrushState.lastY, pt.x, pt.y);
+      passBrushState.lastX = pt.x;
+      passBrushState.lastY = pt.y;
+    }
+    renderPassportBrushCanvas();
+  });
+
+  const endDraw = () => {
+    passBrushState.drawing = false;
+  };
+  canvas.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('pointercancel', endDraw);
+  canvas.addEventListener('pointerleave', () => {
+    passBrushState.drawing = false;
+    passBrushState.hoverX = -1;
+    passBrushState.hoverY = -1;
+    renderPassportBrushCanvas();
+  });
+}
+
+function openPassportBrushModal() {
+  const st = passAiState[passAiActiveSlot];
+  if (!st || !st.bgRemoved || !st.maskCanvas || !st.workCanvas) {
+    showToast('✂️ Run "Remove Background (AI)" first to use Touch-Up Brush!');
+    return;
+  }
+  bindPassportBrushEventsOnce();
+  passBrushState.open = true;
+  passBrushState.slot = passAiActiveSlot;
+  passBrushState.preModalMaskBackup = cloneCanvas2d(st.maskCanvas);
+  passBrushState.undoStack = [];
+  passBrushState.hoverX = -1;
+  passBrushState.hoverY = -1;
+
+  const lblSlot = document.getElementById('lblPassBrushSlot');
+  if (lblSlot) lblSlot.textContent = `Photo ${passAiActiveSlot}`;
+  const chkPeek = document.getElementById('chkPassBrushPeek');
+  if (chkPeek) chkPeek.checked = false;
+
+  setPassportBrushMode('restore');
+  updatePassportBrushSizeLabel();
+  const modalEl = document.getElementById('passBrushModal');
+  if (modalEl) modalEl.classList.add('open');
+  renderPassportBrushCanvas();
+}
+
+function setPassportBrushMode(mode) {
+  passBrushState.mode = mode === 'erase' ? 'erase' : 'restore';
+  const btnR = document.getElementById('btnBrushModeRestore');
+  const btnE = document.getElementById('btnBrushModeErase');
+  if (btnR && btnE) {
+    btnR.className = passBrushState.mode === 'restore' ? 'btn btn-success btn-sm' : 'btn btn-outline btn-sm';
+    btnE.className = passBrushState.mode === 'erase' ? 'btn btn-danger btn-sm' : 'btn btn-outline btn-sm';
+  }
+  renderPassportBrushCanvas();
+}
+
+function updatePassportBrushSizeLabel() {
+  const el = document.getElementById('passBrushSize');
+  const lbl = document.getElementById('lblPassBrushSize');
+  if (el && lbl) lbl.textContent = `${el.value}px`;
+}
+
+function undoPassportBrushStroke() {
+  const st = passAiState[passBrushState.slot];
+  if (!st || !passBrushState.undoStack.length) return;
+  st.maskCanvas = passBrushState.undoStack.pop();
+  renderPassportBrushCanvas();
+}
+
+function resetPassportBrushToAi() {
+  const st = passAiState[passBrushState.slot];
+  if (!st || !st.aiBaseMaskCanvas) return;
+  passBrushState.undoStack.push(cloneCanvas2d(st.maskCanvas));
+  st.maskCanvas = cloneCanvas2d(st.aiBaseMaskCanvas);
+  renderPassportBrushCanvas();
+  showToast('🔄 Reset cutout back to original AI mask');
+}
+
+function renderPassportBrushCanvas() {
+  const canvas = document.getElementById('passBrushCanvas');
+  const st = passAiState[passBrushState.slot];
+  if (!canvas || !st || !st.workCanvas || !st.maskCanvas) return;
+
+  const w = st.workCanvas.width;
+  const h = st.workCanvas.height;
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  const ctx = canvas.getContext('2d');
+  const peek = Boolean(document.getElementById('chkPassBrushPeek') && document.getElementById('chkPassBrushPeek').checked);
+
+  // Fast live preview composite inside Touch-Up Brush modal
+  const fgData = st.workCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const mData = st.maskCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const outImg = ctx.createImageData(w, h);
+  const out = outImg.data;
+  const [bgR, bgG, bgB] = hexToRgbTuple(st.bgColor || '#ffffff');
+
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4;
+    const a = mData[o] / 255.0;
+    const effA = peek ? Math.max(0.36, a) : a;
+    const invA = 1 - effA;
+    out[o] = Math.round(fgData[o] * effA + bgR * invA);
+    out[o + 1] = Math.round(fgData[o + 1] * effA + bgG * invA);
+    out[o + 2] = Math.round(fgData[o + 2] * effA + bgB * invA);
+    out[o + 3] = 255;
+  }
+  ctx.putImageData(outImg, 0, 0);
+
+  // Draw live brush cursor preview ring
+  if (passBrushState.hoverX >= 0 && passBrushState.hoverY >= 0) {
+    const sizeSlider = parseFloat(document.getElementById('passBrushSize').value) || 26;
+    const radius = Math.max(3, (sizeSlider / 2) * (w / 420));
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(passBrushState.hoverX, passBrushState.hoverY, radius, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(2, w / 280);
+    ctx.strokeStyle = passBrushState.mode === 'restore' ? '#16a34a' : '#dc2626';
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1, w / 560);
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function closePassportBrushModal(applyChanges) {
+  const st = passAiState[passBrushState.slot];
+  if (!applyChanges && st && passBrushState.preModalMaskBackup) {
+    st.maskCanvas = passBrushState.preModalMaskBackup;
+  }
+  passBrushState.open = false;
+  passBrushState.drawing = false;
+  passBrushState.preModalMaskBackup = null;
+  passBrushState.undoStack = [];
+  closeModal('passBrushModal');
+  if (applyChanges && st) {
+    rebuildPassportSlotOutput(passBrushState.slot);
+    showToast(`✅ Touch-up applied to Photo ${passBrushState.slot}!`);
+  }
+}
 
 function loadPassportPrinterPrefs() {
   try {
@@ -2733,10 +3722,17 @@ function initPassportMakerApp() {
     const img = new Image();
     img.onload = () => {
       passImg1 = img;
+      passAiState[1] = createDefaultPassAiSlot();
+      passAiState[1].rawImg = img;
+      passAiState[1].isSample = true;
+      passAiState[1].workCanvas = buildPassportWorkCanvas(img);
+      passAiState[1].outputCanvas = null;
+      syncPassportAiStudioUI();
       updatePassportPreview();
     };
     img.src = sampleCanvas.toDataURL('image/png');
   } else {
+    syncPassportAiStudioUI();
     updatePassportPreview();
   }
 }
@@ -2750,7 +3746,25 @@ function loadPassportPhoto(slot, inputEl) {
     img.onload = function () {
       if (slot === 1) passImg1 = img;
       else passImg2 = img;
-      updatePassportPreview();
+
+      // Reset slot AI mask cleanly for the new customer photo while keeping chosen BG color / Studio preference
+      const prevBgColor = (passAiState[slot] && passAiState[slot].bgColor) || '#ffffff';
+      const prevFeather = (passAiState[slot] && passAiState[slot].edgeFeather !== undefined) ? passAiState[slot].edgeFeather : 1.2;
+      const prevStudio = Boolean(passAiState[slot] && passAiState[slot].studioNeutralize);
+      const prevStudioStr = (passAiState[slot] && passAiState[slot].studioStrength) || 65;
+
+      passAiState[slot] = createDefaultPassAiSlot();
+      passAiState[slot].rawImg = img;
+      passAiState[slot].isSample = false;
+      passAiState[slot].workCanvas = buildPassportWorkCanvas(img);
+      passAiState[slot].bgColor = prevBgColor;
+      passAiState[slot].edgeFeather = prevFeather;
+      passAiState[slot].studioNeutralize = prevStudio;
+      passAiState[slot].studioStrength = prevStudioStr;
+
+      passAiActiveSlot = slot;
+      syncPassportAiStudioUI();
+      rebuildPassportSlotOutput(slot);
     };
     img.src = e.target.result;
   };
@@ -2772,7 +3786,10 @@ function resetPassportCrop(slot) {
 
 function clearPassportPhoto2() {
   passImg2 = null;
+  passAiState[2] = createDefaultPassAiSlot();
+  passAiActiveSlot = 1;
   document.getElementById('passPhoto2Input').value = '';
+  syncPassportAiStudioUI();
   resetPassportCrop(2);
 }
 
@@ -2788,8 +3805,10 @@ function updatePassportPreview() {
 
   const canvas = document.getElementById('passportPreviewCanvas');
   const stats = window.PortalAppsEngine.renderPassportSheet(canvas, {
-    img1: passImg1,
-    img2: passImg2,
+    img1: getEffectivePassportImg(1),
+    img2: getEffectivePassportImg(2),
+    bgColor1: (passAiState[1] && passAiState[1].bgRemoved) ? passAiState[1].bgColor : '#ffffff',
+    bgColor2: (passAiState[2] && passAiState[2].bgRemoved) ? passAiState[2].bgColor : '#ffffff',
     zoom1: z1,
     x1: document.getElementById('passX1').value,
     y1: document.getElementById('passY1').value,

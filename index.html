@@ -55,7 +55,7 @@
   <!-- Bundled Base64 Assets (3.8 MB -> Free jsDelivr CDN with Automatic Local Fallback!) -->
   <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@main/embedded-assets.js" onerror="this.onerror=null;this.src='./embedded-assets.js?v=59';"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=90"></script>
+  <script src="./apps-engine.js?v=91"></script>
 </head>
 
 <body>
@@ -445,6 +445,98 @@
               <div style="font-size:11.5px; font-weight:700;">↔️ Move Left / Right</div>
               <input type="range" id="passX1" min="-1" max="1" step="0.02" value="0" style="width:100%;"
                 oninput="updatePassportPreview()">
+            </div>
+          </div>
+        </div>
+
+        <!-- ✨ AI Background Remover & Phone Photo Studio Neutralizer (100% Free In-Browser) -->
+        <div id="passAiStudioCard"
+          style="background:linear-gradient(135deg,#f0fdf4,#eff6ff); border:1.5px solid #86efac; border-radius:12px; padding:12px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            <strong style="font-size:13px; color:#065f46;">✨ AI Background Remover &amp; Studio Fix</strong>
+            <span style="font-size:10px; font-weight:800; background:#dcfce7; color:#15803d; padding:2px 7px; border-radius:99px; border:1px solid #86efac;">100% FREE • PRIVATE</span>
+          </div>
+
+          <!-- Active Photo Slot Switcher (Automatically shown when Photo 2 is also loaded) -->
+          <div id="passAiSlotBar" style="display:none; align-items:center; gap:6px; margin-bottom:8px; background:#ffffff; padding:4px; border-radius:8px; border:1px solid #cbd5e1;">
+            <span style="font-size:11px; font-weight:700; color:#475569; padding-left:4px;">Editing:</span>
+            <button type="button" id="btnPassAiSlot1" class="btn btn-primary btn-sm" style="flex:1; padding:4px 8px; font-size:11.5px;" onclick="selectPassportAiSlot(1)">📸 Photo 1</button>
+            <button type="button" id="btnPassAiSlot2" class="btn btn-outline btn-sm" style="flex:1; padding:4px 8px; font-size:11.5px;" onclick="selectPassportAiSlot(2)">📸 Photo 2</button>
+          </div>
+
+          <!-- Primary AI Action Row -->
+          <div style="display:grid; grid-template-columns:1.35fr 0.85fr; gap:6px; margin-bottom:7px;">
+            <button type="button" id="btnPassRemoveBg" class="btn btn-success btn-sm"
+              style="justify-content:center; padding:8px 10px; font-size:12.5px; font-weight:800; background:linear-gradient(135deg,#059669,#0d9488);"
+              onclick="runPassportAiBgRemove()">
+              ✂️ Remove Background (AI)
+            </button>
+            <button type="button" id="btnPassTouchUpBrush" class="btn btn-outline btn-sm"
+              style="justify-content:center; padding:8px 8px; font-size:12px; font-weight:700; background:#ffffff;"
+              onclick="openPassportBrushModal()" disabled>
+              🖌️ Touch-Up
+            </button>
+          </div>
+
+          <!-- Live AI Status Banner -->
+          <div id="lblPassAiStatus"
+            style="font-size:11px; font-weight:700; color:#0f766e; background:#ffffff; border:1px solid #99f6e4; border-radius:7px; padding:5px 8px; margin-bottom:8px;">
+            💡 Upload a phone photo &amp; click <strong>Remove Background (AI)</strong> to replace messy wall/room background instantly.
+          </div>
+
+          <!-- Background Color Swatches & Edge Feather (Shown active once BG is removed, or ready to pick anytime) -->
+          <div id="passBgOptionsWrap" style="margin-bottom:9px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <span style="font-size:11.5px; font-weight:700; color:#1e293b;">🎨 Background Color:</span>
+              <button type="button" id="btnPassRestoreOrigBg" class="btn btn-outline btn-sm"
+                style="display:none; padding:2px 7px; font-size:10.5px;"
+                onclick="restorePassportOriginalBg()">↺ Original BG</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:7px;">
+              <button type="button" class="pass-bg-swatch" data-color="#ffffff" title="Pure White (Passport / PAN / Visa)"
+                onclick="setPassportBgColor('#ffffff')"
+                style="width:28px; height:24px; border-radius:6px; border:2px solid #2563eb; background:#ffffff; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.12);"></button>
+              <button type="button" class="pass-bg-swatch" data-color="#bae6fd" title="Sky Blue (Studio Standard)"
+                onclick="setPassportBgColor('#bae6fd')"
+                style="width:28px; height:24px; border-radius:6px; border:2px solid #cbd5e1; background:#bae6fd; cursor:pointer;"></button>
+              <button type="button" class="pass-bg-swatch" data-color="#60a5fa" title="Classic Studio Blue"
+                onclick="setPassportBgColor('#60a5fa')"
+                style="width:28px; height:24px; border-radius:6px; border:2px solid #cbd5e1; background:#60a5fa; cursor:pointer;"></button>
+              <button type="button" class="pass-bg-swatch" data-color="#1d4ed8" title="Royal Blue"
+                onclick="setPassportBgColor('#1d4ed8')"
+                style="width:28px; height:24px; border-radius:6px; border:2px solid #cbd5e1; background:#1d4ed8; cursor:pointer;"></button>
+              <button type="button" class="pass-bg-swatch" data-color="#fef3c7" title="Soft Cream"
+                onclick="setPassportBgColor('#fef3c7')"
+                style="width:28px; height:24px; border-radius:6px; border:2px solid #cbd5e1; background:#fef3c7; cursor:pointer;"></button>
+              <button type="button" class="pass-bg-swatch" data-color="#e2e8f0" title="Light Studio Gray"
+                onclick="setPassportBgColor('#e2e8f0')"
+                style="width:28px; height:24px; border-radius:6px; border:2px solid #cbd5e1; background:#e2e8f0; cursor:pointer;"></button>
+              <label title="Pick Any Custom Background Color"
+                style="display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:700; color:#334155; background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; padding:2px 6px; cursor:pointer;">
+                <input type="color" id="passBgCustomColor" value="#ffffff"
+                  style="width:18px; height:18px; border:none; padding:0; background:none; cursor:pointer;"
+                  oninput="setPassportBgColor(this.value)">
+                Custom
+              </label>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:11px; font-weight:700; color:#334155; white-space:nowrap;">✂️ Hair Softness: <strong id="lblPassEdgeFeather" style="color:#0f766e;">1.2px</strong></span>
+              <input type="range" id="passEdgeFeather" min="0" max="4" step="0.2" value="1.2" style="flex:1;"
+                oninput="onPassportEdgeFeatherChange(this.value)">
+            </div>
+          </div>
+
+          <!-- Phone Photo Studio Neutralizer (Auto White Balance + Shadow Lift + Crispness) -->
+          <div style="border-top:1px dashed #86efac; padding-top:8px;">
+            <label style="display:flex; align-items:center; gap:7px; font-size:12px; font-weight:800; color:#1e3a8a; cursor:pointer; margin-bottom:4px;">
+              <input type="checkbox" id="chkPassStudioNeutralize" style="width:15px; height:15px; accent-color:#2563eb;"
+                onchange="onPassportStudioNeutralizeToggle()">
+              ✨ Neutralize Phone Lighting (Studio White-Balance &amp; Face Lift)
+            </label>
+            <div id="passStudioStrengthRow" style="display:none; align-items:center; gap:8px; margin-top:4px;">
+              <span style="font-size:11px; font-weight:700; color:#334155; white-space:nowrap;">Studio Strength: <strong id="lblPassStudioStrength" style="color:#2563eb;">65%</strong></span>
+              <input type="range" id="passStudioStrength" min="15" max="100" step="5" value="65" style="flex:1;"
+                oninput="onPassportStudioStrengthChange(this.value)">
             </div>
           </div>
         </div>
@@ -3791,6 +3883,53 @@
     </div>
   </div>
 
+  <!-- PASSPORT PHOTO AI TOUCH-UP BRUSH MODAL (Restore Missing Hair/Collar or Erase Leftover BG) -->
+  <div id="passBrushModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:740px; width:95vw;">
+      <div class="modal-header" style="margin-bottom:10px;">
+        <div>
+          <h3 style="margin:0;">🖌️ Touch-Up Cutout Brush (<span id="lblPassBrushSlot">Photo 1</span>)</h3>
+          <div style="font-size:11.5px; color:#64748b; margin-top:2px;">Fix any missed hair, ear, or white shirt collar in 2 seconds — paints directly on the AI mask.</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closePassportBrushModal(false)">✖ Close</button>
+      </div>
+
+      <!-- Brush Toolbar -->
+      <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:8px 10px; margin-bottom:10px;">
+        <button type="button" id="btnBrushModeRestore" class="btn btn-success btn-sm" onclick="setPassportBrushMode('restore')"
+          style="font-weight:800;">🖌️ Restore Person</button>
+        <button type="button" id="btnBrushModeErase" class="btn btn-outline btn-sm" onclick="setPassportBrushMode('erase')"
+          style="font-weight:800;">🧽 Erase BG</button>
+        <div style="display:flex; align-items:center; gap:6px; margin-left:4px;">
+          <span style="font-size:11.5px; font-weight:700; color:#334155;">Size: <strong id="lblPassBrushSize">26px</strong></span>
+          <input type="range" id="passBrushSize" min="6" max="80" step="2" value="26" style="width:95px;"
+            oninput="updatePassportBrushSizeLabel()">
+        </div>
+        <label style="display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:700; color:#334155; cursor:pointer; margin-left:4px;">
+          <input type="checkbox" id="chkPassBrushPeek" onchange="renderPassportBrushCanvas()"> 👁️ Peek Original
+        </label>
+        <div style="margin-left:auto; display:flex; gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="undoPassportBrushStroke()">↩️ Undo</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="resetPassportBrushToAi()">🔄 Reset AI</button>
+        </div>
+      </div>
+
+      <!-- Interactive Canvas Stage -->
+      <div style="position:relative; background:#0f172a; border-radius:10px; padding:10px; display:flex; justify-content:center; align-items:center; overflow:hidden; min-height:340px; max-height:60vh;">
+        <canvas id="passBrushCanvas"
+          style="max-width:100%; max-height:56vh; width:auto; height:auto; border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,0.45); cursor:crosshair; touch-action:none;"></canvas>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:12px; flex-wrap:wrap;">
+        <span style="font-size:11.5px; color:#475569;">Tip: Turn on <strong>👁️ Peek Original</strong> to see where missing hair or a white collar was, then paint with <strong>🖌️ Restore Person</strong>.</span>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-outline" onclick="closePassportBrushModal(false)">Cancel</button>
+          <button type="button" class="btn btn-primary" onclick="closePassportBrushModal(true)">✅ Apply Touch-Up</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- RAZORPAY COMPLIANCE POLICY VIEWER MODAL (Contact, Privacy, Terms, Refund) -->
   <div id="legalPolicyModal" class="modal-overlay">
     <div class="modal-box" style="max-width:680px;">
@@ -3829,7 +3968,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=108"></script>
+  <script src="./portal-main.js?v=109"></script>
 </body>
 
 </html>

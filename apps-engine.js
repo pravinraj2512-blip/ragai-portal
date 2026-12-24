@@ -1020,19 +1020,20 @@
     return v <= 0 ? (1.0 + v * 0.6) : (1.0 + v * 2.0);
   }
 
-  function buildSinglePassportTile(img, targetW, targetH, zoomSlider, offsetX, offsetY, borderColor) {
+  function buildSinglePassportTile(img, targetW, targetH, zoomSlider, offsetX, offsetY, borderColor, tileBgColor) {
     const tile = document.createElement('canvas');
     tile.width = targetW;
     tile.height = targetH;
     const ctx = tile.getContext('2d');
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = tileBgColor || '#ffffff';
     ctx.fillRect(0, 0, targetW, targetH);
 
-    if (img && img.complete && img.naturalWidth) {
-      const origW = img.naturalWidth;
-      const origH = img.naturalHeight;
+    const origW = img ? (img.naturalWidth || img.width || 0) : 0;
+    const origH = img ? (img.naturalHeight || img.height || 0) : 0;
+    const isReady = Boolean(img && origW > 0 && origH > 0 && (img.complete === undefined || img.complete));
+    if (isReady) {
       const baseScale = Math.max(targetW / origW, targetH / origH);
       const zoomFactor = sliderToZoom(zoomSlider);
       const totalScale = baseScale * zoomFactor;
@@ -1124,9 +1125,9 @@
       };
     }
 
-    const tile1 = buildSinglePassportTile(opts.img1, photoW, photoH, opts.zoom1, opts.x1, opts.y1, borderColor);
+    const tile1 = buildSinglePassportTile(opts.img1, photoW, photoH, opts.zoom1, opts.x1, opts.y1, borderColor, opts.bgColor1);
     const tile2 = opts.img2
-      ? buildSinglePassportTile(opts.img2, photoW, photoH, opts.zoom2, opts.x2, opts.y2, borderColor)
+      ? buildSinglePassportTile(opts.img2, photoW, photoH, opts.zoom2, opts.x2, opts.y2, borderColor, opts.bgColor2)
       : null;
 
     const usableW = Math.max(photoW, layoutW - safePadPx * 2);
