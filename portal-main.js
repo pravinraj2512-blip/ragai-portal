@@ -672,7 +672,8 @@ function loadPortalUsers() {
 
 function savePortalUsers(allowDelete = false) {
   localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
-  pushPortalStateToServer({ users: portalUsers, allowDelete: Boolean(allowDelete) });
+  const isAdminEdit = Boolean(currentUser && currentUser.role === 'admin');
+  pushPortalStateToServer({ users: portalUsers, allowDelete: Boolean(allowDelete), isAdminEdit });
 }
 
 /**
@@ -11099,12 +11100,170 @@ function payPlanUsingWalletBalance() {
   showToast(`🎉 ${meta.label} Activated using Wallet! All apps are now 100% FREE (0 Credits Per Click).`);
 }
 
+async function activateUserPlanAtomicallyOnServer(user, planKey, paymentRef, paymentId = '', walletDeduct = 0) {
+  if (!user) return false;
+  if (window.location.protocol.startsWith('http')) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const resp = await fetch('./api/portal/activate-plan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: user.id,
+            mobile: user.mobile,
+            planType: planKey,
+            paymentRef,
+            paymentId,
+            walletDeduct
+          })
+        });
+        if (resp.status === 404) break;
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.ok && data.user) {
+            if (Array.isArray(data.users) && data.users.length > 0) {
+              portalUsers = data.users;
+              localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+            }
+            if (currentUser && currentUser.id === data.user.id) {
+              currentUser = data.user;
+            }
+            return true;
+          }
+        }
+      } catch (e) {
+        if (attempt < 3) await new Promise(r => setTimeout(r, 700 * attempt));
+      }
+    }
+  }
+  // Fallback if older server before restart
+  activateUserPortalPlan(user, planKey, paymentRef);
+  return true;
+}
+
+async function creditUserWalletAtomicallyOnServer(user, amount, paymentRef, paymentId = '') {
+  if (!user || amount <= 0) return false;
+  if (window.location.protocol.startsWith('http')) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const resp = await fetch('./api/portal/credit-wallet', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: user.id,
+            mobile: user.mobile,
+            amount,
+            paymentRef,
+            paymentId
+          })
+        });
+        if (resp.status === 404) break;
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && data.ok && data.user) {
+            if (Array.isArray(data.users) && data.users.length > 0) {
+              portalUsers = data.users;
+              localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+            }
+            if (currentUser && currentUser.id === data.user.id) {
+              currentUser = data.user;
+            }
+            return true;
+          }
+        }
+      } catch (e) {
+        if (attempt < 3) await new Promise(r => setTimeout(r, 700 * attempt));
+      }
+    }
+  }
+  user.wallet = Math.floor(Number(user.wallet || 0)) + amount;
+  if (!Array.isArray(user.history)) user.history = [];
+  user.history.unshift({
+    time: new Date().toLocaleString('en-IN'),
+    note: `Wallet Auto-Verified via Gateway (${paymentRef})`,
+    change: `+${amount}`,
+    balance: user.wallet
+  });
+  const idx = portalUsers.findIndex(u => u.id === user.id);
+  if (idx !== -1) {
+    portalUsers[idx] = user;
+    savePortalUsers();
+  }
+  return true;
+}
+
+async function recoverMyRazorpayPaymentNow() {
+  if (!currentUser || isDemoPreviewUser(currentUser) || !currentUser.mobile) {
+    showToast('⚠️ Please login to your account first.', '#f59e0b');
+    return;
+  }
+  showToast('🔎 Checking Razorpay for any captured payments on your mobile number...');
+  try {
+    const resp = await fetch('./api/payment/sync-razorpay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mobile: currentUser.mobile, daysBack: 14 })
+    });
+    const data = await resp.json();
+    if (!data || !data.ok) {
+      showToast('⚠️ ' + ((data && data.error) || 'Could not reach Razorpay sync server.'), '#f59e0b');
+      return;
+    }
+    if (Array.isArray(data.users) && data.users.length > 0) {
+      portalUsers = data.users;
+      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+      const refreshed = portalUsers.find(u => u.id === currentUser.id);
+      if (refreshed) currentUser = refreshed;
+    }
+    syncHeaderAndWalletUI();
+    renderAppsGrid();
+    if (data.recoveredCount > 0) {
+      closeModal('planSubscriptionModal');
+      showToast(`🎉 Found & Activated ${data.recoveredCount} Razorpay payment(s) automatically! Your plan is now ACTIVE!`);
+    } else {
+      showToast('ℹ️ No pending unactivated Razorpay payments found for your mobile number in the last 14 days.', '#0284c7');
+    }
+  } catch (e) {
+    showToast('⚠️ Server unreachable while checking Razorpay payments.', '#e11d48');
+  }
+}
+
+async function adminSyncMissedRazorpayPayments() {
+  showToast('🔎 Scanning last 14 days of captured Razorpay payments...');
+  try {
+    const resp = await fetch('./api/payment/sync-razorpay', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ daysBack: 14 })
+    });
+    const data = await resp.json();
+    if (!data || !data.ok) {
+      showToast('⚠️ ' + ((data && data.error) || 'Razorpay sync failed.'), '#e11d48');
+      return;
+    }
+    if (Array.isArray(data.users) && data.users.length > 0) {
+      portalUsers = data.users;
+      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+      renderAdminUsersTable();
+    }
+    if (data.recoveredCount > 0) {
+      const names = (data.recovered || []).map(x => `${x.name || x.mobile} (₹${x.amount})`).join(', ');
+      showToast(`🎉 Auto-Recovered & Activated ${data.recoveredCount} missed Razorpay payment(s): ${names}`);
+    } else {
+      showToast(`✅ Checked ${data.checked || 0} recent captured Razorpay payments — all accounts are already up to date!`);
+    }
+  } catch (e) {
+    showToast('❌ Could not connect to Razorpay sync endpoint.', '#e11d48');
+  }
+}
+
 function payPlanWithRazorpayAuto() {
   if (!currentUser) return;
   const meta = getPlanMeta(selectedPortalPlanChoice);
 
-  launchRazorpayAutoVerification(meta.fee, meta.label, (paymentId) => {
-    activateUserPortalPlan(currentUser, meta.key, `Auto-Verified Gateway ID: ${paymentId}`);
+  launchRazorpayAutoVerification(meta.fee, meta.label, async (paymentId) => {
+    showToast('⏳ Payment Verified! Saving your Unlimited Plan to server...');
+    await activateUserPlanAtomicallyOnServer(currentUser, meta.key, `Auto-Verified Gateway ID: ${paymentId}`, paymentId, 0);
     syncHeaderAndWalletUI();
     renderAppsGrid();
     closeModal('planSubscriptionModal');
@@ -11173,22 +11332,9 @@ function payWalletWithRazorpayAuto() {
     return;
   }
 
-  launchRazorpayAutoVerification(amount, `Wallet Credits Recharge (+${amount})`, (paymentId) => {
-    currentUser.wallet = Math.floor(Number(currentUser.wallet || 0)) + amount;
-    if (!Array.isArray(currentUser.history)) currentUser.history = [];
-    currentUser.history.unshift({
-      time: new Date().toLocaleString('en-IN'),
-      note: `Wallet Auto-Verified via Gateway (ID: ${paymentId})`,
-      change: `+${amount}`,
-      balance: currentUser.wallet
-    });
-
-    const idx = portalUsers.findIndex(u => u.id === currentUser.id);
-    if (idx !== -1) {
-      portalUsers[idx] = currentUser;
-      savePortalUsers();
-    }
-
+  launchRazorpayAutoVerification(amount, `Wallet Credits Recharge (+${amount})`, async (paymentId) => {
+    showToast('⏳ Payment Verified! Crediting your Wallet on server...');
+    await creditUserWalletAtomicallyOnServer(currentUser, amount, `ID: ${paymentId}`, paymentId);
     syncHeaderAndWalletUI();
     closeModal('addWalletModal');
     showToast(`🎉 Payment Verified Automatically! +${amount} Credits Added (Wallet: ${currentUser.wallet}).`);

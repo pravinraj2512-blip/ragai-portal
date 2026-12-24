@@ -281,8 +281,55 @@ def read_portal_db():
         return {"settings": None, "users": None}
 
 
-def _merge_users_safely(existing_users, incoming_users):
-    """Merge incoming user updates with existing server users without losing newly registered users from other devices."""
+def _merge_single_user_non_destructive(existing, incoming):
+    """Merge an incoming user record with existing server record so a stale browser tab can NEVER downgrade an active plan or erase payment history."""
+    if not isinstance(existing, dict):
+        return incoming
+    if not isinstance(incoming, dict):
+        return existing
+
+    res = dict(incoming)
+    ex_exp = int(existing.get("planExpiryMs") or 0)
+    in_exp = int(incoming.get("planExpiryMs") or 0)
+    ex_plan = str(existing.get("planType") or "payperuse")
+    in_plan = str(incoming.get("planType") or "payperuse")
+
+    # Never let a stale browser tab downgrade an existing user's active Unlimited plan or shorter expiry!
+    if ex_exp > in_exp and ex_plan != "payperuse":
+        res["planExpiryMs"] = ex_exp
+        res["planType"] = ex_plan
+        if existing.get("role") == "distributor":
+            res["role"] = "distributor"
+    elif ex_exp == in_exp and existing.get("role") == "distributor" and res.get("role") != "distributor":
+        res["role"] = "distributor"
+
+    # Never erase paid joinUtr / joinFeePaid / freeUnlimited via stale non-admin tab
+    if existing.get("freeUnlimited") is True:
+        res["freeUnlimited"] = True
+    if str(existing.get("joinUtr") or "").startswith("RAZORPAY:") and not str(res.get("joinUtr") or "").startswith("RAZORPAY:"):
+        res["joinUtr"] = existing.get("joinUtr")
+        res["joinFeePaid"] = existing.get("joinFeePaid") or res.get("joinFeePaid", 0)
+
+    # Merge history entries without losing any payment/plan audit records
+    ex_hist = existing.get("history") if isinstance(existing.get("history"), list) else []
+    in_hist = incoming.get("history") if isinstance(incoming.get("history"), list) else []
+    if len(ex_hist) > 0:
+        seen = set()
+        merged_hist = []
+        for item in in_hist + ex_hist:
+            if not isinstance(item, dict):
+                continue
+            key = f"{item.get('time','')}|{item.get('change','')}|{item.get('note','')}"
+            if key in seen:
+                continue
+            seen.add(key)
+            merged_hist.append(item)
+        res["history"] = merged_hist[:200]
+    return res
+
+
+def _merge_users_safely(existing_users, incoming_users, is_admin_edit=False):
+    """Merge incoming user updates with existing server users without losing newly registered users or downgrading upgraded plans."""
     if not isinstance(existing_users, list) or not existing_users:
         return incoming_users if isinstance(incoming_users, list) else []
     if not isinstance(incoming_users, list):
@@ -310,7 +357,7 @@ def _merge_users_safely(existing_users, incoming_users):
         mob = "".join(c for c in str(u.get("mobile") or "") if c.isdigit())[-10:]
         hit_idx = by_id.get(uid) if uid in by_id else (by_mobile.get(mob) if mob in by_mobile else None)
         if hit_idx is not None:
-            merged[hit_idx] = u
+            merged[hit_idx] = u if is_admin_edit else _merge_single_user_non_destructive(merged[hit_idx], u)
             if uid:
                 by_id[uid] = hit_idx
             if mob:
@@ -325,7 +372,7 @@ def _merge_users_safely(existing_users, incoming_users):
     return merged
 
 
-def write_portal_db(settings=None, users=None, allow_delete=False):
+def write_portal_db(settings=None, users=None, allow_delete=False, is_admin_edit=False):
     with DB_LOCK:
         current = {"settings": None, "users": None}
         if os.path.isfile(PORTAL_DB_PATH):
@@ -342,13 +389,241 @@ def write_portal_db(settings=None, users=None, allow_delete=False):
             if allow_delete or not isinstance(current.get("users"), list):
                 current["users"] = users
             else:
-                current["users"] = _merge_users_safely(current.get("users"), users)
+                current["users"] = _merge_users_safely(current.get("users"), users, is_admin_edit=is_admin_edit)
         tmp_path = PORTAL_DB_PATH + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(current, f, indent=2, ensure_ascii=False)
         os.replace(tmp_path, PORTAL_DB_PATH)
     schedule_cloud_db_push()
     return current
+
+
+def _now_ist_str():
+    return time.strftime("%d/%m/%Y, %I:%M:%S %p", time.gmtime(time.time() + 19800))
+
+
+def _payment_already_applied_to_user(user, payment_id):
+    if not payment_id or not isinstance(user, dict):
+        return False
+    pid = str(payment_id).strip()
+    if pid in str(user.get("joinUtr") or ""):
+        return True
+    for h in (user.get("history") or []):
+        if isinstance(h, dict) and pid in str(h.get("note") or ""):
+            return True
+    return False
+
+
+def _plan_meta_from_settings(settings, plan_key):
+    s = settings if isinstance(settings, dict) else {}
+    m_fee = float(s.get("monthlyPlanFee") if s.get("monthlyPlanFee") is not None else 100)
+    q_fee = float(s.get("quarterlyPlanFee") if s.get("quarterlyPlanFee") is not None else 225)
+    y_fee = float(s.get("yearlyPlanFee") if s.get("yearlyPlanFee") is not None else 800)
+    if plan_key == "yearly":
+        return {"key": "yearly", "fee": y_fee, "days": 365, "roleUpgrade": "distributor", "label": "Distributor Yearly Unlimited (365 Days)"}
+    if plan_key == "quarterly":
+        return {"key": "quarterly", "fee": q_fee, "days": 90, "roleUpgrade": None, "label": "3-Month Quarterly Unlimited (90 Days)"}
+    return {"key": "monthly", "fee": m_fee, "days": 30, "roleUpgrade": None, "label": "Monthly Unlimited (30 Days)"}
+
+
+def activate_user_plan_atomically(user_id="", mobile="", plan_type="monthly", payment_ref="", payment_id="", wallet_deduct=0):
+    uid_clean = str(user_id or "").strip()
+    mob_clean = "".join(c for c in str(mobile or "") if c.isdigit())[-10:]
+    pid_clean = str(payment_id or "").strip()
+
+    with DB_LOCK:
+        current = {"settings": None, "users": []}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        users = current.get("users")
+        if not isinstance(users, list):
+            return False, "No users found on server", None, []
+
+        target_idx = None
+        for idx, u in enumerate(users):
+            if not isinstance(u, dict):
+                continue
+            if uid_clean and str(u.get("id") or "") == uid_clean:
+                target_idx = idx
+                break
+            u_mob = "".join(c for c in str(u.get("mobile") or "") if c.isdigit())[-10:]
+            if mob_clean and u_mob == mob_clean:
+                target_idx = idx
+                break
+
+        if target_idx is None:
+            return False, "Account not found for this mobile/user ID", None, users
+
+        user = users[target_idx]
+        if pid_clean and _payment_already_applied_to_user(user, pid_clean):
+            return True, "already_applied", user, users
+
+        meta = _plan_meta_from_settings(current.get("settings"), plan_type)
+        now_ms = int(time.time() * 1000)
+        cur_exp = int(user.get("planExpiryMs") or 0)
+        base_ms = cur_exp if (cur_exp > now_ms and user.get("planType") != "payperuse") else now_ms
+        user["planExpiryMs"] = base_ms + int(meta["days"]) * 86400 * 1000
+        user["planType"] = meta["key"]
+        user["active"] = True
+        if meta.get("roleUpgrade") == "distributor":
+            user["role"] = "distributor"
+        if wallet_deduct and float(wallet_deduct) > 0:
+            user["wallet"] = max(0, float(user.get("wallet") or 0) - float(wallet_deduct))
+        if pid_clean and not str(user.get("joinUtr") or "").startswith("RAZORPAY:"):
+            user["joinUtr"] = f"RAZORPAY:{pid_clean}"
+            user["joinFeePaid"] = meta["fee"]
+
+        hist = user.get("history") if isinstance(user.get("history"), list) else []
+        ref_note = payment_ref or (f"Auto-Verified Gateway ID: {pid_clean}" if pid_clean else "Plan Activation")
+        hist.insert(0, {
+            "time": _now_ist_str(),
+            "note": f"🌟 {meta['label']} Activated ({ref_note}) — All Apps 100% FREE!",
+            "change": "PLAN",
+            "balance": user.get("wallet", 0)
+        })
+        user["history"] = hist[:200]
+        users[target_idx] = user
+        current["users"] = users
+
+        tmp_path = PORTAL_DB_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PORTAL_DB_PATH)
+    schedule_cloud_db_push()
+    return True, "activated", user, users
+
+
+def credit_user_wallet_atomically(user_id="", mobile="", amount=0, payment_ref="", payment_id=""):
+    uid_clean = str(user_id or "").strip()
+    mob_clean = "".join(c for c in str(mobile or "") if c.isdigit())[-10:]
+    pid_clean = str(payment_id or "").strip()
+    amt = float(amount or 0)
+    if amt <= 0:
+        return False, "Amount must be greater than 0", None, []
+
+    with DB_LOCK:
+        current = {"settings": None, "users": []}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        users = current.get("users")
+        if not isinstance(users, list):
+            return False, "No users found on server", None, []
+
+        target_idx = None
+        for idx, u in enumerate(users):
+            if not isinstance(u, dict):
+                continue
+            if uid_clean and str(u.get("id") or "") == uid_clean:
+                target_idx = idx
+                break
+            u_mob = "".join(c for c in str(u.get("mobile") or "") if c.isdigit())[-10:]
+            if mob_clean and u_mob == mob_clean:
+                target_idx = idx
+                break
+
+        if target_idx is None:
+            return False, "Account not found for this mobile/user ID", None, users
+
+        user = users[target_idx]
+        if pid_clean and _payment_already_applied_to_user(user, pid_clean):
+            return True, "already_applied", user, users
+
+        user["wallet"] = round(float(user.get("wallet") or 0) + amt, 2)
+        hist = user.get("history") if isinstance(user.get("history"), list) else []
+        ref_note = payment_ref or (f"Razorpay Auto-Verified ID: {pid_clean}" if pid_clean else "Wallet Recharge")
+        hist.insert(0, {
+            "time": _now_ist_str(),
+            "note": f"Wallet Recharge (+₹{int(amt) if amt == int(amt) else amt}, {ref_note})",
+            "change": f"+{int(amt) if amt == int(amt) else amt}",
+            "balance": user["wallet"]
+        })
+        user["history"] = hist[:200]
+        users[target_idx] = user
+        current["users"] = users
+
+        tmp_path = PORTAL_DB_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PORTAL_DB_PATH)
+    schedule_cloud_db_push()
+    return True, "credited", user, users
+
+
+def _extract_mobile_from_razorpay_payment(pay_obj):
+    if not isinstance(pay_obj, dict):
+        return ""
+    raw_c = str(pay_obj.get("contact") or "")
+    digits = "".join(c for c in raw_c if c.isdigit())
+    if len(digits) >= 10:
+        return digits[-10:]
+    raw_e = str(pay_obj.get("email") or "").lower()
+    if raw_e.startswith("user") and "@ragai.services" in raw_e:
+        em_digits = "".join(c for c in raw_e.split("@")[0] if c.isdigit())
+        if len(em_digits) >= 10:
+            return em_digits[-10:]
+    return ""
+
+
+def _apply_verified_razorpay_payment_to_db(pay_obj, source_tag="Razorpay Auto-Sync"):
+    """Applies a verified/captured Razorpay payment object to the matching customer account idempotently."""
+    if not isinstance(pay_obj, dict):
+        return False, "Invalid payment object", None
+    pid = str(pay_obj.get("id") or "").strip()
+    status = str(pay_obj.get("status") or "").lower()
+    if not pid or status not in ("captured", "authorized"):
+        return False, f"Payment {pid} not captured (status={status})", None
+
+    amt_inr = float(pay_obj.get("amount") or 0) / 100.0
+    desc = str(pay_obj.get("description") or "").lower()
+    mob = _extract_mobile_from_razorpay_payment(pay_obj)
+    if len(mob) != 10:
+        return False, f"No 10-digit mobile found on payment {pid}", None
+
+    db_snap = read_portal_db()
+    settings = db_snap.get("settings") if isinstance(db_snap.get("settings"), dict) else {}
+    m_fee = float(settings.get("monthlyPlanFee") if settings.get("monthlyPlanFee") is not None else 100)
+    q_fee = float(settings.get("quarterlyPlanFee") if settings.get("quarterlyPlanFee") is not None else 225)
+    y_fee = float(settings.get("yearlyPlanFee") if settings.get("yearlyPlanFee") is not None else 800)
+
+    if "wallet" in desc:
+        ok, status_msg, user, _ = credit_user_wallet_atomically(
+            mobile=mob, amount=amt_inr,
+            payment_ref=f"{source_tag} ID: {pid}", payment_id=pid
+        )
+        return ok, status_msg, user
+
+    # Determine plan type from description or exact fee
+    if "yearly" in desc or "365" in desc or amt_inr >= y_fee:
+        plan_key = "yearly"
+    elif "3-month" in desc or "quarterly" in desc or "90" in desc or abs(amt_inr - q_fee) < 1:
+        plan_key = "quarterly"
+    elif "monthly" in desc or "30" in desc or abs(amt_inr - m_fee) < 1:
+        plan_key = "monthly"
+    else:
+        # Fallback: credit wallet so no money is ever lost
+        ok, status_msg, user, _ = credit_user_wallet_atomically(
+            mobile=mob, amount=amt_inr,
+            payment_ref=f"{source_tag} ID: {pid}", payment_id=pid
+        )
+        return ok, status_msg, user
+
+    ok, status_msg, user, _ = activate_user_plan_atomically(
+        mobile=mob, plan_type=plan_key,
+        payment_ref=f"{source_tag} ID: {pid}", payment_id=pid
+    )
+    return ok, status_msg, user
 
 
 def register_user_atomically(new_user):
@@ -952,7 +1227,8 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 new_settings = body.get("settings") if "settings" in body else None
                 new_users = body.get("users") if "users" in body else None
                 allow_delete = bool(body.get("allowDelete", False))
-                updated = write_portal_db(settings=new_settings, users=new_users, allow_delete=allow_delete)
+                is_admin_edit = bool(body.get("isAdminEdit", False))
+                updated = write_portal_db(settings=new_settings, users=new_users, allow_delete=allow_delete, is_admin_edit=is_admin_edit)
                 pub_updated = {
                     k: v for k, v in updated.items()
                     if k not in ("smartCardLayouts", "idCardLearnedCrops", "astroSharedBabyNames", "serverSecrets")
@@ -960,6 +1236,154 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 self._send_json_bytes(200, json.dumps({"ok": True, **pub_updated}, ensure_ascii=False).encode("utf-8"))
             except Exception as e:
                 self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        # 0D. ATOMIC PER-USER PLAN ACTIVATION (ZERO STALE-TAB OVERWRITE!)
+        if parsed.path == "/api/portal/activate-plan":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                ok, status_msg, saved_user, all_users = activate_user_plan_atomically(
+                    user_id=body.get("userId", ""),
+                    mobile=body.get("mobile", ""),
+                    plan_type=body.get("planType", "monthly"),
+                    payment_ref=body.get("paymentRef", ""),
+                    payment_id=body.get("paymentId", ""),
+                    wallet_deduct=body.get("walletDeduct", 0),
+                )
+                if not ok:
+                    self._send_json_bytes(200, json.dumps({"ok": False, "error": status_msg}, ensure_ascii=False).encode("utf-8"))
+                    return
+                self._send_json_bytes(200, json.dumps({
+                    "ok": True, "status": status_msg, "user": saved_user, "users": all_users
+                }, ensure_ascii=False).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        # 0E. ATOMIC PER-USER WALLET CREDIT (ZERO STALE-TAB OVERWRITE!)
+        if parsed.path == "/api/portal/credit-wallet":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                ok, status_msg, saved_user, all_users = credit_user_wallet_atomically(
+                    user_id=body.get("userId", ""),
+                    mobile=body.get("mobile", ""),
+                    amount=body.get("amount", 0),
+                    payment_ref=body.get("paymentRef", ""),
+                    payment_id=body.get("paymentId", ""),
+                )
+                if not ok:
+                    self._send_json_bytes(200, json.dumps({"ok": False, "error": status_msg}, ensure_ascii=False).encode("utf-8"))
+                    return
+                self._send_json_bytes(200, json.dumps({
+                    "ok": True, "status": status_msg, "user": saved_user, "users": all_users
+                }, ensure_ascii=False).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        # 2B. OFFICIAL RAZORPAY SERVER WEBHOOK (AUTO-ACTIVATES EVEN IF USER CLOSES BROWSER AFTER UPI PAY!)
+        if parsed.path == "/api/payment/razorpay-webhook":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw_bytes = self.rfile.read(length)
+                raw_str = raw_bytes.decode("utf-8", errors="replace")
+                event = json.loads(raw_str)
+
+                db_snap = read_portal_db()
+                srv_settings = db_snap.get("settings") if isinstance(db_snap.get("settings"), dict) else {}
+                key_id = str(srv_settings.get("razorpayKeyId") or "").strip()
+                key_secret = str(srv_settings.get("razorpayKeySecret") or "").strip()
+                wh_secret = (os.environ.get("RAZORPAY_WEBHOOK_SECRET") or str(srv_settings.get("razorpayWebhookSecret") or "")).strip()
+
+                sig_hdr = (self.headers.get("X-Razorpay-Signature") or "").strip()
+                if wh_secret and sig_hdr:
+                    expected_wh = hmac.new(wh_secret.encode("utf-8"), raw_bytes, hashlib.sha256).hexdigest()
+                    if not hmac.compare_digest(expected_wh, sig_hdr):
+                        self._send_json_bytes(400, json.dumps({"ok": False, "error": "Invalid webhook signature"}).encode("utf-8"))
+                        return
+
+                ev_name = str(event.get("event") or "").lower()
+                pay_entity = (((event.get("payload") or {}).get("payment") or {}).get("entity")) or {}
+                pid = str(pay_entity.get("id") or "").strip()
+
+                if ev_name not in ("payment.captured", "order.paid", "payment.authorized") or not pid:
+                    self._send_json_bytes(200, json.dumps({"ok": True, "ignored": ev_name}).encode("utf-8"))
+                    return
+
+                # Always verify directly against Razorpay API when keys exist (blocks forged webhook calls!)
+                verified_pay = pay_entity
+                if key_id and key_secret:
+                    auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode("ascii")
+                    req_v = urllib.request.Request(
+                        f"https://api.razorpay.com/v1/payments/{pid}",
+                        headers={"Authorization": f"Basic {auth_str}"},
+                        method="GET"
+                    )
+                    with urllib.request.urlopen(req_v, timeout=12) as rv:
+                        verified_pay = json.loads(rv.read().decode("utf-8"))
+
+                ok, status_msg, _ = _apply_verified_razorpay_payment_to_db(verified_pay, source_tag="Razorpay Webhook Auto-Verified")
+                self._send_json_bytes(200, json.dumps({"ok": ok, "status": status_msg, "payment_id": pid}).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(200, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        # 2C. 1-CLICK RAZORPAY AUTO-SYNC / SELF-RECOVERY (RECOVER ANY CAPTURED PAYMENT BY MOBILE OR ALL RECENT!)
+        if parsed.path == "/api/payment/sync-razorpay":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length > 0 else {}
+                filter_mob = "".join(c for c in str(body.get("mobile") or "") if c.isdigit())[-10:]
+                days_back = max(1, min(30, int(body.get("daysBack", 14) or 14)))
+
+                db_snap = read_portal_db()
+                srv_settings = db_snap.get("settings") if isinstance(db_snap.get("settings"), dict) else {}
+                key_id = str(srv_settings.get("razorpayKeyId") or "").strip()
+                key_secret = str(srv_settings.get("razorpayKeySecret") or "").strip()
+                if not key_id or not key_secret:
+                    self._send_json_bytes(200, json.dumps({"ok": False, "error": "Razorpay Key ID & Secret must be saved in Master Admin Settings."}).encode("utf-8"))
+                    return
+
+                from_ts = int(time.time()) - (days_back * 86400)
+                auth_str = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode("ascii")
+                url = f"https://api.razorpay.com/v1/payments?count=50&from={from_ts}"
+                req_list = urllib.request.Request(url, headers={"Authorization": f"Basic {auth_str}"}, method="GET")
+                with urllib.request.urlopen(req_list, timeout=15) as rl:
+                    rzp_data = json.loads(rl.read().decode("utf-8"))
+
+                items = rzp_data.get("items") if isinstance(rzp_data.get("items"), list) else []
+                recovered = []
+                checked = 0
+                for pay_obj in items:
+                    if str(pay_obj.get("status") or "").lower() != "captured":
+                        continue
+                    pmob = _extract_mobile_from_razorpay_payment(pay_obj)
+                    if filter_mob and pmob != filter_mob:
+                        continue
+                    checked += 1
+                    ok, status_msg, u = _apply_verified_razorpay_payment_to_db(pay_obj, source_tag="Razorpay Auto-Recovery")
+                    if ok and status_msg in ("activated", "credited"):
+                        recovered.append({
+                            "paymentId": pay_obj.get("id"),
+                            "mobile": pmob,
+                            "name": (u or {}).get("name", ""),
+                            "amount": float(pay_obj.get("amount") or 0) / 100.0,
+                            "action": status_msg,
+                            "planType": (u or {}).get("planType", "")
+                        })
+
+                latest_db = read_portal_db()
+                self._send_json_bytes(200, json.dumps({
+                    "ok": True,
+                    "checked": checked,
+                    "recoveredCount": len(recovered),
+                    "recovered": recovered,
+                    "users": latest_db.get("users") or []
+                }, ensure_ascii=False).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(200, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
             return
 
         # 0B. PRE-PAYMENT LIVE REGISTRATION VALIDATION (CATCHES DUPLICATE MOBILES BEFORE RAZORPAY CHARGES!)

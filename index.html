@@ -3227,6 +3227,10 @@
           onclick="payPlanWithRazorpayAuto()">
           ⚡ Pay ₹<span id="lblPlanAutoPayBtnAmt">100</span> via Razorpay &amp; Activate Unlimited Plan
         </button>
+        <button type="button" class="btn btn-outline btn-sm" style="margin-top:8px; width:100%; justify-content:center; background:#ffffff; color:#047857; border-color:#6ee7b7;"
+          onclick="recoverMyRazorpayPaymentNow()">
+          🔄 Already Paid via GPay / PhonePe / Paytm? Auto-Verify Now
+        </button>
       </div>
 
       <!-- Direct UPI QR Fallback (Automatically hidden when Razorpay is Active) -->
@@ -3328,6 +3332,9 @@
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="adminSyncMissedRazorpayPayments()">
+              🔄 Sync Missed Razorpay Payments
+            </button>
             <button type="button" class="btn btn-success btn-sm" onclick="adminForceCloudDbBackup()">
               ☁️ Sync Backup Now
             </button>
@@ -3822,7 +3829,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=107"></script>
+  <script src="./portal-main.js?v=108"></script>
 </body>
 
 </html>
