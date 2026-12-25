@@ -11197,22 +11197,32 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
   };
 
   // Extract a clean 1D color strip of length `len` using a coordinate sampler `(pos, depthPx) => [r, g, b]`
-  const buildCleanEdgeStrip = (len, sampler) => {
-    const dStart = 3;
-    const dEnd = 9; // Sample 3..9px inward (~1.3%..3.8% inside card, cleanly skipping 1-2px outer black frame lines)
+  // Uses shallow sampling (1..3px inward) so logos, photos, and headings inside the card NEVER bleed into edges!
+  const buildCleanEdgeStrip = (len, sampler, allowUniformDominant) => {
+    const dStart = 1;
+    const dEnd = 3; // Shallow 1..3px (~0.4%..1.2% inside card) — stays strictly in the outer margin, never hits logos/headings/photos!
 
     // Pass 1: check whether this edge overall has a colored card background & find its dominant color bucket
     let coloredHits = 0;
     let totalHits = 0;
-    let sumR = 0, sumG = 0, sumB = 0, validFallbackCnt = 0;
+    let nonDarkHits = 0;
+    let sumR = 0, sumG = 0, sumB = 0;
     const buckets = new Map();
+    const allNonDarkBuckets = new Map();
+
     for (let i = 0; i < len; i++) {
-      for (let d = dStart; d <= dEnd; d += 2) {
+      for (let d = dStart; d <= dEnd; d++) {
         const [r, g, b] = sampler(i, d);
         totalHits++;
         if (isColoredBg(r, g, b)) coloredHits++;
         if (!isNeutralDark(r, g, b)) {
-          sumR += r; sumG += g; sumB += b; validFallbackCnt++;
+          nonDarkHits++;
+          sumR += r; sumG += g; sumB += b;
+          const kAll = `${r >> 4}_${g >> 4}_${b >> 4}`;
+          const cAll = allNonDarkBuckets.get(kAll) || { n: 0, r: 0, g: 0, b: 0 };
+          cAll.n++; cAll.r += r; cAll.g += g; cAll.b += b;
+          allNonDarkBuckets.set(kAll, cAll);
+
           if (!isNearWhite(r, g, b)) {
             const key = `${r >> 4}_${g >> 4}_${b >> 4}`;
             const cur = buckets.get(key) || { n: 0, r: 0, g: 0, b: 0 };
@@ -11223,20 +11233,45 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
       }
     }
     const edgeIsColored = (coloredHits / Math.max(1, totalHits)) >= 0.22;
-    let domRgb = validFallbackCnt > 0
-      ? [Math.round(sumR / validFallbackCnt), Math.round(sumG / validFallbackCnt), Math.round(sumB / validFallbackCnt)]
+    let domRgb = nonDarkHits > 0
+      ? [Math.round(sumR / nonDarkHits), Math.round(sumG / nonDarkHits), Math.round(sumB / nonDarkHits)]
       : [255, 255, 255];
-    if (edgeIsColored && buckets.size > 0) {
-      let best = null;
-      for (const v of buckets.values()) {
-        if (!best || v.n > best.n) best = v;
+
+    const voteMap = (edgeIsColored && buckets.size > 0) ? buckets : allNonDarkBuckets;
+    let bestBucket = null;
+    for (const v of voteMap.values()) {
+      if (!bestBucket || v.n > bestBucket.n) bestBucket = v;
+    }
+    if (bestBucket && bestBucket.n > 0) {
+      domRgb = [Math.round(bestBucket.r / bestBucket.n), Math.round(bestBucket.g / bestBucket.n), Math.round(bestBucket.b / bestBucket.n)];
+    }
+
+    // For Top & Bottom edges: measure how much of the edge matches domRgb (within gentle tolerance for gradients/texture).
+    // If >= 42% of the Top/Bottom edge shares domRgb, lock the entire Top/Bottom bleed cleanly to domRgb so logos,
+    // emblems, photos, or top headings sitting near the edge NEVER create colored/dark smudges in the bleed!
+    if (allowUniformDominant) {
+      let matchDomHits = 0;
+      for (let i = 0; i < len; i++) {
+        for (let d = dStart; d <= dEnd; d++) {
+          const [r, g, b] = sampler(i, d);
+          const dist = Math.abs(r - domRgb[0]) + Math.abs(g - domRgb[1]) + Math.abs(b - domRgb[2]);
+          if (dist <= 65) matchDomHits++;
+        }
       }
-      if (best && best.n > 0) {
-        domRgb = [Math.round(best.r / best.n), Math.round(best.g / best.n), Math.round(best.b / best.n)];
+      if ((matchDomHits / Math.max(1, totalHits)) >= 0.42) {
+        const uniformOut = new Uint8ClampedArray(len * 4);
+        for (let i = 0; i < len; i++) {
+          const o = i << 2;
+          uniformOut[o] = domRgb[0];
+          uniformOut[o + 1] = domRgb[1];
+          uniformOut[o + 2] = domRgb[2];
+          uniformOut[o + 3] = 255;
+        }
+        return { arr: uniformOut, edgeIsColored, domRgb };
       }
     }
 
-    // Pass 2: pick clean background color at each position along the edge
+    // Pass 2: pick clean background color at each position along the edge (for Left/Right multi-band edges or split edges)
     const rawR = new Int16Array(len);
     const rawG = new Int16Array(len);
     const rawB = new Int16Array(len);
@@ -11262,9 +11297,8 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
         rs.push(r); gs.push(g); bs.push(b);
       }
 
-      // If this position has ANY dark text/QR/border pixel or white QR cutout touching the edge, mark invalid so we bridge cleanly!
-      const hasQrOrTextContam = (neutralDarkCnt >= 1) || (edgeIsColored && whiteCnt >= 2);
-      if (!hasQrOrTextContam && rs.length >= Math.max(3, Math.floor(samplesAtPos * 0.6))) {
+      const hasQrOrTextContam = (neutralDarkCnt >= 1) || (edgeIsColored && whiteCnt >= 1);
+      if (!hasQrOrTextContam && rs.length >= Math.max(2, Math.floor(samplesAtPos * 0.6))) {
         rs.sort((a, b) => a - b);
         gs.sort((a, b) => a - b);
         bs.sort((a, b) => a - b);
@@ -11276,7 +11310,7 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
       }
     }
 
-    // Pass 3: bridge invalid gaps (QR boxes, black text, white photo borders) cleanly from nearest valid neighbors
+    // Pass 3: bridge invalid gaps cleanly from nearest valid neighbors
     let anyValid = false;
     for (let i = 0; i < len; i++) {
       if (valid[i]) { anyValid = true; break; }
@@ -11339,10 +11373,10 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
     return { arr: out, edgeIsColored, domRgb };
   };
 
-  const topRes = buildCleanEdgeStrip(aw, (x, d) => getPx(x, d));
-  const botRes = buildCleanEdgeStrip(aw, (x, d) => getPx(x, ah - 1 - d));
-  const leftRes = buildCleanEdgeStrip(ah, (y, d) => getPx(d, y));
-  const rightRes = buildCleanEdgeStrip(ah, (y, d) => getPx(aw - 1 - d, y));
+  const topRes = buildCleanEdgeStrip(aw, (x, d) => getPx(x, d), true);
+  const botRes = buildCleanEdgeStrip(aw, (x, d) => getPx(x, ah - 1 - d), true);
+  const leftRes = buildCleanEdgeStrip(ah, (y, d) => getPx(d, y), false);
+  const rightRes = buildCleanEdgeStrip(ah, (y, d) => getPx(aw - 1 - d, y), false);
 
   // Cross-edge consistency cleanup for Left & Right edges:
   // A real horizontal card banner (e.g. Ration Card dark-green bar) appears on BOTH Left & Right edges with matching color (dSelfOpp <= 55).
