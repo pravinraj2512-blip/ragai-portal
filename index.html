@@ -967,7 +967,7 @@
             </div>
             <div class="form-group">
               <div class="field-header-with-tools">
-                <label>8. Year (ஆண்டு)</label>
+                <label>8. Year (ஆண்டு) <span style="font-weight:600; color:#64748b;">(Manual)</span></label>
                 <div class="quick-field-tools">
                   <button type="button" class="q-btn size-btn" onmousedown="event.preventDefault()" onclick="quickChangeFontSize('year', -2)"
                     title="Smaller Letters (or Highlight & Shrink)">A-</button>
@@ -980,7 +980,7 @@
                   <button type="button" class="q-btn" onclick="quickNudgeField('year', 2, 0)" title="Move Right">➡️</button>
                 </div>
               </div>
-              <input type="text" id="scYear" class="form-input" placeholder="2026"
+              <input type="text" id="scYear" class="form-input" placeholder="Enter year manually (e.g. 2017)"
                 onselect="recordSmartCardSelection('year')" onkeyup="recordSmartCardSelection('year')" onmouseup="recordSmartCardSelection('year')"
                 oninput="refreshSmartCardPreviews()">
             </div>
@@ -3968,7 +3968,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=109"></script>
+  <script src="./portal-main.js?v=110"></script>
 </body>
 
 </html>

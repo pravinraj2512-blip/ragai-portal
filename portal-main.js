@@ -4561,10 +4561,8 @@ async function parseTnpdsPdfPage(pdfPage) {
   const l3 = (district || '') + (pincode ? (district ? ' - ' : '') + pincode : '');
   if (l3) addrLines.push(l3);
 
-  // 5. Year from PDF footer timestamp (fallback to current year)
-  const footerText = rows.filter(r => r.yMid > pageH - 95).map(fullRowText).join(' ');
-  const yMatch = footerText.match(/\b(20\d{2})\b/);
-  const year = yMatch ? yMatch[1] : String(new Date().getFullYear());
+  // 5. Year is NOT present in TNPDS PDF (footer only has download date) — keep blank for manual entry
+  const year = '';
 
   return {
     head,
@@ -4610,12 +4608,13 @@ async function handleSmartCardTnpdsPdfUpload(inputEl) {
       scCardType: parsed.cardtype,
       scShop: parsed.shop,
       scMemberCount: parsed.member_count,
-      scYear: parsed.year,
       scAddress: parsed.address,
       scMembers: parsed.members
     };
 
-    // Keep Box 9 (Unique / Barcode No) blank & optional on PDF auto-fill
+    // Keep Box 8 (Year) & Box 9 (Unique / Barcode No) blank for manual entry on PDF auto-fill
+    const yearEl = document.getElementById('scYear');
+    if (yearEl) yearEl.value = '';
     const uniqEl = document.getElementById('scUnique');
     if (uniqEl) uniqEl.value = '';
 
@@ -4655,9 +4654,9 @@ async function handleSmartCardTnpdsPdfUpload(inputEl) {
     } else {
       const photoNote = photoDataUrl ? ' + Head Photo' : '';
       if (statusEl) {
-        statusEl.innerHTML = `✅ <strong>Auto-filled ${filledCount} fields${photoNote}!</strong> Now enter/paste <strong>QR Code manually in Box 10</strong> (all fields remain editable).`;
+        statusEl.innerHTML = `✅ <strong>Auto-filled ${filledCount} fields${photoNote}!</strong> Enter <strong>Year (Box 8)</strong> &amp; <strong>QR Code (Box 10)</strong> manually if needed.`;
       }
-      showToast(`✅ Auto-filled ${filledCount} fields${photoNote} from TNPDS PDF! Enter QR Code in Box 10.`);
+      showToast(`✅ Auto-filled ${filledCount} fields${photoNote} from TNPDS PDF! Enter Year & QR manually.`);
       const qrEl = document.getElementById('scQr');
       if (qrEl && !qrEl.value.trim()) {
         qrEl.style.borderColor = '#10b981';
