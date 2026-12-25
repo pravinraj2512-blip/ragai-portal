@@ -5432,11 +5432,36 @@ function downloadSmartCardPDF() {
       return;
     }
 
+    const useBleed = (document.getElementById('idDieCutterBleedMode')?.value || 'bleed_smooth_pad') !== 'none';
     const pdf = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     pdf.setFontSize(11);
-    pdf.text('Smart Family Card Print Sheet (CR80 PVC Card Size: 85.6 mm x 54.0 mm — 600 DPI)', 14, 15);
-    pdf.addImage(frontCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', 14, 22, 85.6, 54.0);
-    pdf.addImage(backCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', 108, 22, 85.6, 54.0);
+    if (useBleed) {
+      // Compose 87.6 x 56.0 mm cards (exact 85.6 x 54.0 mm content + 1.0 mm seamless anti-white-edge bleed on all 4 sides)
+      const DPI = 600;
+      const MM_TO_PX = DPI / 25.4;
+      const innerW = Math.round(85.6 * MM_TO_PX);
+      const innerH = Math.round(54.0 * MM_TO_PX);
+      const padPx = Math.max(8, Math.round(innerW * (1.0 / 85.6)));
+      const makeBleedCanvas = (src) => {
+        const c = document.createElement('canvas');
+        c.width = innerW + padPx * 2;
+        c.height = innerH + padPx * 2;
+        const bctx = c.getContext('2d');
+        bctx.fillStyle = '#ffffff';
+        bctx.fillRect(0, 0, c.width, c.height);
+        drawCardWithGuidesOnSheet(bctx, src, padPx, padPx, innerW, innerH, 'bleed_only', false, 85.6);
+        return c;
+      };
+      const frontBleed = makeBleedCanvas(frontCanvas);
+      const backBleed = makeBleedCanvas(backCanvas);
+      pdf.text('Smart Family Card Print Sheet (85.6x54mm + 1mm All-4-Sides Anti-White-Edge Bleed = 87.6x56mm @ 600 DPI)', 12, 15);
+      pdf.addImage(frontBleed.toDataURL('image/jpeg', 0.96), 'JPEG', 12, 22, 87.6, 56.0);
+      pdf.addImage(backBleed.toDataURL('image/jpeg', 0.96), 'JPEG', 107, 22, 87.6, 56.0);
+    } else {
+      pdf.text('Smart Family Card Print Sheet (CR80 PVC Card Size: 85.6 mm x 54.0 mm — 600 DPI)', 14, 15);
+      pdf.addImage(frontCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', 14, 22, 85.6, 54.0);
+      pdf.addImage(backCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', 108, 22, 85.6, 54.0);
+    }
     const pdfBlob = pdf.output('blob');
     triggerReliableDownload(pdfBlob, `SmartCard_${cardNo}_PrintReady_600DPI.pdf`);
     if (easyAdjustState.unlocked) refreshSmartCardPreviews(false);
@@ -11121,10 +11146,11 @@ function buildCornerFilledBleedSource(tileCanvas) {
   return { canvas: out, cornerColors };
 }
 
-function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirrorMode) {
-  const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'none';
+function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirrorMode, cardWidthMm = 85.6) {
+  const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'bleed_smooth_pad';
+  const refWidthMm = Number(cardWidthMm) > 0 ? Number(cardWidthMm) : 85.6;
   const bleedPx = (borderMode !== 'none' && bleedMode === 'bleed_smooth_pad')
-    ? Math.max(8, Math.round(w * (1.0 / 85.6)))
+    ? Math.max(8, Math.round(w * (1.0 / refWidthMm)))
     : 0;
 
   let drawSrc = tileCanvas;
@@ -11615,7 +11641,7 @@ function refreshIdCardStudioPreview() {
       const startY = Math.round((sheetH - cardH) / 2 + bShiftYMm * MM_TO_PX);
       const tile = isBackSide ? longBackTile : longFrontTile;
 
-      drawCardWithGuidesOnSheet(ctx, tile, startX, startY, cardW, cardH, borderMode, false);
+      drawCardWithGuidesOnSheet(ctx, tile, startX, startY, cardW, cardH, borderMode, false, 87.0);
     };
 
     composeLongHalfA4Side(mainCanvas, false);
