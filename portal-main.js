@@ -3966,9 +3966,7 @@ function setElementPosAndSize(el, x, y, w, h) {
 
 function getClickableBox(key, el) {
   syncElementCoords(el);
-  const minW = (key === 'photo' || key === 'qr' || key === 'address' || key === 'members')
-    ? el.width
-    : Math.max(el.width, 420);
+  const minW = Math.max(Number(el.width) || 60, 60);
   const minH = (key === 'photo' || key === 'qr' || key === 'address' || key === 'members')
     ? el.height
     : Math.max(el.height, Math.round((el.font_size || 50) * 1.3));
@@ -5090,14 +5088,13 @@ function easyWidthSelected(side, delta) {
     return;
   }
 
-  // All Text fields (Front & Back): smoothly stretch or condense text horizontally via scale_x!
-  const step = delta >= 0 ? 0.05 : -0.05;
-  const curScaleX = Number(el.scale_x) || 1.0;
-  const nextScaleX = Math.max(0.50, Math.min(1.80, Math.round((curScaleX + step) * 100) / 100));
-  el.scale_x = nextScaleX;
+  // All Text fields (Front & Back): resize the field's BOX WIDTH (for wrapping & Left/Center/Right alignment) without distorting inner letters!
+  const newW = Math.max(60, Math.min(1600, Math.round((Number(el.width) || 200) + delta * 2)));
+  el.scale_x = 1.0;
+  setElementPosAndSize(el, el.x, el.y, newW, el.height);
   persistSmartCardLayoutQuietly();
   refreshSmartCardPreviews();
-  showToast(`↔️ ${label} Width: ${Math.round(nextScaleX * 100)}%`);
+  showToast(`↔️ ${label} Box Width: ${newW} px`);
 }
 
 function easyResetSingleField(key) {
