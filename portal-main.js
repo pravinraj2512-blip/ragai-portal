@@ -4022,6 +4022,9 @@ function normalizeSmartCardLayout(raw) {
     base.year.font_mode = 'Calibri';
     base.year.bold = true;
     base.year.english_bold = true;
+    if (!base.year.color || String(base.year.color).toLowerCase() === '#000000' || String(base.year.color).toLowerCase() === '#000') {
+      base.year.color = '#555555';
+    }
   }
   return base;
 }
