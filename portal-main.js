@@ -11379,18 +11379,37 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
   const rightRes = buildCleanEdgeStrip(ah, (y, d) => getPx(aw - 1 - d, y), false);
 
   // Cross-edge consistency cleanup for Left & Right edges:
-  // A real horizontal card banner (e.g. Ration Card dark-green bar) appears on BOTH Left & Right edges with matching color (dSelfOpp <= 55).
-  // A one-sided object touching an edge (QR, black text smudge, customer photo, logo) differs from BOTH the card's dominant color AND the opposite edge -> replace cleanly with domRgb!
+  // - If one side matches Top/Bottom banner color (e.g. Smart Card Back dark-green banner) while the opposite side hits white banner text ("ள்"),
+  //   preserve the true banner color on BOTH sides!
+  // - Otherwise, if a one-sided object (QR, black text smudge, customer photo) differs from BOTH domRgb AND the opposite edge, snap it cleanly to domRgb!
   const colorDist = (r1, g1, b1, r2, g2, b2) => Math.abs(r1 - r2) + Math.abs(g1 - g2) + Math.abs(b1 - b2);
+  const matchesTopOrBot = (r, g, b) => (
+    colorDist(r, g, b, topRes.domRgb[0], topRes.domRgb[1], topRes.domRgb[2]) <= 45 ||
+    colorDist(r, g, b, botRes.domRgb[0], botRes.domRgb[1], botRes.domRgb[2]) <= 45
+  );
   const cleanOneSidedEdgeObjects = (selfArr, oppArr, domRgb) => {
     for (let y = 0; y < ah; y++) {
       const o = y << 2;
-      const dSelfDom = colorDist(selfArr[o], selfArr[o + 1], selfArr[o + 2], domRgb[0], domRgb[1], domRgb[2]);
-      const dSelfOpp = colorDist(selfArr[o], selfArr[o + 1], selfArr[o + 2], oppArr[o], oppArr[o + 1], oppArr[o + 2]);
+      const sr = selfArr[o], sg = selfArr[o + 1], sb = selfArr[o + 2];
+      const or_ = oppArr[o], og = oppArr[o + 1], ob = oppArr[o + 2];
+      const dSelfDom = colorDist(sr, sg, sb, domRgb[0], domRgb[1], domRgb[2]);
+      const dSelfOpp = colorDist(sr, sg, sb, or_, og, ob);
       if (dSelfDom > 48 && dSelfOpp > 55) {
-        selfArr[o] = domRgb[0];
-        selfArr[o + 1] = domRgb[1];
-        selfArr[o + 2] = domRgb[2];
+        if (matchesTopOrBot(sr, sg, sb)) {
+          // Self IS a true Top/Bottom banner color — keep it intact!
+          continue;
+        }
+        if (matchesTopOrBot(or_, og, ob)) {
+          // Opposite side IS a true Top/Bottom banner color while self hit banner text — restore banner color!
+          selfArr[o] = or_;
+          selfArr[o + 1] = og;
+          selfArr[o + 2] = ob;
+        } else {
+          // True one-sided edge object (QR / photo / text) — replace with clean card dominant background
+          selfArr[o] = domRgb[0];
+          selfArr[o + 1] = domRgb[1];
+          selfArr[o + 2] = domRgb[2];
+        }
       }
     }
   };
@@ -11417,26 +11436,21 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
     return c;
   };
 
-  const avgRgbStr = (arrA, idxA, arrB, idxB) => {
-    const oA = idxA << 2;
-    const oB = idxB << 2;
-    const r = Math.round((arrA[oA] + arrB[oB]) * 0.5);
-    const g = Math.round((arrA[oA + 1] + arrB[oB + 1]) * 0.5);
-    const b = Math.round((arrA[oA + 2] + arrB[oB + 2]) * 0.5);
-    return `rgb(${r},${g},${b})`;
+  const rgbAt = (arr, idx) => {
+    const o = idx << 2;
+    return `rgb(${arr[o]},${arr[o + 1]},${arr[o + 2]})`;
   };
 
-  const ciX = Math.min(5, aw - 1);
-  const ciY = Math.min(5, ah - 1);
   return {
     topCanvas: makeStripCanvas(topArr, aw, 1),
     botCanvas: makeStripCanvas(botArr, aw, 1),
     leftCanvas: makeStripCanvas(leftArr, 1, ah),
     rightCanvas: makeStripCanvas(rightArr, 1, ah),
-    tlCol: avgRgbStr(topArr, ciX, leftArr, ciY),
-    trCol: avgRgbStr(topArr, aw - 1 - ciX, rightArr, ciY),
-    blCol: avgRgbStr(botArr, ciX, leftArr, ah - 1 - ciY),
-    brCol: avgRgbStr(botArr, aw - 1 - ciX, rightArr, ah - 1 - ciY)
+    // Use clean Top & Bottom edge corner colors so thin dark-green top/bottom banners extend seamlessly into all 4 corners!
+    tlCol: rgbAt(topArr, 0),
+    trCol: rgbAt(topArr, aw - 1),
+    blCol: rgbAt(botArr, 0),
+    brCol: rgbAt(botArr, aw - 1)
   };
 }
 
