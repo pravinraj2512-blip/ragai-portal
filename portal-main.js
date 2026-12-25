@@ -11146,6 +11146,266 @@ function buildCornerFilledBleedSource(tileCanvas) {
   return { canvas: out, cornerColors };
 }
 
+/**
+ * Smart Background-Color Edge Bleed Analyzer (Idea 1):
+ * Extracts clean 1D color profiles for Top, Bottom, Left, Right edges + 4 Corners,
+ * automatically ignoring black QR dots, black letters, dark frame lines, and white QR/photo boxes
+ * touching the card edge (e.g., CMCHIS QR box on left edge) while preserving real multi-color
+ * horizontal/vertical banners (e.g., Smart Ration Card dark-green header/footer bands).
+ */
+function buildSmartCardEdgeBleedStrips(srcCanvas) {
+  const sw = srcCanvas.width || 1;
+  const sh = srcCanvas.height || 1;
+  const aw = 240;
+  const ah = Math.max(80, Math.round(aw * (sh / sw)));
+
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = aw;
+  aCanvas.height = ah;
+  const actx = aCanvas.getContext('2d', { willReadFrequently: true });
+  actx.imageSmoothingEnabled = true;
+  actx.imageSmoothingQuality = 'high';
+  actx.drawImage(srcCanvas, 0, 0, aw, ah);
+  const data = actx.getImageData(0, 0, aw, ah).data;
+
+  const getPx = (px, py) => {
+    const cx = px < 0 ? 0 : (px >= aw ? aw - 1 : px);
+    const cy = py < 0 ? 0 : (py >= ah ? ah - 1 : py);
+    const o = (cy * aw + cx) << 2;
+    return [data[o], data[o + 1], data[o + 2]];
+  };
+
+  // Neutral black/dark-gray text, QR modules, or dark border line (preserves rich colored banners like dark-green/navy!)
+  const isNeutralDark = (r, g, b) => {
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    return lum < 64 && chroma < 28;
+  };
+
+  // Near-white QR background / photo border / white cutout
+  const isNearWhite = (r, g, b) => {
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    return lum > 232 && chroma < 24;
+  };
+
+  // Distinctly colored background pixel (orange, yellow, green, blue, pink, etc.)
+  const isColoredBg = (r, g, b) => {
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    return chroma >= 26 && lum >= 24 && lum <= 246;
+  };
+
+  // Extract a clean 1D color strip of length `len` using a coordinate sampler `(pos, depthPx) => [r, g, b]`
+  const buildCleanEdgeStrip = (len, sampler) => {
+    const dStart = 3;
+    const dEnd = 9; // Sample 3..9px inward (~1.3%..3.8% inside card, cleanly skipping 1-2px outer black frame lines)
+
+    // Pass 1: check whether this edge overall has a colored card background & find its dominant color bucket
+    let coloredHits = 0;
+    let totalHits = 0;
+    let sumR = 0, sumG = 0, sumB = 0, validFallbackCnt = 0;
+    const buckets = new Map();
+    for (let i = 0; i < len; i++) {
+      for (let d = dStart; d <= dEnd; d += 2) {
+        const [r, g, b] = sampler(i, d);
+        totalHits++;
+        if (isColoredBg(r, g, b)) coloredHits++;
+        if (!isNeutralDark(r, g, b)) {
+          sumR += r; sumG += g; sumB += b; validFallbackCnt++;
+          if (!isNearWhite(r, g, b)) {
+            const key = `${r >> 4}_${g >> 4}_${b >> 4}`;
+            const cur = buckets.get(key) || { n: 0, r: 0, g: 0, b: 0 };
+            cur.n++; cur.r += r; cur.g += g; cur.b += b;
+            buckets.set(key, cur);
+          }
+        }
+      }
+    }
+    const edgeIsColored = (coloredHits / Math.max(1, totalHits)) >= 0.22;
+    let domRgb = validFallbackCnt > 0
+      ? [Math.round(sumR / validFallbackCnt), Math.round(sumG / validFallbackCnt), Math.round(sumB / validFallbackCnt)]
+      : [255, 255, 255];
+    if (edgeIsColored && buckets.size > 0) {
+      let best = null;
+      for (const v of buckets.values()) {
+        if (!best || v.n > best.n) best = v;
+      }
+      if (best && best.n > 0) {
+        domRgb = [Math.round(best.r / best.n), Math.round(best.g / best.n), Math.round(best.b / best.n)];
+      }
+    }
+
+    // Pass 2: pick clean background color at each position along the edge
+    const rawR = new Int16Array(len);
+    const rawG = new Int16Array(len);
+    const rawB = new Int16Array(len);
+    const valid = new Uint8Array(len);
+
+    for (let i = 0; i < len; i++) {
+      const rs = [], gs = [], bs = [];
+      let neutralDarkCnt = 0;
+      let whiteCnt = 0;
+      let samplesAtPos = 0;
+
+      for (let d = dStart; d <= dEnd; d++) {
+        const [r, g, b] = sampler(i, d);
+        samplesAtPos++;
+        if (isNeutralDark(r, g, b)) {
+          neutralDarkCnt++;
+          continue;
+        }
+        if (edgeIsColored && isNearWhite(r, g, b)) {
+          whiteCnt++;
+          continue;
+        }
+        rs.push(r); gs.push(g); bs.push(b);
+      }
+
+      // If this position has ANY dark text/QR/border pixel or white QR cutout touching the edge, mark invalid so we bridge cleanly!
+      const hasQrOrTextContam = (neutralDarkCnt >= 1) || (edgeIsColored && whiteCnt >= 2);
+      if (!hasQrOrTextContam && rs.length >= Math.max(3, Math.floor(samplesAtPos * 0.6))) {
+        rs.sort((a, b) => a - b);
+        gs.sort((a, b) => a - b);
+        bs.sort((a, b) => a - b);
+        const mid = rs.length >> 1;
+        rawR[i] = rs[mid];
+        rawG[i] = gs[mid];
+        rawB[i] = bs[mid];
+        valid[i] = 1;
+      }
+    }
+
+    // Pass 3: bridge invalid gaps (QR boxes, black text, white photo borders) cleanly from nearest valid neighbors
+    let anyValid = false;
+    for (let i = 0; i < len; i++) {
+      if (valid[i]) { anyValid = true; break; }
+    }
+    if (!anyValid) {
+      for (let i = 0; i < len; i++) {
+        rawR[i] = domRgb[0]; rawG[i] = domRgb[1]; rawB[i] = domRgb[2];
+        valid[i] = 1;
+      }
+    } else {
+      const prevIdx = new Int32Array(len).fill(-1);
+      const nextIdx = new Int32Array(len).fill(-1);
+      let last = -1;
+      for (let i = 0; i < len; i++) {
+        if (valid[i]) last = i;
+        prevIdx[i] = last;
+      }
+      last = -1;
+      for (let i = len - 1; i >= 0; i--) {
+        if (valid[i]) last = i;
+        nextIdx[i] = last;
+      }
+      for (let i = 0; i < len; i++) {
+        if (valid[i]) continue;
+        const p = prevIdx[i];
+        const n = nextIdx[i];
+        if (p >= 0 && n >= 0) {
+          const t = (i - p) / Math.max(1, n - p);
+          rawR[i] = Math.round(rawR[p] * (1 - t) + rawR[n] * t);
+          rawG[i] = Math.round(rawG[p] * (1 - t) + rawG[n] * t);
+          rawB[i] = Math.round(rawB[p] * (1 - t) + rawB[n] * t);
+        } else if (p >= 0) {
+          rawR[i] = rawR[p]; rawG[i] = rawG[p]; rawB[i] = rawB[p];
+        } else if (n >= 0) {
+          rawR[i] = rawR[n]; rawG[i] = rawG[n]; rawB[i] = rawB[n];
+        }
+      }
+    }
+
+    // Pass 4: 5-tap median filter along the edge to eliminate stray 1-2px hairline specks while keeping real banners crisp
+    const out = new Uint8ClampedArray(len * 4);
+    const winR = [], winG = [], winB = [];
+    const rad = 2;
+    for (let i = 0; i < len; i++) {
+      winR.length = 0; winG.length = 0; winB.length = 0;
+      for (let k = -rad; k <= rad; k++) {
+        const j = i + k < 0 ? 0 : (i + k >= len ? len - 1 : i + k);
+        winR.push(rawR[j]); winG.push(rawG[j]); winB.push(rawB[j]);
+      }
+      winR.sort((a, b) => a - b);
+      winG.sort((a, b) => a - b);
+      winB.sort((a, b) => a - b);
+      const mid = winR.length >> 1;
+      const o = i << 2;
+      out[o] = winR[mid];
+      out[o + 1] = winG[mid];
+      out[o + 2] = winB[mid];
+      out[o + 3] = 255;
+    }
+    return { arr: out, edgeIsColored, domRgb };
+  };
+
+  const topRes = buildCleanEdgeStrip(aw, (x, d) => getPx(x, d));
+  const botRes = buildCleanEdgeStrip(aw, (x, d) => getPx(x, ah - 1 - d));
+  const leftRes = buildCleanEdgeStrip(ah, (y, d) => getPx(d, y));
+  const rightRes = buildCleanEdgeStrip(ah, (y, d) => getPx(aw - 1 - d, y));
+
+  // Cross-edge consistency cleanup for Left & Right edges:
+  // A real horizontal card banner (e.g. Ration Card dark-green bar) appears on BOTH Left & Right edges with matching color (dSelfOpp <= 55).
+  // A one-sided object touching an edge (QR, black text smudge, customer photo, logo) differs from BOTH the card's dominant color AND the opposite edge -> replace cleanly with domRgb!
+  const colorDist = (r1, g1, b1, r2, g2, b2) => Math.abs(r1 - r2) + Math.abs(g1 - g2) + Math.abs(b1 - b2);
+  const cleanOneSidedEdgeObjects = (selfArr, oppArr, domRgb) => {
+    for (let y = 0; y < ah; y++) {
+      const o = y << 2;
+      const dSelfDom = colorDist(selfArr[o], selfArr[o + 1], selfArr[o + 2], domRgb[0], domRgb[1], domRgb[2]);
+      const dSelfOpp = colorDist(selfArr[o], selfArr[o + 1], selfArr[o + 2], oppArr[o], oppArr[o + 1], oppArr[o + 2]);
+      if (dSelfDom > 48 && dSelfOpp > 55) {
+        selfArr[o] = domRgb[0];
+        selfArr[o + 1] = domRgb[1];
+        selfArr[o + 2] = domRgb[2];
+      }
+    }
+  };
+  if (leftRes.edgeIsColored && rightRes.edgeIsColored) {
+    const leftCopy = new Uint8ClampedArray(leftRes.arr);
+    const rightCopy = new Uint8ClampedArray(rightRes.arr);
+    cleanOneSidedEdgeObjects(leftRes.arr, rightCopy, leftRes.domRgb);
+    cleanOneSidedEdgeObjects(rightRes.arr, leftCopy, rightRes.domRgb);
+  }
+
+  const topArr = topRes.arr;
+  const botArr = botRes.arr;
+  const leftArr = leftRes.arr;
+  const rightArr = rightRes.arr;
+
+  const makeStripCanvas = (rgbaArr, w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cctx = c.getContext('2d');
+    const imgData = cctx.createImageData(w, h);
+    imgData.data.set(rgbaArr);
+    cctx.putImageData(imgData, 0, 0);
+    return c;
+  };
+
+  const avgRgbStr = (arrA, idxA, arrB, idxB) => {
+    const oA = idxA << 2;
+    const oB = idxB << 2;
+    const r = Math.round((arrA[oA] + arrB[oB]) * 0.5);
+    const g = Math.round((arrA[oA + 1] + arrB[oB + 1]) * 0.5);
+    const b = Math.round((arrA[oA + 2] + arrB[oB + 2]) * 0.5);
+    return `rgb(${r},${g},${b})`;
+  };
+
+  const ciX = Math.min(5, aw - 1);
+  const ciY = Math.min(5, ah - 1);
+  return {
+    topCanvas: makeStripCanvas(topArr, aw, 1),
+    botCanvas: makeStripCanvas(botArr, aw, 1),
+    leftCanvas: makeStripCanvas(leftArr, 1, ah),
+    rightCanvas: makeStripCanvas(rightArr, 1, ah),
+    tlCol: avgRgbStr(topArr, ciX, leftArr, ciY),
+    trCol: avgRgbStr(topArr, aw - 1 - ciX, rightArr, ciY),
+    blCol: avgRgbStr(botArr, ciX, leftArr, ah - 1 - ciY),
+    brCol: avgRgbStr(botArr, aw - 1 - ciX, rightArr, ah - 1 - ciY)
+  };
+}
+
 function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirrorMode, cardWidthMm = 85.6) {
   const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'bleed_smooth_pad';
   const refWidthMm = Number(cardWidthMm) > 0 ? Number(cardWidthMm) : 85.6;
@@ -11155,59 +11415,37 @@ function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirr
 
   let drawSrc = tileCanvas;
 
-  // Step 1: Paint seamless +1.0mm Outer Background-Color Bleed INCLUDING ALL 4 CORNERS (zero white corner notch!)
+  // Step 1: Paint Smart +1.0mm Outer Background-Color Bleed (Auto-ignores QR codes, black text & white cutouts!)
   if (bleedPx > 0 && tileCanvas) {
     const filled = buildCornerFilledBleedSource(tileCanvas);
     drawSrc = filled.canvas;
-    const [tlCol, trCol, blCol, brCol] = filled.cornerColors;
-
-    const sw = drawSrc.width;
-    const sh = drawSrc.height;
-    const sampleInset = Math.max(2, Math.round(sw * 0.002));
-    const sampleStrip = Math.max(4, Math.round(sw * 0.004));
+    const smart = buildSmartCardEdgeBleedStrips(drawSrc);
     const seamOverlap = Math.max(3, Math.round(w * 0.0025));
 
-    // Paint all 4 outer corner bleed squares first so corners are 100% solid matching color!
+    // Paint all 4 outer corner bleed squares cleanly
     ctx.save();
-    ctx.fillStyle = tlCol;
+    ctx.fillStyle = smart.tlCol;
     ctx.fillRect(x - bleedPx, y - bleedPx, bleedPx + seamOverlap, bleedPx + seamOverlap);
-    ctx.fillStyle = trCol;
+    ctx.fillStyle = smart.trCol;
     ctx.fillRect(x + w - seamOverlap, y - bleedPx, bleedPx + seamOverlap, bleedPx + seamOverlap);
-    ctx.fillStyle = blCol;
+    ctx.fillStyle = smart.blCol;
     ctx.fillRect(x - bleedPx, y + h - seamOverlap, bleedPx + seamOverlap, bleedPx + seamOverlap);
-    ctx.fillStyle = brCol;
+    ctx.fillStyle = smart.brCol;
     ctx.fillRect(x + w - seamOverlap, y + h - seamOverlap, bleedPx + seamOverlap, bleedPx + seamOverlap);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Top & Bottom clean background-color bleed strips
+    ctx.drawImage(smart.topCanvas, 0, 0, smart.topCanvas.width, 1, x, y - bleedPx, w, bleedPx + seamOverlap);
+    ctx.drawImage(smart.botCanvas, 0, 0, smart.botCanvas.width, 1, x, y + h - seamOverlap, w, bleedPx + seamOverlap);
+
+    // Left & Right clean background-color bleed strips (mirrors horizontally if mirrorMode is active)
+    const lCanvas = mirrorMode ? smart.rightCanvas : smart.leftCanvas;
+    const rCanvas = mirrorMode ? smart.leftCanvas : smart.rightCanvas;
+    ctx.drawImage(lCanvas, 0, 0, 1, lCanvas.height, x - bleedPx, y, bleedPx + seamOverlap, h);
+    ctx.drawImage(rCanvas, 0, 0, 1, rCanvas.height, x + w - seamOverlap, y, bleedPx + seamOverlap, h);
     ctx.restore();
-
-    // Smooth Top & Bottom outer bleed strips (full card width, seamlessly meeting corners!)
-    const hStrip = document.createElement('canvas');
-    hStrip.width = 48;
-    hStrip.height = 1;
-    const hCtx = hStrip.getContext('2d');
-    hCtx.imageSmoothingEnabled = true;
-
-    hCtx.clearRect(0, 0, 48, 1);
-    hCtx.drawImage(drawSrc, 0, sampleInset, sw, sampleStrip, 0, 0, 48, 1);
-    ctx.drawImage(hStrip, 0, 0, 48, 1, x, y - bleedPx, w, bleedPx + seamOverlap);
-
-    hCtx.clearRect(0, 0, 48, 1);
-    hCtx.drawImage(drawSrc, 0, sh - sampleInset - sampleStrip, sw, sampleStrip, 0, 0, 48, 1);
-    ctx.drawImage(hStrip, 0, 0, 48, 1, x, y + h - seamOverlap, w, bleedPx + seamOverlap);
-
-    // Smooth Left & Right outer bleed strips (full card height, seamlessly meeting corners!)
-    const vStrip = document.createElement('canvas');
-    vStrip.width = 1;
-    vStrip.height = sh;
-    const vCtx = vStrip.getContext('2d');
-    vCtx.imageSmoothingEnabled = true;
-
-    vCtx.clearRect(0, 0, 1, sh);
-    vCtx.drawImage(drawSrc, sampleInset, 0, sampleStrip, sh, 0, 0, 1, sh);
-    ctx.drawImage(vStrip, 0, 0, 1, sh, x - bleedPx, y, bleedPx + seamOverlap, h);
-
-    vCtx.clearRect(0, 0, 1, sh);
-    vCtx.drawImage(drawSrc, sw - sampleInset - sampleStrip, 0, sampleStrip, sh, 0, 0, 1, sh);
-    ctx.drawImage(vStrip, 0, 0, 1, sh, x + w - seamOverlap, y, bleedPx + seamOverlap, h);
   }
 
   // Step 2: Draw the card inside the exact 85.6 x 54.0 mm box (x, y, w, h)
