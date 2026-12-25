@@ -4018,6 +4018,11 @@ function normalizeSmartCardLayout(raw) {
     base.cardtype.bold = true;
     base.cardtype.english_font_size = Number(base.cardtype.font_size || 50);
   }
+  if (base.year) {
+    base.year.font_mode = 'Calibri';
+    base.year.bold = true;
+    base.year.english_bold = true;
+  }
   return base;
 }
 

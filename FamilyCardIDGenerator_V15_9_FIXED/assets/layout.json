@@ -335,7 +335,7 @@
     "english_bold": true,
     "color": "#000000",
     "bg_color": "",
-    "bold": false,
+    "bold": true,
     "italic": false,
     "underline": false,
     "alignment": "left",
