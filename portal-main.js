@@ -5429,7 +5429,7 @@ function downloadSmartCardPDF() {
       return;
     }
 
-    const useBleed = (document.getElementById('idDieCutterBleedMode')?.value || 'bleed_smooth_pad') !== 'none';
+    const useBleed = (document.getElementById('idDieCutterBleedMode')?.value || 'none') === 'bleed_smooth_pad';
     const pdf = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     pdf.setFontSize(11);
     if (useBleed) {
@@ -11452,7 +11452,7 @@ function buildSmartCardEdgeBleedStrips(srcCanvas) {
 }
 
 function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirrorMode, cardWidthMm = 85.6) {
-  const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'bleed_smooth_pad';
+  const bleedMode = document.getElementById('idDieCutterBleedMode')?.value || 'none';
   const refWidthMm = Number(cardWidthMm) > 0 ? Number(cardWidthMm) : 85.6;
   const bleedPx = (borderMode !== 'none' && bleedMode === 'bleed_smooth_pad')
     ? Math.max(8, Math.round(w * (1.0 / refWidthMm)))
