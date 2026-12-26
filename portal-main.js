@@ -5940,8 +5940,51 @@ function initJathagamApp() {
     const emb = window.PORTAL_EMBEDDED_ASSETS || {};
     jatHeaderImg.src = emb.jat || './RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA_FIXED/RAGAI_Tamil_Jathagam_V25_OFFLINE_LATHA/assets/header_reference.png';
   } else {
+    loadJatShopBrandForCurrentUser();
     refreshJathagamPreview();
   }
+  loadJatShopBrandForCurrentUser();
+}
+
+function getJatShopBrandStorageKey() {
+  const userKey = (typeof getSmartCardLayoutUserKey === 'function')
+    ? getSmartCardLayoutUserKey()
+    : ((currentUser && (currentUser.id || currentUser.mobile)) ? String(currentUser.id || currentUser.mobile) : 'guest');
+  return 'ragai_jat_shop_brand_v1_' + userKey;
+}
+
+function loadJatShopBrandForCurrentUser() {
+  try {
+    const raw = localStorage.getItem(getJatShopBrandStorageKey());
+    const nameEl = document.getElementById('jatShopName');
+    const contactEl = document.getElementById('jatShopContact');
+    const chkEl = document.getElementById('chkJatShopBrand');
+    if (!nameEl) return;
+    if (raw) {
+      const saved = JSON.parse(raw);
+      nameEl.value = saved.shopName || '';
+      if (contactEl) contactEl.value = saved.shopContact || '';
+      if (chkEl) chkEl.checked = saved.enabled !== false;
+    } else {
+      nameEl.value = '';
+      if (contactEl) contactEl.value = '';
+      if (chkEl) chkEl.checked = true;
+    }
+  } catch (e) {}
+}
+
+function saveAndRefreshJatShopBrand() {
+  try {
+    const nameEl = document.getElementById('jatShopName');
+    const contactEl = document.getElementById('jatShopContact');
+    const chkEl = document.getElementById('chkJatShopBrand');
+    localStorage.setItem(getJatShopBrandStorageKey(), JSON.stringify({
+      shopName: nameEl ? nameEl.value : '',
+      shopContact: contactEl ? contactEl.value : '',
+      enabled: chkEl ? Boolean(chkEl.checked) : true
+    }));
+  } catch (e) {}
+  refreshJathagamPreview();
 }
 
 const JATHAGAM_SAMPLE_PROFILES = [
@@ -6092,7 +6135,10 @@ function refreshJathagamPreview() {
     father: document.getElementById('jatFather').value,
     mother: document.getElementById('jatMother').value,
     mobile: document.getElementById('jatMobile').value,
-    address: document.getElementById('jatAddress').value
+    address: document.getElementById('jatAddress').value,
+    shopName: (document.getElementById('jatShopName')?.value || '').trim(),
+    shopContact: (document.getElementById('jatShopContact')?.value || '').trim(),
+    shopBrandEnabled: document.getElementById('chkJatShopBrand') ? Boolean(document.getElementById('chkJatShopBrand').checked) : true
   };
 
   lastJathagamResult = window.PortalAppsEngine.calculateJathagam(fields.dob, fields.tob, fields.place);
@@ -6103,7 +6149,7 @@ function refreshJathagamPreview() {
     window.PortalAppsEngine.renderJathagamSinglePage(c1, lastJathagamResult, fields, jatHeaderImg, jatPhotoImg);
   } else {
     window.PortalAppsEngine.renderJathagamPage1(c1, lastJathagamResult, fields, jatHeaderImg, jatPhotoImg);
-    window.PortalAppsEngine.renderJathagamPage2(c2, lastJathagamResult);
+    window.PortalAppsEngine.renderJathagamPage2(c2, lastJathagamResult, fields);
   }
 
   if (!fields.name && !fields.dob) {
@@ -6144,8 +6190,15 @@ function downloadJathagamPDF() {
       pdf.addImage(c2.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, 210, 297);
     }
     const suffix = jathagamFormatMode === '1page' ? '1Page_HD' : '2Page_HD';
+    const hasCustomShop = Boolean(
+      document.getElementById('chkJatShopBrand')?.checked &&
+      (document.getElementById('jatShopName')?.value || '').trim()
+    );
+    const pdfFileName = hasCustomShop
+      ? `Tamil_Jathagam_${personName}_${suffix}.pdf`
+      : `RAGAI_Tamil_Jathagam_${personName}_${suffix}.pdf`;
     const pdfBlob = pdf.output('blob');
-    triggerReliableDownload(pdfBlob, `RAGAI_Tamil_Jathagam_${personName}_${suffix}.pdf`);
+    triggerReliableDownload(pdfBlob, pdfFileName);
     showToast('✅ Downloaded Tamil Jathagam PDF!');
   } catch (err) {
     showToast('⚠️ Jathagam PDF download error: ' + (err.message || err), '#e11d48');

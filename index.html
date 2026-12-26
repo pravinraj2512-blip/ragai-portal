@@ -55,7 +55,7 @@
   <!-- Bundled Base64 Assets (3.8 MB -> Free jsDelivr CDN with Automatic Local Fallback!) -->
   <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@d0f64a8e05/embedded-assets.js" onerror="this.onerror=null;this.src='./embedded-assets.js?v=63';"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=95"></script>
+  <script src="./apps-engine.js?v=96"></script>
 </head>
 
 <body>
@@ -1415,6 +1415,36 @@
           <label>10. Address / Place Details (முகவரி)</label>
           <input type="text" id="jatAddress" class="form-input" value="" placeholder="e.g. மதுரை, தமிழ்நாடு"
             oninput="refreshJathagamPreview()">
+        </div>
+
+        <!-- My Shop / Center Branding (Printed on Top Header & Bottom Footer — Saved Per User) -->
+        <div style="background:linear-gradient(135deg,#fffbeb,#fef2f2); border:1.5px solid #f59e0b; border-radius:11px; padding:10px 12px; margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:7px;">
+            <strong style="font-size:12.5px; color:#7f1d1d;">🏪 My Shop / Center Name on Print</strong>
+            <label style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; font-weight:800; color:#92400e; cursor:pointer; margin:0;">
+              <input type="checkbox" id="chkJatShopBrand" checked onchange="saveAndRefreshJatShopBrand()" style="width:14px; height:14px; accent-color:#b45309;">
+              Show on Header &amp; Footer
+            </label>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="font-size:11px; font-weight:700; color:#78350f; margin-bottom:3px; display:block;">Shop / Center Name (Tamil / English)</label>
+              <input type="text" id="jatShopName" class="form-input" value=""
+                placeholder="e.g. ஸ்ரீ முருகன் கணினி ஜாதக மையம்"
+                style="font-size:12.5px; padding:7px 9px;"
+                oninput="saveAndRefreshJatShopBrand()">
+            </div>
+            <div>
+              <label style="font-size:11px; font-weight:700; color:#78350f; margin-bottom:3px; display:block;">Place / Mobile No (Optional)</label>
+              <input type="text" id="jatShopContact" class="form-input" value=""
+                placeholder="e.g. சேலம் • 9876543210"
+                style="font-size:12.5px; padding:7px 9px;"
+                oninput="saveAndRefreshJatShopBrand()">
+            </div>
+          </div>
+          <div style="font-size:10.5px; color:#92400e; margin-top:5px;">
+            💾 Auto-saved to your login — prints on Top Header &amp; Bottom Footer of every 1-Page &amp; 2-Page Jathagam. Leave blank for default.
+          </div>
         </div>
 
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
@@ -3968,7 +3998,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=118"></script>
+  <script src="./portal-main.js?v=119"></script>
 </body>
 
 </html>

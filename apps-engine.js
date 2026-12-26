@@ -2186,13 +2186,35 @@
     ctx.restore();
   }
 
-  function drawJathagamBanner(ctx, W, headerImg, y, h) {
+  function drawJathagamBanner(ctx, W, headerImg, y, h, brand) {
     if (headerImg && headerImg.complete && headerImg.naturalWidth) {
       ctx.save();
-      ctx.drawImage(headerImg, 48, y, W - 96, h);
+      const bx = 48, bw = W - 96;
+      ctx.drawImage(headerImg, bx, y, bw, h);
+      // When custom shop branding is active, cleanly replace the embedded "RAGAI JATHAGAM" subtitle
+      // (rows 0.805..0.945 on pure white background) so the printout is 100% white-labeled for the shop!
+      if (brand && brand.active) {
+        const maskX = bx + bw * 0.29;
+        const maskW = bw * 0.42;
+        const maskY = y + h * 0.805;
+        const maskH = h * 0.140;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(maskX, maskY, maskW, maskH);
+        drawFittedText(
+          ctx,
+          'பாரம்பரிய திருக்கணித ஜாதகம்',
+          W / 2,
+          maskY + maskH / 2 + 1,
+          maskW - 12,
+          Math.max(13, Math.round(h * 0.088)),
+          '700',
+          '#7f1d1d',
+          'center'
+        );
+      }
       ctx.strokeStyle = '#d97706';
       ctx.lineWidth = 2;
-      ctx.strokeRect(48, y, W - 96, h);
+      ctx.strokeRect(bx, y, bw, h);
       ctx.restore();
     } else {
       ctx.save();
@@ -2210,6 +2232,74 @@
     }
   }
 
+  function getJathagamShopBranding(fields) {
+    const f = fields || {};
+    const enabled = f.shopBrandEnabled !== false;
+    const name = String(f.shopName || '').trim();
+    const contact = String(f.shopContact || '').trim();
+    if (!enabled || !name) return { active: false, name: '', contact: '', combined: '' };
+    const combined = contact ? `${name}  •  ${contact}` : name;
+    return { active: true, name, contact, combined };
+  }
+
+  function drawJathagamShopTopStrip(ctx, W, y, h, brand) {
+    if (!brand || !brand.active) return;
+    ctx.save();
+    const x = 48, w = W - 96;
+    const grad = ctx.createLinearGradient(x, y, x + w, y);
+    grad.addColorStop(0, '#7f1d1d');
+    grad.addColorStop(0.5, '#991b1b');
+    grad.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+
+    // Subtle inner gold accent line
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+
+    const cy = y + h / 2 + 1;
+    if (brand.contact) {
+      // Split neatly: Shop Name bold gold-cream on left/center-left, Contact crisp white on right
+      const nameMaxW = Math.round(w * 0.56);
+      const contactMaxW = Math.round(w * 0.38);
+      drawFittedText(ctx, `★ ${brand.name}`, x + 22, cy, nameMaxW, h >= 42 ? 22 : 19, '700', '#fef08a', 'left');
+      drawFittedText(ctx, `📞 ${brand.contact}`, x + w - 22, cy, contactMaxW, h >= 42 ? 17 : 15, '700', '#ffffff', 'right');
+    } else {
+      drawFittedText(ctx, `★  ${brand.name}  ★`, W / 2, cy, w - 44, h >= 42 ? 23 : 20, '700', '#fef08a', 'center');
+    }
+    ctx.restore();
+  }
+
+  function drawJathagamPageFooter(ctx, W, result, brand, pageTag) {
+    const leftMaxW = brand && brand.active ? 470 : 620;
+    drawFittedText(
+      ctx,
+      `கணிப்பு முறை : திருக்கணித பஞ்சாங்கம் — Lahiri Ayanamsa (${result.ayan.toFixed(4)}°)`,
+      54,
+      1692,
+      leftMaxW,
+      16,
+      '600',
+      '#475569',
+      'left'
+    );
+    if (brand && brand.active) {
+      const rightText = pageTag
+        ? `நல்வாழ்த்துக்களுடன் : ${brand.combined}  |  ${pageTag}`
+        : `நல்வாழ்த்துக்களுடன் : ${brand.combined}`;
+      drawFittedText(ctx, rightText, W - 54, 1692, 650, 17, '700', '#7f1d1d', 'right');
+    } else {
+      const defaultRight = pageTag
+        ? `RAGAI JATHAGAM — ${pageTag}`
+        : 'RAGAI JATHAGAM — உங்கள் நம்பிக்கையின் ஜாதகம்';
+      drawFittedText(ctx, defaultRight, W - 54, 1692, 460, 17, '700', '#7f1d1d', 'right');
+    }
+  }
+
   // =========================================================================
   // PAGE 1 OF 2-PAGE ROYAL FORMAT (Full-Width Charts + Zero Text Overflow)
   // =========================================================================
@@ -2223,8 +2313,14 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
+    const brand = getJathagamShopBranding(fields);
     drawRoyalPageBorder(ctx, W, H);
-    drawJathagamBanner(ctx, W, headerImg, 44, 245);
+    if (brand.active) {
+      drawJathagamShopTopStrip(ctx, W, 44, 44, brand);
+      drawJathagamBanner(ctx, W, headerImg, 93, 198, brand);
+    } else {
+      drawJathagamBanner(ctx, W, headerImg, 44, 245, brand);
+    }
 
     // 1. Personal Details Box with Header Bar & Photo Frame
     const bx = 48, by = 302, bw = W - 96, bh = 310;
@@ -2360,14 +2456,13 @@
     ctx.stroke();
 
     // Footer
-    drawFittedText(ctx, `கணிப்பு முறை : திருக்கணித பஞ்சாங்கம் — Lahiri Ayanamsa (${result.ayan.toFixed(4)}°)`, 54, 1692, 620, 17, '600', '#475569', 'left');
-    drawFittedText(ctx, 'RAGAI JATHAGAM — பக்கம் 1 / 2', W - 54, 1692, 420, 17, '700', '#7f1d1d', 'right');
+    drawJathagamPageFooter(ctx, W, result, brand, 'பக்கம் 1 / 2');
   }
 
   // =========================================================================
   // PAGE 2 OF 2-PAGE ROYAL FORMAT (Full-Width Stacked Tables — Zero Overflow)
   // =========================================================================
-  function renderJathagamPage2(canvas, result) {
+  function renderJathagamPage2(canvas, result, fields) {
     const W = 1240, H = 1754;
     const SCALE = 2.5; // 375 DPI Ultra-HD Print Resolution (3100 x 4385 px)
     canvas.width = Math.round(W * SCALE);
@@ -2377,10 +2472,17 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
+    const brand = getJathagamShopBranding(fields);
     drawRoyalPageBorder(ctx, W, H);
 
-    // Top Page 2 Title Strip
-    drawSectionHeaderBar(ctx, 48, 46, W - 96, 48, 'கிரக நிலைகள் மற்றும் விம்சோத்தரி மகாதசை விவரங்கள்');
+    // Top Page 2 Title Strip (includes subtle right-aligned Shop Name pill if branding is active)
+    if (brand.active) {
+      drawSectionHeaderBar(ctx, 48, 46, W - 96, 48, '');
+      drawFittedText(ctx, 'கிரக நிலைகள் மற்றும் விம்சோத்தரி மகாதசை விவரங்கள்', 66, 70, 690, 21, '700', '#fef08a', 'left');
+      drawFittedText(ctx, `★ ${brand.name}`, W - 66, 70, 400, 18, '700', '#ffffff', 'right');
+    } else {
+      drawSectionHeaderBar(ctx, 48, 46, W - 96, 48, 'கிரக நிலைகள் மற்றும் விம்சோத்தரி மகாதசை விவரங்கள்');
+    }
 
     // -----------------------------------------------------------------------
     // TABLE 1 (TOP HALF — FULL WIDTH): 9 PLANETS DEGREE & NAKSHATRA TABLE
@@ -2556,8 +2658,7 @@
     }
 
     // Footer
-    drawFittedText(ctx, `கணிப்பு முறை : திருக்கணித பஞ்சாங்கம் — Lahiri Ayanamsa (${result.ayan.toFixed(4)}°)`, 54, 1692, 620, 17, '600', '#475569', 'left');
-    drawFittedText(ctx, 'RAGAI JATHAGAM — பக்கம் 2 / 2', W - 54, 1692, 420, 17, '700', '#7f1d1d', 'right');
+    drawJathagamPageFooter(ctx, W, result, brand, 'பக்கம் 2 / 2');
   }
 
   // =========================================================================
@@ -2573,8 +2674,14 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
+    const brand = getJathagamShopBranding(fields);
     drawRoyalPageBorder(ctx, W, H);
-    drawJathagamBanner(ctx, W, headerImg, 42, 185);
+    if (brand.active) {
+      drawJathagamShopTopStrip(ctx, W, 42, 38, brand);
+      drawJathagamBanner(ctx, W, headerImg, 84, 146, brand);
+    } else {
+      drawJathagamBanner(ctx, W, headerImg, 42, 185, brand);
+    }
 
     // 1. Compact Personal & Birth Summary Box (2 Columns + Photo)
     const bx = 48, by = 238, bw = W - 96, bh = 232;
@@ -2747,8 +2854,7 @@
       ctx.beginPath(); ctx.moveTo(dCols[i], pTop); ctx.lineTo(dCols[i], ty + th); ctx.stroke();
     }
 
-    drawFittedText(ctx, `கணிப்பு முறை : திருக்கணித பஞ்சாங்கம் — Lahiri Ayanamsa (${result.ayan.toFixed(4)}°)`, 54, 1692, 620, 17, '600', '#475569', 'left');
-    drawFittedText(ctx, 'RAGAI JATHAGAM — உங்கள் நம்பிக்கையின் ஜாதகம்', W - 54, 1692, 460, 17, '700', '#7f1d1d', 'right');
+    drawJathagamPageFooter(ctx, W, result, brand, '');
   }
 
   global.PortalAppsEngine = {
