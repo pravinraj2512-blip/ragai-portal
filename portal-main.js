@@ -571,6 +571,19 @@ const DEFAULT_SETTINGS = {
       clickCost: 15,
       distributorCost: 15,
       retailerCost: 25
+    },
+    {
+      id: 'agristack-card',
+      title: 'AgriStack Farmer ID Card Maker',
+      desc: 'Upload Official AgriStack Farmer Registration PDF to auto-fill Photo, Farmer ID, QR & Land Table — Print Front & Back CR80 ID Card.',
+      icon: '🌾',
+      category: 'idcard',
+      bg: '#dcfce7',
+      type: 'builtin-agristack',
+      url: '',
+      clickCost: 30,
+      distributorCost: 30,
+      retailerCost: 30
     }
   ]
 };
@@ -1276,6 +1289,9 @@ function hasActivePaidPairWindow(app) {
   if (app.id === 'smart-card' && typeof smartCardStep1PaidTimestamp === 'number' && smartCardStep1PaidTimestamp > 0) {
     return (now - smartCardStep1PaidTimestamp) < (15 * 60 * 1000);
   }
+  if (app.id === 'agristack-card' && typeof agriStackStep1PaidTimestamp === 'number' && agriStackStep1PaidTimestamp > 0) {
+    return (now - agriStackStep1PaidTimestamp) < (15 * 60 * 1000);
+  }
   if (app.id === 'id-card-print-studio' && typeof idCardStep1PaidTimestamp === 'number' && idCardStep1PaidTimestamp > 0) {
     return (now - idCardStep1PaidTimestamp) < (15 * 60 * 1000);
   }
@@ -1854,6 +1870,49 @@ function getAppVisualIllustrationSvg(app) {
     </svg>`;
   }
 
+  // 4C. AGRISTACK FARMER ID CARD MAKER — Emerald/Gold + Front Farmer ID Card & Back Land Ownership Table
+  if (id === 'agristack-card' || type === 'builtin-agristack') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gAgriCard" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#064e3b"/><stop offset="55%" stop-color="#047857"/><stop offset="100%" stop-color="#ca8a04"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gAgriCard)"/>
+      <circle cx="40" cy="24" r="38" fill="rgba(253,224,71,0.14)"/>
+      <circle cx="322" cy="128" r="44" fill="rgba(253,224,71,0.12)"/>
+      <!-- Front Card Mini -->
+      <rect x="22" y="20" width="150" height="106" rx="9" fill="#ffffff" stroke="#d97706" stroke-width="2.2" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.32))"/>
+      <text x="34" y="36" fill="#065f46" font-family="Arial,sans-serif" font-size="9" font-weight="900">🌾 AgriStack • GOVT OF INDIA</text>
+      <line x1="26" y1="42" x2="168" y2="42" stroke="#94a3b8" stroke-width="1"/>
+      <rect x="30" y="48" width="32" height="40" rx="3" fill="#dbeafe" stroke="#94a3b8" stroke-width="1"/>
+      <circle cx="46" cy="61" r="7" fill="#1e3a8a"/>
+      <path d="M35 84 C35 73, 57 73, 57 84 Z" fill="#1e3a8a"/>
+      <rect x="68" y="50" width="60" height="5" rx="2" fill="#0f172a"/>
+      <rect x="68" y="60" width="48" height="4" rx="2" fill="#475569"/>
+      <rect x="68" y="69" width="54" height="4" rx="2" fill="#475569"/>
+      <rect x="68" y="78" width="44" height="4" rx="2" fill="#475569"/>
+      <rect x="134" y="56" width="28" height="28" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
+      <rect x="138" y="60" width="8" height="8" fill="#0f172a"/><rect x="150" y="60" width="8" height="8" fill="#0f172a"/><rect x="138" y="72" width="8" height="8" fill="#0f172a"/><rect x="150" y="72" width="6" height="6" fill="#0f172a"/>
+      <text x="34" y="102" fill="#065f46" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">Farmer ID : 33923513548</text>
+      <line x1="24" y1="108" x2="170" y2="108" stroke="#ca8a04" stroke-width="2"/>
+      <text x="97" y="120" text-anchor="middle" fill="#111827" font-family="Arial,sans-serif" font-size="8" font-weight="900">Farmer Registry</text>
+      <!-- Back Card Mini (Land Table) -->
+      <rect x="188" y="20" width="150" height="106" rx="9" fill="#ffffff" stroke="#d97706" stroke-width="2.2" filter="drop-shadow(0 6px 12px rgba(0,0,0,0.32))"/>
+      <text x="200" y="36" fill="#065f46" font-family="Arial,sans-serif" font-size="8.5" font-weight="900">ADDRESS &amp; LAND TABLE</text>
+      <line x1="192" y1="42" x2="334" y2="42" stroke="#94a3b8" stroke-width="1"/>
+      <rect x="198" y="50" width="130" height="48" fill="#f8fafc" stroke="#0f172a" stroke-width="1.6"/>
+      <line x1="198" y1="62" x2="328" y2="62" stroke="#0f172a" stroke-width="1.2"/>
+      <line x1="198" y1="74" x2="328" y2="74" stroke="#64748b" stroke-width="0.9"/>
+      <line x1="198" y1="86" x2="328" y2="86" stroke="#64748b" stroke-width="0.9"/>
+      <line x1="242" y1="50" x2="242" y2="98" stroke="#0f172a" stroke-width="1"/>
+      <line x1="286" y1="50" x2="286" y2="98" stroke="#0f172a" stroke-width="1"/>
+      <text x="220" y="59" text-anchor="middle" fill="#0f172a" font-size="6.5" font-weight="800">Village</text>
+      <text x="264" y="59" text-anchor="middle" fill="#0f172a" font-size="6.5" font-weight="800">Survey</text>
+      <text x="307" y="59" text-anchor="middle" fill="#0f172a" font-size="6.5" font-weight="800">Area</text>
+      <line x1="190" y1="108" x2="336" y2="108" stroke="#ca8a04" stroke-width="2"/>
+      <text x="263" y="120" text-anchor="middle" fill="#065f46" font-family="Arial,sans-serif" font-size="7.8" font-weight="900">PDF AUTO-FILL • 600 DPI</text>
+    </svg>`;
+  }
+
   // 5. CLEAR XEROX & DOCUMENT CLEANER — Indigo/Violet + Before (Dark Shadow) vs After (Crisp White) Scan Beam
   if (id === 'doc-scanner') {
     return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
@@ -2268,7 +2327,7 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
 // =========================================================================
 function openPortalApplication(appId) {
   let app = portalSettings.apps.find(a => a.id === appId || a.type === appId);
-  if (!app && (appId === 'id-card-print-studio' || appId === 'pdf-editor' || appId === 'astro-numerology')) {
+  if (!app && (appId === 'id-card-print-studio' || appId === 'pdf-editor' || appId === 'astro-numerology' || appId === 'agristack-card')) {
     app = DEFAULT_SETTINGS.apps.find(a => a.id === appId);
     if (app) portalSettings.apps.push(JSON.parse(JSON.stringify(app)));
   }
@@ -2306,6 +2365,8 @@ function openPortalApplication(appId) {
   if (idCardStudioEl) idCardStudioEl.style.display = 'none';
   const pdfEditorEl = document.getElementById('pdfEditorAppContainer');
   if (pdfEditorEl) pdfEditorEl.style.display = 'none';
+  const agriStackEl = document.getElementById('agriStackAppContainer');
+  if (agriStackEl) agriStackEl.style.display = 'none';
 
   const frame = document.getElementById('portalAppFrame');
   frame.src = 'about:blank';
@@ -2337,6 +2398,9 @@ function openPortalApplication(appId) {
   } else if (app.type === 'builtin-pdf-editor') {
     if (pdfEditorEl) pdfEditorEl.style.display = 'grid';
     if (typeof initPdfEditorApp === 'function') initPdfEditorApp();
+  } else if (app.type === 'builtin-agristack') {
+    if (agriStackEl) agriStackEl.style.display = 'grid';
+    initAgriStackCardApp();
   }
 }
 
@@ -5546,6 +5610,763 @@ function printSmartCardSideDirectly(whichSide) {
   drawCardWithGuidesOnSheet(ctx, srcCanvas, startX, topSlotY, cardW, cardH, 'corner_marks_only', false);
 
   if (easyAdjustState.unlocked) refreshSmartCardPreviews(false);
+  triggerPortalDirectPrint([sheet.toDataURL('image/png')], '4in 6in portrait', 101.6, 152.4);
+}
+
+// =========================================================================
+// BUILT-IN APP 12: AGRISTACK FARMER ID CARD MAKER (OFFICIAL PDF AUTO-FILL + 600 DPI CR80)
+// =========================================================================
+let agriFrontBgImg = new Image();
+let agriBackBgImg = new Image();
+let agriPhotoImg = null;
+let agriAssetsLoaded = false;
+let agriLandRows = [{ district: '', tehsil: '', village: '', khata: '-', survey: '', area: '' }];
+let agriStackStep1PaidTimestamp = 0;
+
+function initAgriStackCardApp() {
+  renderAgriLandRowsUI();
+  if (!agriAssetsLoaded) {
+    let loaded = 0;
+    const onDone = () => {
+      loaded++;
+      if (loaded >= 2) {
+        agriAssetsLoaded = true;
+        refreshAgriStackPreviews();
+      }
+    };
+    agriFrontBgImg.onload = onDone;
+    agriBackBgImg.onload = onDone;
+    agriFrontBgImg.onerror = onDone;
+    agriBackBgImg.onerror = onDone;
+    const emb = window.PORTAL_EMBEDDED_ASSETS || {};
+    agriFrontBgImg.src = emb.agri_front || './AgriStackCard/assets/front.jpg';
+    agriBackBgImg.src = emb.agri_back || './AgriStackCard/assets/back.jpg';
+    if (window.PortalAppsEngine && typeof window.PortalAppsEngine.ensureTam003FontLoaded === 'function') {
+      window.PortalAppsEngine.ensureTam003FontLoaded().then(() => refreshAgriStackPreviews());
+    }
+  } else {
+    refreshAgriStackPreviews();
+  }
+}
+
+function getAgriStackInputs() {
+  const farmerId = (document.getElementById('agriFarmerId')?.value || '').trim();
+  const qrVal = (document.getElementById('agriQrText')?.value || '').trim();
+  return {
+    tamilName: (document.getElementById('agriTamilName')?.value || '').trim(),
+    name: (document.getElementById('agriName')?.value || '').trim(),
+    gender: (document.getElementById('agriGender')?.value || 'Male').trim(),
+    dob: (document.getElementById('agriDob')?.value || '').trim(),
+    caste: (document.getElementById('agriCaste')?.value || '').trim(),
+    area: (document.getElementById('agriArea')?.value || 'Rural').trim(),
+    mobile: (document.getElementById('agriMobile')?.value || '').trim(),
+    aadhaar: (document.getElementById('agriAadhaar')?.value || '').trim(),
+    farmerId,
+    qr: qrVal || farmerId,
+    address: (document.getElementById('agriAddress')?.value || '').trim(),
+    landRows: agriLandRows.filter(r => r.district || r.tehsil || r.village || r.survey || r.area || (r.khata && r.khata !== '-'))
+  };
+}
+
+function onAgriFarmerIdInput() {
+  const fEl = document.getElementById('agriFarmerId');
+  const qEl = document.getElementById('agriQrText');
+  if (fEl && qEl) {
+    // Keep QR synced to Farmer ID alone automatically
+    qEl.value = fEl.value.trim();
+  }
+  refreshAgriStackPreviews();
+}
+
+function handleAgriPhotoUpload(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      agriPhotoImg = img;
+      refreshAgriStackPreviews();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderAgriLandRowsUI() {
+  const tbody = document.getElementById('agriLandRowsBody');
+  if (!tbody) return;
+  if (!Array.isArray(agriLandRows) || agriLandRows.length === 0) {
+    agriLandRows = [{ district: '', tehsil: '', village: '', khata: '-', survey: '', area: '' }];
+  }
+  tbody.innerHTML = agriLandRows.map((r, idx) => {
+    const inpStyle = 'width:100%; border:1px solid #cbd5e1; border-radius:4px; padding:3px 4px; font-size:11px; text-align:center; background:#fff;';
+    return `<tr>
+      <td style="padding:2px; border:1px solid #e2e8f0;"><input type="text" value="${escapeHtml(r.district || '')}" style="${inpStyle}" placeholder="SALEM" oninput="updateAgriLandCell(${idx},'district',this.value)"></td>
+      <td style="padding:2px; border:1px solid #e2e8f0;"><input type="text" value="${escapeHtml(r.tehsil || '')}" style="${inpStyle}" placeholder="Tehsil" oninput="updateAgriLandCell(${idx},'tehsil',this.value)"></td>
+      <td style="padding:2px; border:1px solid #e2e8f0;"><input type="text" value="${escapeHtml(r.village || '')}" style="${inpStyle}" placeholder="Village" oninput="updateAgriLandCell(${idx},'village',this.value)"></td>
+      <td style="padding:2px; border:1px solid #e2e8f0;"><input type="text" value="${escapeHtml(r.khata || '-')}" style="${inpStyle}" placeholder="-" oninput="updateAgriLandCell(${idx},'khata',this.value)"></td>
+      <td style="padding:2px; border:1px solid #e2e8f0;"><input type="text" value="${escapeHtml(r.survey || '')}" style="${inpStyle}" placeholder="191/2B" oninput="updateAgriLandCell(${idx},'survey',this.value)"></td>
+      <td style="padding:2px; border:1px solid #e2e8f0;"><input type="text" value="${escapeHtml(r.area || '')}" style="${inpStyle}" placeholder="0.61" oninput="updateAgriLandCell(${idx},'area',this.value)"></td>
+      <td style="padding:2px; border:1px solid #e2e8f0; text-align:center;"><button type="button" onclick="removeAgriLandRow(${idx})" style="border:none; background:#fee2e2; color:#b91c1c; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:800; cursor:pointer;" title="Remove Row">✕</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function updateAgriLandCell(idx, field, val) {
+  if (!agriLandRows[idx]) return;
+  agriLandRows[idx][field] = val;
+  refreshAgriStackPreviews();
+}
+
+function addAgriLandRow() {
+  const prev = agriLandRows[agriLandRows.length - 1] || {};
+  agriLandRows.push({
+    district: prev.district || '',
+    tehsil: prev.tehsil || '',
+    village: prev.village || '',
+    khata: '-',
+    survey: '',
+    area: ''
+  });
+  renderAgriLandRowsUI();
+  refreshAgriStackPreviews();
+}
+
+function removeAgriLandRow(idx) {
+  agriLandRows.splice(idx, 1);
+  if (agriLandRows.length === 0) {
+    agriLandRows.push({ district: '', tehsil: '', village: '', khata: '-', survey: '', area: '' });
+  }
+  renderAgriLandRowsUI();
+  refreshAgriStackPreviews();
+}
+
+function refreshAgriStackPreviews() {
+  const fCanvas = document.getElementById('agriFrontCanvas');
+  const bCanvas = document.getElementById('agriBackCanvas');
+  if (!fCanvas || !bCanvas || !window.PortalAppsEngine || !window.PortalAppsEngine.renderAgriStackCardSide) return;
+  const inputs = getAgriStackInputs();
+  window.PortalAppsEngine.renderAgriStackCardSide(fCanvas, agriFrontBgImg, 'front', inputs, agriPhotoImg);
+  window.PortalAppsEngine.renderAgriStackCardSide(bCanvas, agriBackBgImg, 'back', inputs, agriPhotoImg);
+}
+
+function fillSampleAgriStackCard() {
+  const setV = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setV('agriTamilName', 'சிவகுமார் செ');
+  setV('agriName', 'Sivakumar S');
+  setV('agriGender', 'Male');
+  setV('agriDob', '12/05/1982');
+  setV('agriCaste', 'OBC');
+  setV('agriArea', 'Rural');
+  setV('agriMobile', '9943440966');
+  setV('agriAadhaar', '8568 8176 0689');
+  setV('agriFarmerId', '47613103512');
+  setV('agriQrText', '47613103512');
+  setV('agriAddress', 'NOCHIPATTI, Paganatham, Karur, KARUR, TAMIL NADU, 639005');
+  agriLandRows = [
+    { district: 'KARUR', tehsil: 'Karur', village: 'Paganatham', khata: '235', survey: '7', area: '0.61' },
+    { district: 'KARUR', tehsil: 'Karur', village: 'Paganatham', khata: '235', survey: '10', area: '0.185' },
+    { district: 'KARUR', tehsil: 'Karur', village: 'Paganatham', khata: '235', survey: '13', area: '0.192' }
+  ];
+  renderAgriLandRowsUI();
+  refreshAgriStackPreviews();
+  showToast('✨ Loaded Sample AgriStack Farmer ID Card');
+}
+
+function clearAgriStackFields() {
+  ['agriTamilName', 'agriName', 'agriDob', 'agriCaste', 'agriMobile', 'agriAadhaar', 'agriFarmerId', 'agriQrText', 'agriAddress'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const areaEl = document.getElementById('agriArea');
+  if (areaEl) areaEl.value = 'Rural';
+  const genEl = document.getElementById('agriGender');
+  if (genEl) genEl.value = 'Male';
+  const pInp = document.getElementById('agriPhotoInput');
+  if (pInp) pInp.value = '';
+  const pdfInp = document.getElementById('agriPdfInput');
+  if (pdfInp) pdfInp.value = '';
+  agriPhotoImg = null;
+  agriLandRows = [{ district: '', tehsil: '', village: '', khata: '-', survey: '', area: '' }];
+  renderAgriLandRowsUI();
+  refreshAgriStackPreviews();
+  showToast('🧹 Cleared all AgriStack fields');
+}
+
+// =========================================================================
+// OFFICIAL AGRISTACK PDF AUTO-FILL (WORKS ON BOTH IMAGE-BASED & TEXT PDFs!)
+// =========================================================================
+function ensureAgriTesseractLoaded() {
+  if (typeof pdfEdEnsureTesseractLoaded === 'function') {
+    return pdfEdEnsureTesseractLoaded();
+  }
+  return new Promise((resolve, reject) => {
+    if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') {
+      return resolve(window.Tesseract);
+    }
+    const existing = document.getElementById('ragaiTesseractCdnScript');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.Tesseract));
+      existing.addEventListener('error', () => reject(new Error('Failed to load OCR engine')));
+      return;
+    }
+    const s = document.createElement('script');
+    s.id = 'ragaiTesseractCdnScript';
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload = () => resolve(window.Tesseract);
+    s.onerror = () => reject(new Error('Failed to load OCR engine from CDN'));
+    document.head.appendChild(s);
+  });
+}
+
+function detectAgriDarkSectionBars(canvas) {
+  const w = canvas.width, h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const x0 = Math.floor(w * 0.16), x1 = Math.floor(w * 0.84);
+  const darkRows = [];
+  for (let y = 0; y < h; y++) {
+    let sum = 0, cnt = 0;
+    for (let x = x0; x < x1; x += 4) {
+      const o = (y * w + x) << 2;
+      sum += 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+      cnt++;
+    }
+    if (cnt > 0 && (sum / cnt) < 120) darkRows.push(y);
+  }
+  const bars = [];
+  if (darkRows.length) {
+    let st = darkRows[0], prev = st;
+    const minBarH = Math.max(6, Math.round(h * 0.008));
+    for (let i = 1; i < darkRows.length; i++) {
+      if (darkRows[i] - prev <= 3) prev = darkRows[i];
+      else {
+        if (prev - st >= minBarH) bars.push({ y0: st, y1: prev });
+        st = prev = darkRows[i];
+      }
+    }
+    if (prev - st >= minBarH) bars.push({ y0: st, y1: prev });
+  }
+  return bars;
+}
+
+function extractAgriPhotoFromPage1Canvas(canvas, bar0Y) {
+  const w = canvas.width, h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const rx0 = Math.floor(w * 0.74), rx1 = Math.floor(w * 0.94);
+  const ry0 = Math.floor(h * 0.09), ry1 = Math.max(ry0 + 40, Math.min(h - 10, (bar0Y || Math.floor(h * 0.24)) - 6));
+  const rw = rx1 - rx0, rh = ry1 - ry0;
+  const d = ctx.getImageData(rx0, ry0, rw, rh).data;
+
+  // Locate contiguous dense non-white vertical block (below "Farmer Photograph" text)
+  const denseY = [];
+  for (let y = 0; y < rh; y++) {
+    let nonW = 0;
+    for (let x = 0; x < rw; x++) {
+      const o = (y * rw + x) << 2;
+      const lum = 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+      if (lum < 236) nonW++;
+    }
+    if (nonW > rw * 0.22) denseY.push(y);
+  }
+  const segs = [];
+  if (denseY.length) {
+    let s = denseY[0], p = s;
+    for (let i = 1; i < denseY.length; i++) {
+      if (denseY[i] - p <= 5) p = denseY[i];
+      else {
+        if (p - s > h * 0.045) segs.push([s, p]);
+        s = p = denseY[i];
+      }
+    }
+    if (p - s > h * 0.045) segs.push([s, p]);
+  }
+  if (!segs.length) return null;
+  const [sy0, sy1] = segs[segs.length - 1];
+  let minX = rw, maxX = 0;
+  const segH = sy1 - sy0 + 1;
+  for (let x = 0; x < rw; x++) {
+    let colNonW = 0;
+    for (let y = sy0; y <= sy1; y++) {
+      const o = (y * rw + x) << 2;
+      const lum = 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+      if (lum < 236) colNonW++;
+    }
+    if (colNonW > segH * 0.35) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+    }
+  }
+  if (maxX <= minX + 20) return null;
+  const cw = maxX - minX + 1, ch = segH;
+  const out = document.createElement('canvas');
+  out.width = cw;
+  out.height = ch;
+  out.getContext('2d').drawImage(canvas, rx0 + minX, ry0 + sy0, cw, ch, 0, 0, cw, ch);
+  return out.toDataURL('image/png');
+}
+
+function cropCanvasCleanForOcr(srcCanvas, xPct, yPct, wPct, hPct, upscale = 1.6) {
+  const sw = srcCanvas.width, sh = srcCanvas.height;
+  const sx = Math.max(0, Math.floor(sw * xPct));
+  const sy = Math.max(0, Math.floor(sh * yPct));
+  const cw = Math.max(8, Math.min(sw - sx, Math.ceil(sw * wPct)));
+  const ch = Math.max(8, Math.min(sh - sy, Math.ceil(sh * hPct)));
+  const out = document.createElement('canvas');
+  out.width = Math.round(cw * upscale);
+  out.height = Math.round(ch * upscale);
+  const ctx = out.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(srcCanvas, sx, sy, cw, ch, 0, 0, out.width, out.height);
+  return out;
+}
+
+function detectAgriTableHorizontalLines(canvas, yStart, yEnd) {
+  const w = canvas.width, h = canvas.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const x0 = Math.floor(w * 0.15), x1 = Math.floor(w * 0.85);
+  const sy = Math.max(0, Math.floor(yStart)), ey = Math.min(h - 1, Math.ceil(yEnd));
+  const rw = x1 - x0, rh = Math.max(1, ey - sy);
+  const d = ctx.getImageData(x0, sy, rw, rh).data;
+  const lineYs = [];
+  for (let y = 0; y < rh; y++) {
+    let dark = 0;
+    for (let x = 0; x < rw; x += 2) {
+      const o = (y * rw + x) << 2;
+      const lum = 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+      if (lum < 145) dark++;
+    }
+    if (dark > (rw / 2) * 0.72) lineYs.push(sy + y);
+  }
+  const merged = [];
+  for (const y of lineYs) {
+    if (!merged.length || y - merged[merged.length - 1] > 8) merged.push(y);
+  }
+  return merged;
+}
+
+function detectAgriTableVerticalLines(canvas, y0, y1) {
+  const w = canvas.width;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const sy = Math.max(0, Math.floor(y0 + 4)), ey = Math.max(sy + 10, Math.floor(y1 - 4));
+  const rh = ey - sy;
+  const d = ctx.getImageData(0, sy, w, rh).data;
+  const xs = [];
+  for (let x = Math.floor(w * 0.10); x < Math.floor(w * 0.90); x++) {
+    let dark = 0;
+    for (let y = 0; y < rh; y += 2) {
+      const o = (y * w + x) << 2;
+      const lum = 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+      if (lum < 150) dark++;
+    }
+    if (dark > (rh / 2) * 0.70) xs.push(x);
+  }
+  const merged = [];
+  for (const x of xs) {
+    if (!merged.length || x - merged[merged.length - 1] > 14) merged.push(x);
+  }
+  return merged;
+}
+
+function cleanAgriAreaNum(raw) {
+  const m = String(raw || '').match(/\d+(?:\.\d+)?/);
+  if (!m) return '';
+  const n = parseFloat(m[0]);
+  if (Number.isNaN(n)) return '';
+  return String(Number(n.toFixed(3)));
+}
+
+function joinWrappedWord(str) {
+  const clean = String(str || '').replace(/[|_,]+/g, ' ').trim();
+  const lines = clean.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (lines.length <= 1) return lines[0] || '';
+  // Official AgriStack narrow cells wrap single words mid-word (e.g. "Thalaivas\nal", "Sathapa\ndi")
+  if (lines.length === 2 && lines[1].length <= 4 && !/\s/.test(lines[0]) && !/\s/.test(lines[1])) {
+    return lines[0] + lines[1];
+  }
+  return lines.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+async function handleAgriStackPdfUpload(inputEl) {
+  const file = inputEl && inputEl.files && inputEl.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('agriPdfStatus');
+  if (!window.pdfjsLib) {
+    showToast('⚠️ PDF engine is still loading — please wait 2 seconds and try again.', '#e11d48');
+    return;
+  }
+  if (window.pdfjsLib.GlobalWorkerOptions) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = (window.location.protocol === 'file:') ? '' : './DocumentScannerPro/libs/pdf.worker.min.js';
+  }
+  const setSt = (html) => { if (statusEl) statusEl.innerHTML = html; };
+  setSt('⏳ Rendering AgriStack PDF pages &amp; extracting Farmer Photograph...');
+
+  let engWorker = null;
+  let tamWorker = null;
+  try {
+    const ab = await file.arrayBuffer();
+    const pdfDoc = await window.pdfjsLib.getDocument({ data: new Uint8Array(ab) }).promise;
+
+    const renderPdfPageToCanvas = async (pageNum, scale = 2.6) => {
+      const pg = await pdfDoc.getPage(pageNum);
+      const vp = pg.getViewport({ scale });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width);
+      c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+      return c;
+    };
+
+    const p1Canvas = await renderPdfPageToCanvas(1, 2.6);
+    const p2Canvas = pdfDoc.numPages >= 2 ? await renderPdfPageToCanvas(2, 2.6) : null;
+
+    // 1. Detect the 5 dark section bars on Page 1 & immediately extract Farmer Photograph!
+    const bars = detectAgriDarkSectionBars(p1Canvas);
+    const bar0 = bars[0] || { y0: Math.round(p1Canvas.height * 0.22), y1: Math.round(p1Canvas.height * 0.25) };
+    const bar1 = bars[1] || { y0: Math.round(p1Canvas.height * 0.35), y1: Math.round(p1Canvas.height * 0.38) };
+    const bar2 = bars[2] || { y0: Math.round(p1Canvas.height * 0.43), y1: Math.round(p1Canvas.height * 0.46) };
+    const bar3 = bars[3] || { y0: Math.round(p1Canvas.height * 0.65), y1: Math.round(p1Canvas.height * 0.68) };
+    const bar4 = bars[4] || { y0: Math.round(p1Canvas.height * 0.77), y1: Math.round(p1Canvas.height * 0.80) };
+
+    const photoUrl = extractAgriPhotoFromPage1Canvas(p1Canvas, bar0.y0);
+    if (photoUrl) {
+      await new Promise((res) => {
+        const im = new Image();
+        im.onload = () => { agriPhotoImg = im; res(); };
+        im.onerror = res;
+        im.src = photoUrl;
+      });
+      refreshAgriStackPreviews();
+    }
+
+    // 2. Load Free Browser OCR Engine (Tesseract.js@5 from jsDelivr CDN — 0 Render Bandwidth!)
+    setSt('⏳ Loading Free In-Browser OCR Engine (1st time ~4s, cached forever)...');
+    const Tess = await ensureAgriTesseractLoaded();
+    engWorker = await Tess.createWorker('eng');
+
+    const ocrCrop = async (worker, canvas, x0, y0, w, h, upscale = 1.6) => {
+      const cw = Math.max(8, Math.round(w));
+      const ch = Math.max(8, Math.round(h));
+      const c = document.createElement('canvas');
+      c.width = Math.round(cw * upscale);
+      c.height = Math.round(ch * upscale);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(canvas, Math.round(x0), Math.round(y0), cw, ch, 0, 0, c.width, c.height);
+      const r = await worker.recognize(c);
+      return (r && r.data && r.data.text ? r.data.text : '').trim();
+    };
+
+    const W1 = p1Canvas.width, H1 = p1Canvas.height;
+
+    setSt('🔍 Reading Farmer ID, Name, DOB, Caste, Mobile &amp; Address...');
+    // Top-left block (Enrollment No & Farmer ID)
+    const topLeftTxt = await ocrCrop(engWorker, p1Canvas, W1 * 0.12, H1 * 0.08, W1 * 0.35, Math.max(40, bar0.y0 - H1 * 0.08), 1.8);
+    // Farmer Details block (between Bar 0 & Bar 1)
+    const farmerDetTxt = await ocrCrop(engWorker, p1Canvas, W1 * 0.12, bar0.y1 + 2, W1 * 0.76, Math.max(40, bar1.y0 - bar0.y1 - 4), 1.7);
+    // Contact Details block (between Bar 1 & Bar 2)
+    const contactTxt = await ocrCrop(engWorker, p1Canvas, W1 * 0.12, bar1.y1 + 2, W1 * 0.76, Math.max(30, bar2.y0 - bar1.y1 - 4), 1.8);
+    // Residential Details block (between Bar 3 & Bar 4, left column only so it never clips "Address In Local Language")
+    const residTxt = await ocrCrop(engWorker, p1Canvas, W1 * 0.12, bar3.y1 + 2, W1 * 0.465, Math.max(30, (bar4.y0 - bar3.y1) * 0.55), 1.8);
+
+    // Parse Farmer ID (10-14 digits after "Farmer ID" or standalone long digit line)
+    let farmerId = '';
+    const mFid = topLeftTxt.match(/Farmer\s*ID[\s:]*\n?\s*(\d{9,14})/i);
+    if (mFid) farmerId = mFid[1];
+    else {
+      const nums = topLeftTxt.match(/\b\d{10,13}\b/g) || [];
+      if (nums.length) farmerId = nums[nums.length - 1];
+    }
+
+    // Parse Name, Gender, Caste, DOB from Farmer Details
+    let engName = '', gender = 'Male', caste = '', dob = '';
+    const mName = farmerDetTxt.match(/Farmer\s*Name\s*as\s*per\s*Aadhaar\s*in\s*English\s*[:\-]?\s*([A-Za-z][A-Za-z .'\-]{1,48}?)(?=\s+Farmer'?s|\n|$)/i);
+    if (mName) engName = mName[1].replace(/\s+/g, ' ').trim();
+    const mGen = farmerDetTxt.match(/Gender\s*[:\-]?\s*(Male|Female|Transgender|Other)/i);
+    if (mGen) gender = mGen[1].charAt(0).toUpperCase() + mGen[1].slice(1).toLowerCase();
+    const mCaste = farmerDetTxt.match(/Caste\s*Category\s*[:\-]?\s*([A-Za-z0-9/\- ]{2,22}?)(?=\s+Date|\n|$)/i);
+    if (mCaste) caste = mCaste[1].trim();
+    const mDob = farmerDetTxt.match(/(\d{2}[\/\-]\d{2}[\/\-]\d{4})/);
+    if (mDob) dob = mDob[1].replace(/-/g, '/');
+
+    // Parse Mobile (10-digit Indian mobile)
+    let mobile = '';
+    const mMob = contactTxt.match(/\b([6-9]\d{9})\b/);
+    if (mMob) mobile = mMob[1];
+
+    // Parse Address in English
+    let address = '';
+    const mAddr = residTxt.match(/Address\s*In\s*English\s*[:\-]?\s*([^\n]+)/i);
+    if (mAddr) {
+      address = mAddr[1]
+        .replace(/\bAddr?e?s?s?\s*In\s*Local.*$/i, '')
+        .replace(/\bAdd[a-z]{0,4}$/i, '')
+        .replace(/\s+,/g, ',')
+        .replace(/,\s*/g, ', ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    // 3. Parse Land Ownership Table across Page 1 (below Bar 4) AND Page 2 (top above Annexure)!
+    setSt('🌾 Reading Land Ownership Table across Page 1 &amp; Page 2...');
+    const parsedLandRows = [];
+    let tamilOwnerCropCanvas = null;
+    let sharedLandVLines = null;
+
+    const parseLandRowsFromPage = async (pgCanvas, yStart, yEnd, skipFirstRowAsHeader) => {
+      let hLines = detectAgriTableHorizontalLines(pgCanvas, yStart, yEnd);
+      // On Page 2+, the first continued land row's top edge may sit right at the top image margin (lighter border),
+      // leaving only its bottom border in hLines -> prepend its exact top row edge cleanly!
+      if (!skipFirstRowAsHeader && hLines.length >= 1 && hLines[0] > pgCanvas.height * 0.035 && hLines[0] < pgCanvas.height * 0.20) {
+        const estRowH = (hLines.length >= 2) ? Math.min(Math.round(pgCanvas.height * 0.09), hLines[1] - hLines[0]) : Math.round(pgCanvas.height * 0.056);
+        hLines = [Math.max(0, hLines[0] - estRowH), ...hLines];
+      }
+      if (hLines.length < (skipFirstRowAsHeader ? 3 : 2)) return;
+      const startRowIdx = skipFirstRowAsHeader ? 1 : 0;
+      let vLines = detectAgriTableVerticalLines(pgCanvas, hLines[startRowIdx], hLines[hLines.length - 1]);
+      if (vLines.length >= 10) {
+        sharedLandVLines = vLines;
+      } else if (sharedLandVLines && sharedLandVLines.length >= 10) {
+        vLines = sharedLandVLines;
+      } else {
+        return;
+      }
+
+      const xOf = (cIdx) => vLines[Math.min(cIdx, vLines.length - 1)];
+      for (let r = startRowIdx; r < hLines.length - 1; r++) {
+        const ry0 = hLines[r] + 3;
+        const ry1 = hLines[r + 1] - 3;
+        const rh = ry1 - ry0;
+        if (rh < 18 || rh > pgCanvas.height * 0.25) continue;
+
+        const distRaw = await ocrCrop(engWorker, pgCanvas, xOf(1) + 3, ry0, xOf(2) - xOf(1) - 6, rh, 1.8);
+        const tehRaw  = await ocrCrop(engWorker, pgCanvas, xOf(2) + 3, ry0, xOf(3) - xOf(2) - 6, rh, 1.8);
+        const vilRaw  = await ocrCrop(engWorker, pgCanvas, xOf(3) + 3, ry0, xOf(4) - xOf(3) - 6, rh, 1.8);
+        const snoRaw  = await ocrCrop(engWorker, pgCanvas, xOf(4) + 3, ry0, xOf(5) - xOf(4) - 6, rh, 2.0);
+        const ssnoRaw = await ocrCrop(engWorker, pgCanvas, xOf(5) + 3, ry0, xOf(6) - xOf(5) - 6, rh, 2.0);
+        const areaColIdx = vLines.length >= 13 ? 11 : (vLines.length - 2);
+        const areaRaw = await ocrCrop(engWorker, pgCanvas, xOf(areaColIdx) + 3, ry0, xOf(areaColIdx + 1) - xOf(areaColIdx) - 6, rh, 1.8);
+
+        const district = joinWrappedWord(distRaw);
+        const tehsil = joinWrappedWord(tehRaw);
+        const village = joinWrappedWord(vilRaw);
+        const sno = String(snoRaw || '').replace(/[^A-Za-z0-9]/g, '').trim();
+        const ssno = String(ssnoRaw || '').replace(/[^A-Za-z0-9]/g, '').trim();
+        const survey = (sno && ssno) ? `${sno}/${ssno}` : (sno || ssno || '-');
+        const area = cleanAgriAreaNum(areaRaw) || '-';
+
+        // Skip header-like or empty rows
+        if (!district && !village && survey === '-') continue;
+        if (/District|Sub\s*District|State/i.test(district)) continue;
+
+        parsedLandRows.push({
+          district: district || '-',
+          tehsil: tehsil || '-',
+          village: village || '-',
+          khata: '-',
+          survey,
+          area
+        });
+
+        // Capture first Owner Name cell (Column 6) for optional Tamil Name auto-fill!
+        if (!tamilOwnerCropCanvas && vLines.length >= 8) {
+          const ow = Math.max(10, xOf(7) - xOf(6) - 6);
+          const tc = document.createElement('canvas');
+          tc.width = Math.round(ow * 2.2);
+          tc.height = Math.round(rh * 2.2);
+          const tctx = tc.getContext('2d');
+          tctx.fillStyle = '#ffffff';
+          tctx.fillRect(0, 0, tc.width, tc.height);
+          tctx.drawImage(pgCanvas, xOf(6) + 3, ry0, ow, rh, 0, 0, tc.width, tc.height);
+          tamilOwnerCropCanvas = tc;
+        }
+      }
+    };
+
+    await parseLandRowsFromPage(p1Canvas, bar4.y1, H1 - 8, true);
+    if (p2Canvas) {
+      await parseLandRowsFromPage(p2Canvas, 0, p2Canvas.height * 0.36, false);
+    }
+
+    // Optional quick Tamil Name read from Owner Name cell (fails gracefully if offline/slow)
+    let tamilName = '';
+    if (tamilOwnerCropCanvas) {
+      try {
+        setSt('🔤 Detecting Tamil Name (பெயர்)...');
+        tamWorker = await Tess.createWorker('tam');
+        const tr = await tamWorker.recognize(tamilOwnerCropCanvas);
+        const rawTam = (tr && tr.data && tr.data.text ? tr.data.text : '').replace(/\s+/g, ' ').trim();
+        if (/[\u0B80-\u0BFF]/.test(rawTam)) {
+          tamilName = rawTam.replace(/[^\u0B80-\u0BFF .]/g, '').replace(/\s+/g, ' ').trim();
+        }
+      } catch (tamErr) {
+        console.warn('Optional Tamil OCR skipped:', tamErr);
+      }
+    }
+
+    // Apply all extracted fields cleanly into the form!
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v) el.value = v; };
+    if (tamilName) setVal('agriTamilName', tamilName);
+    if (engName) setVal('agriName', engName);
+    if (gender) setVal('agriGender', gender);
+    if (dob) setVal('agriDob', dob);
+    if (caste) setVal('agriCaste', caste);
+    const areaEl = document.getElementById('agriArea');
+    if (areaEl && !areaEl.value.trim()) areaEl.value = 'Rural';
+    if (mobile) setVal('agriMobile', mobile);
+    if (farmerId) {
+      setVal('agriFarmerId', farmerId);
+      setVal('agriQrText', farmerId); // Farmer ID alone in QR!
+    }
+    if (address) setVal('agriAddress', address);
+    if (parsedLandRows.length > 0) {
+      agriLandRows = parsedLandRows;
+      renderAgriLandRowsUI();
+    }
+
+    refreshAgriStackPreviews();
+    const photoNote = photoUrl ? ' + Photo' : '';
+    const landNote = parsedLandRows.length ? ` + ${parsedLandRows.length} Land Row${parsedLandRows.length > 1 ? 's' : ''}` : '';
+    setSt(`✅ <strong>Auto-filled from AgriStack PDF${photoNote}${landNote}!</strong> Check details &amp; add Aadhaar/Khata manually if needed.`);
+    showToast(`✅ AgriStack PDF Auto-Filled${photoNote}${landNote}!`);
+  } catch (err) {
+    console.error('AgriStack PDF auto-fill error:', err);
+    setSt(`⚠️ Could not auto-read PDF (${err && err.message ? err.message : 'check file'}). You can fill or edit details manually below.`);
+    showToast('⚠️ Error reading AgriStack PDF — please verify file or type details manually.', '#e11d48');
+  } finally {
+    try { if (engWorker) await engWorker.terminate(); } catch (e) {}
+    try { if (tamWorker) await tamWorker.terminate(); } catch (e) {}
+  }
+}
+
+function downloadAgriStackImages() {
+  if (!deductWalletForCurrentApp('Download AgriStack Farmer ID Card Front & Back JPG')) return;
+  refreshAgriStackPreviews();
+  const fC = document.getElementById('agriFrontCanvas');
+  const bC = document.getElementById('agriBackCanvas');
+  const fid = (document.getElementById('agriFarmerId')?.value || 'Farmer').replace(/[^a-zA-Z0-9_-]/g, '_');
+  triggerReliableDownload(dataUrlToBlobSync(fC.toDataURL('image/jpeg', 0.96)), `AgriStack_${fid}_FRONT_600DPI.jpg`);
+  setTimeout(() => {
+    triggerReliableDownload(dataUrlToBlobSync(bC.toDataURL('image/jpeg', 0.96)), `AgriStack_${fid}_BACK_600DPI.jpg`);
+  }, 450);
+  showToast('✅ Downloaded 600 DPI AgriStack Front & Back JPGs!');
+}
+
+function downloadAgriStackPDF() {
+  if (!deductWalletForCurrentApp('Download AgriStack Farmer ID Card Print PDF')) return;
+  try {
+    refreshAgriStackPreviews();
+    const fC = document.getElementById('agriFrontCanvas');
+    const bC = document.getElementById('agriBackCanvas');
+    const fid = (document.getElementById('agriFarmerId')?.value || 'Farmer').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const jsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+    if (!jsPDFCtor) {
+      showToast('⚠️ PDF library not ready. Please press Ctrl+F5.', '#e11d48');
+      return;
+    }
+    const useBleed = (document.getElementById('idDieCutterBleedMode')?.value || 'none') === 'bleed_smooth_pad';
+    const pdf = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    pdf.setFontSize(11);
+    if (useBleed) {
+      const DPI = 600, MM_TO_PX = DPI / 25.4;
+      const innerW = Math.round(85.6 * MM_TO_PX), innerH = Math.round(54.0 * MM_TO_PX);
+      const padPx = Math.max(8, Math.round(innerW * (1.0 / 85.6)));
+      const makeB = (src) => {
+        const c = document.createElement('canvas');
+        c.width = innerW + padPx * 2; c.height = innerH + padPx * 2;
+        const bctx = c.getContext('2d');
+        bctx.fillStyle = '#ffffff'; bctx.fillRect(0, 0, c.width, c.height);
+        drawCardWithGuidesOnSheet(bctx, src, padPx, padPx, innerW, innerH, 'bleed_only', false, 85.6);
+        return c;
+      };
+      pdf.text('AgriStack Farmer ID Card Print Sheet (85.6x54mm + 1mm Bleed = 87.6x56mm @ 600 DPI)', 12, 15);
+      pdf.addImage(makeB(fC).toDataURL('image/jpeg', 0.96), 'JPEG', 12, 22, 87.6, 56.0);
+      pdf.addImage(makeB(bC).toDataURL('image/jpeg', 0.96), 'JPEG', 107, 22, 87.6, 56.0);
+    } else {
+      pdf.text('AgriStack Farmer ID Card Print Sheet (Exact CR80 PVC Size: 85.6 mm x 54.0 mm — 600 DPI)', 14, 15);
+      pdf.addImage(fC.toDataURL('image/jpeg', 0.96), 'JPEG', 14, 22, 85.6, 54.0);
+      pdf.addImage(bC.toDataURL('image/jpeg', 0.96), 'JPEG', 108, 22, 85.6, 54.0);
+    }
+    triggerReliableDownload(pdf.output('blob'), `AgriStack_${fid}_PrintReady_600DPI.pdf`);
+    showToast('✅ Downloaded AgriStack Farmer ID Card Print-Ready PDF!');
+  } catch (err) {
+    showToast('⚠️ PDF download error: ' + (err.message || err), '#e11d48');
+  }
+}
+
+function sendAgriStackToIdPrintStudio() {
+  if (!deductWalletForCurrentApp('Send AgriStack ID Card to ID Card Print Studio')) return;
+  refreshAgriStackPreviews();
+  const fC = document.getElementById('agriFrontCanvas');
+  const bC = document.getElementById('agriBackCanvas');
+  if (!fC || !bC) return;
+
+  const cloneC = (src) => {
+    const c = document.createElement('canvas');
+    c.width = src.width || 2022;
+    c.height = src.height || 1276;
+    c.getContext('2d').drawImage(src, 0, 0);
+    return c;
+  };
+  idCardStudioState.frontRawCanvas = cloneC(fC);
+  idCardStudioState.backRawCanvas = cloneC(bC);
+  idCardStudioState.frontOrigCanvas = cloneC(fC);
+  idCardStudioState.backOrigCanvas = cloneC(bC);
+  idCardStudioState.frontRot = 0;
+  idCardStudioState.backRot = 0;
+
+  if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
+  if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 0;
+  if (document.getElementById('chkIdPhotoZoneEnable')) document.getElementById('chkIdPhotoZoneEnable').checked = false;
+
+  const idApp = portalSettings.apps.find(a => a.id === 'id-card-print-studio' || a.type === 'builtin-idcard-studio');
+  openPortalApplication(idApp ? idApp.id : 'id-card-print-studio');
+  refreshIdCardStudioPreview();
+  showToast('🌾 AgriStack Farmer ID Card loaded into ID Card Print Studio!');
+}
+
+function printAgriStackSideDirectly(whichSide) {
+  const isBack = whichSide === 'back';
+  const withinPairWindow = isBack && (Date.now() - agriStackStep1PaidTimestamp < 15 * 60 * 1000);
+  if (!withinPairWindow) {
+    if (!deductWalletForCurrentApp(`Print AgriStack Farmer ID Card ${isBack ? 'Back Side' : 'Front Side'}`)) return;
+    if (!isBack) agriStackStep1PaidTimestamp = Date.now();
+  } else {
+    agriStackStep1PaidTimestamp = 0;
+    markPaidOutputGraceWindow(activeAppObj, 10000);
+    showToast('🔄 Printing Step 2 (Back Side of AgriStack Card) — 0 Extra Credits Deducted!');
+    setTimeout(() => syncHeaderAndWalletUI(), 1000);
+  }
+
+  refreshAgriStackPreviews();
+  const srcCanvas = isBack ? document.getElementById('agriBackCanvas') : document.getElementById('agriFrontCanvas');
+  const DPI = 600, MM_TO_PX = DPI / 25.4;
+  const portraitW = Math.round(101.6 * MM_TO_PX);
+  const portraitH = Math.round(152.4 * MM_TO_PX);
+  const cardW = Math.round(85.6 * MM_TO_PX);
+  const cardH = Math.round(54.0 * MM_TO_PX);
+  const gapPx = Math.round(10.0 * MM_TO_PX);
+  const totalH = cardH * 2 + gapPx;
+  const startX = Math.round((portraitW - cardW) / 2);
+  const topSlotY = Math.round((portraitH - totalH) / 2);
+
+  const sheet = document.createElement('canvas');
+  sheet.width = portraitW;
+  sheet.height = portraitH;
+  const ctx = sheet.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, portraitW, portraitH);
+  drawCardWithGuidesOnSheet(ctx, srcCanvas, startX, topSlotY, cardW, cardH, 'corner_marks_only', false, 85.6);
   triggerPortalDirectPrint([sheet.toDataURL('image/png')], '4in 6in portrait', 101.6, 152.4);
 }
 
