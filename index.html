@@ -53,9 +53,9 @@
   <!-- Bundled Offline QR Generator -->
   <script src="./qrcode-gen.js?v=84"></script>
   <!-- Bundled Base64 Assets (3.8 MB -> Free jsDelivr CDN with Automatic Local Fallback!) -->
-  <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@d0f64a8e05/embedded-assets.js" onerror="this.onerror=null;this.src='./embedded-assets.js?v=63';"></script>
+  <script src="https://cdn.jsdelivr.net/gh/pravinraj2512-blip/ragai-portal@73f24d7b16/embedded-assets.js" onerror="this.onerror=null;this.src='./embedded-assets.js?v=64';"></script>
   <!-- Bundled App Engines (Passport Photo, Smart Ration Card, Tamil Jathagam) -->
-  <script src="./apps-engine.js?v=96"></script>
+  <script src="./apps-engine.js?v=97"></script>
 </head>
 
 <body>
@@ -1201,6 +1201,171 @@
 
         <div class="preview-dark-stage" style="min-height:340px;">
           <canvas id="smartCardBackCanvas"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- C2. BUILT-IN APP 12: AGRISTACK FARMER ID CARD MAKER -->
+    <div id="agriStackAppContainer" class="workspace-split" style="display:none;">
+      <!-- Left Panel: Official AgriStack PDF Upload + Editable Farmer & Land Details -->
+      <div class="panel-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <div>
+            <h3 style="margin:0;">🌾 AgriStack Farmer ID Card Maker</h3>
+            <p class="sub" style="margin-bottom:0;">Upload Official AgriStack PDF or type details to print Front &amp; Back CR80 ID Card</p>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="fillSampleAgriStackCard()">✨ Sample</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="clearAgriStackFields()">🧹 Clear</button>
+          </div>
+        </div>
+
+        <!-- 1-Click Official AgriStack PDF Auto-Fill Box -->
+        <div style="background:linear-gradient(135deg,#ecfdf5,#f0fdf4); border:1.5px dashed #10b981; border-radius:12px; padding:11px 12px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <strong style="font-size:12.5px; color:#065f46;">📄 1-Click Official AgriStack PDF Auto-Fill</strong>
+            <span style="font-size:10.5px; font-weight:800; background:#dcfce7; color:#15803d; padding:2px 8px; border-radius:99px;">Photo + Details + Land Table</span>
+          </div>
+          <input type="file" id="agriPdfInput" accept="application/pdf,.pdf" class="form-input"
+            style="background:#ffffff; margin-bottom:6px;"
+            onchange="handleAgriStackPdfUpload(this)">
+          <div id="agriPdfStatus" style="font-size:11.5px; font-weight:700; color:#047857;">
+            💡 Upload the downloaded <strong>Farmer Registration Form PDF</strong> — extracts Photo, Farmer ID, Details &amp; all Land rows (Pages 1 &amp; 2) automatically!
+          </div>
+        </div>
+
+        <!-- Farmer Photo Upload -->
+        <div class="form-group" style="margin-bottom:8px;">
+          <label style="font-size:12px; font-weight:700;">📸 Farmer Photograph (Auto-extracted from PDF, or upload manually)</label>
+          <input type="file" id="agriPhotoInput" accept="image/*" class="form-input" onchange="handleAgriPhotoUpload(this)">
+        </div>
+
+        <!-- Front Side Fields -->
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">1. பெயர் (Tamil Name — Optional)</label>
+            <input type="text" id="agriTamilName" class="form-input" placeholder="e.g. செல்வராசு" oninput="refreshAgriStackPreviews()">
+          </div>
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">2. Name (English)</label>
+            <input type="text" id="agriName" class="form-input" placeholder="e.g. Selvarasu Subramaniyan" oninput="refreshAgriStackPreviews()">
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-bottom:8px;">
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">3. Gender</label>
+            <select id="agriGender" class="form-select" onchange="refreshAgriStackPreviews()">
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">4. DOB</label>
+            <input type="text" id="agriDob" class="form-input" placeholder="DD/MM/YYYY" oninput="refreshAgriStackPreviews()">
+          </div>
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">5. Caste</label>
+            <input type="text" id="agriCaste" class="form-input" placeholder="e.g. General / OBC" oninput="refreshAgriStackPreviews()">
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:0.8fr 1fr 1.2fr; gap:8px; margin-bottom:8px;">
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">6. Area</label>
+            <input type="text" id="agriArea" class="form-input" value="Rural" placeholder="Rural / Urban" oninput="refreshAgriStackPreviews()">
+          </div>
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">7. Mobile</label>
+            <input type="text" id="agriMobile" class="form-input" placeholder="10-digit Mobile" oninput="refreshAgriStackPreviews()">
+          </div>
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">8. Aadhaar (Optional)</label>
+            <input type="text" id="agriAadhaar" class="form-input" placeholder="XXXX XXXX XXXX" oninput="refreshAgriStackPreviews()">
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+          <div>
+            <label style="font-size:11.5px; font-weight:800; color:#0b5d2b;">9. Farmer ID (Bold Green)</label>
+            <input type="text" id="agriFarmerId" class="form-input" placeholder="e.g. 33923513548"
+              style="font-weight:800; color:#0b5d2b; border-color:#10b981;"
+              oninput="onAgriFarmerIdInput()">
+          </div>
+          <div>
+            <label style="font-size:11.5px; font-weight:700;">10. QR Code Text (Auto = Farmer ID)</label>
+            <input type="text" id="agriQrText" class="form-input" placeholder="Auto-filled from Farmer ID" oninput="refreshAgriStackPreviews()">
+          </div>
+        </div>
+
+        <!-- Back Side Fields: Address + 6-Column Land Ownership Table -->
+        <div class="form-group" style="margin-bottom:10px;">
+          <label style="font-size:12px; font-weight:700;">11. Address (Back Side)</label>
+          <textarea id="agriAddress" rows="2" class="form-input" placeholder="e.g. 1/31, EAST STREET, SADASIVAPURAM POST, ATTUR.TK, SALEM"
+            oninput="refreshAgriStackPreviews()"></textarea>
+        </div>
+
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:10px; margin-bottom:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <strong style="font-size:12px; color:#0f172a;">🌾 12. Land Ownership Table (Back Side)</strong>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" onclick="addAgriLandRow()">➕ Add Row</button>
+          </div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:11px;">
+              <thead>
+                <tr style="background:#e2e8f0; color:#0f172a; text-align:center;">
+                  <th style="padding:4px 3px; border:1px solid #cbd5e1;">District</th>
+                  <th style="padding:4px 3px; border:1px solid #cbd5e1;">Tehsil</th>
+                  <th style="padding:4px 3px; border:1px solid #cbd5e1;">Village</th>
+                  <th style="padding:4px 3px; border:1px solid #cbd5e1;">Khata</th>
+                  <th style="padding:4px 3px; border:1px solid #cbd5e1;">Survey</th>
+                  <th style="padding:4px 3px; border:1px solid #cbd5e1;">Area</th>
+                  <th style="padding:4px 3px; border:1px solid #cbd5e1; width:26px;"></th>
+                </tr>
+              </thead>
+              <tbody id="agriLandRowsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Print & Export Actions (30 Credits / FREE for Unlimited) -->
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" class="btn btn-primary btn-lg" onclick="sendAgriStackToIdPrintStudio()"
+            style="background:linear-gradient(135deg,#059669,#047857);">
+            🪪 Send to ID Card Print Studio (4×6 Double-Sided / A4 / PVC)
+          </button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="btn btn-outline" onclick="printAgriStackSideDirectly('front')">🖨️ Direct Print Front (4×6)</button>
+            <button type="button" class="btn btn-outline" onclick="printAgriStackSideDirectly('back')">🖨️ Direct Print Back (4×6)</button>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" class="btn btn-success" onclick="downloadAgriStackImages()">💾 Download Front &amp; Back JPG</button>
+            <button type="button" class="btn btn-outline" onclick="downloadAgriStackPDF()">📄 Download A4 Print PDF</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel: Live 600 DPI Front & Back Card Previews -->
+      <div class="panel-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0;">Live AgriStack ID Card Preview (600 DPI CR80)</h3>
+            <p class="sub" style="margin-bottom:0;">Exact 85.6 × 54.0 mm PVC / Synthetic Card Size — Front &amp; Back</p>
+          </div>
+          <span class="click-cost-badge" style="background:#dcfce7; border-color:#10b981; color:#065f46;">🌾 85.6 × 54.0 mm • 600 DPI</span>
+        </div>
+        <div class="preview-dark-stage" style="gap:16px; padding:16px;">
+          <div style="width:100%; max-width:640px; text-align:center;">
+            <div style="font-size:11.5px; font-weight:800; color:#86efac; letter-spacing:0.5px; margin-bottom:5px;">FRONT SIDE — FARMER DETAILS &amp; QR</div>
+            <canvas id="agriFrontCanvas" width="2022" height="1276"
+              style="width:100%; height:auto; border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,0.45); display:block;"></canvas>
+          </div>
+          <div style="width:100%; max-width:640px; text-align:center;">
+            <div style="font-size:11.5px; font-weight:800; color:#fde047; letter-spacing:0.5px; margin-bottom:5px;">BACK SIDE — ADDRESS &amp; LAND OWNERSHIP TABLE</div>
+            <canvas id="agriBackCanvas" width="2022" height="1276"
+              style="width:100%; height:auto; border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,0.45); display:block;"></canvas>
+          </div>
         </div>
       </div>
     </div>
@@ -3998,7 +4163,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=119"></script>
+  <script src="./portal-main.js?v=120"></script>
 </body>
 
 </html>
