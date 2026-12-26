@@ -2906,9 +2906,13 @@
     const f = inputs || {};
 
     if (side === 'front') {
-      // 1. Left Farmer Photograph Box (clean aspect-cover crop so portrait never stretches!)
-      const px = 122, py = 342, pw = 442, ph = 548;
+      // 1. Left Farmer Photograph Box (matched to original card: x=130, y=348, w=472, h=582 with clean rounded corners)
+      const px = 130, py = 348, pw = 472, ph = 582, pRad = 14;
       ctx.save();
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, pRad);
+      else ctx.rect(px, py, pw, ph);
+      ctx.clip();
       ctx.fillStyle = '#f1f5f9';
       ctx.fillRect(px, py, pw, ph);
       if (photoImg && photoImg.complete && (photoImg.naturalWidth || photoImg.width)) {
@@ -2918,59 +2922,64 @@
         const sw = pw / scale;
         const sh = ph / scale;
         const sx = (iw - sw) / 2;
-        const sy = Math.max(0, (ih - sh) * 0.25);
+        const sy = Math.max(0, (ih - sh) * 0.22);
         ctx.drawImage(photoImg, sx, sy, sw, sh, px, py, pw, ph);
       } else {
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '700 32px Arial, sans-serif';
+        ctx.font = '700 36px Arial, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('FARMER PHOTO', px + pw / 2, py + ph / 2);
       }
+      ctx.restore();
+      ctx.save();
       ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(px, py, pw, ph);
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, pRad);
+      else ctx.rect(px, py, pw, ph);
+      ctx.stroke();
       ctx.restore();
 
-      // 2. Optional Tamil Name row above "Name :" ("பெயர் : [Tamil Name]")
+      // 2. Optional Tamil Name row above "Name :" ("பெயர் : [Tamil Name]") — matched 58px bold to original
       const tamilName = String(f.tamilName || '').trim();
       if (tamilName) {
         const tamFam = '"NotoSansTamilCard", "Latha", "Nirmala UI", sans-serif';
-        drawAgriFittedText(ctx, 'பெயர்', 730, 374, 240, 42, '700', '#111827', 'left', tamFam);
-        drawAgriFittedText(ctx, ':', 999, 374, 24, 42, '700', '#111827', 'center', tamFam);
-        drawAgriFittedText(ctx, tamilName, 1030, 374, 930, 42, '700', '#111827', 'left', tamFam);
+        drawAgriFittedText(ctx, 'பெயர்', 728, 368, 250, 56, '700', '#111827', 'left', tamFam);
+        drawAgriFittedText(ctx, ':', 999, 368, 28, 56, '700', '#111827', 'center', tamFam);
+        drawAgriFittedText(ctx, tamilName, 1030, 368, 920, 56, '700', '#111827', 'left', tamFam);
       }
 
-      // 3. Exact aligned English fields matching template colons (x = 999)
+      // 3. Exact aligned English fields matching original size (52px, crisp height match with template labels!)
       const hasQr = Boolean(String(f.qr || f.farmerId || '').trim());
       const valX = 1030;
-      const topMaxW = 935;
-      const qrSafeMaxW = hasQr ? 472 : 935;
+      const topMaxW = 925;
+      const qrSafeMaxW = hasQr ? 470 : 925;
 
-      drawAgriFittedText(ctx, f.name, valX, 458, topMaxW, 42, '700', '#111827', 'left');
-      drawAgriFittedText(ctx, f.gender, valX, 544, topMaxW, 40, '700', '#111827', 'left');
-      drawAgriFittedText(ctx, f.dob, valX, 629, qrSafeMaxW, 40, '700', '#111827', 'left');
-      drawAgriFittedText(ctx, f.caste, valX, 712, qrSafeMaxW, 40, '700', '#111827', 'left');
-      drawAgriFittedText(ctx, f.area, valX, 799, qrSafeMaxW, 40, '700', '#111827', 'left');
-      drawAgriFittedText(ctx, f.mobile, valX, 881, qrSafeMaxW, 40, '700', '#111827', 'left');
-      drawAgriFittedText(ctx, formatAadhaarGrouped(f.aadhaar), valX, 961, qrSafeMaxW, 40, '700', '#111827', 'left');
+      drawAgriFittedText(ctx, f.name, valX, 456, topMaxW, 54, '600', '#111827', 'left');
+      drawAgriFittedText(ctx, f.gender, valX, 542, topMaxW, 52, '600', '#111827', 'left');
+      drawAgriFittedText(ctx, f.dob, valX, 628, qrSafeMaxW, 52, '600', '#111827', 'left');
+      drawAgriFittedText(ctx, f.caste, valX, 712, qrSafeMaxW, 52, '600', '#111827', 'left');
+      drawAgriFittedText(ctx, f.area, valX, 798, qrSafeMaxW, 52, '600', '#111827', 'left');
+      drawAgriFittedText(ctx, f.mobile, valX, 880, qrSafeMaxW, 52, '600', '#111827', 'left');
+      drawAgriFittedText(ctx, formatAadhaarGrouped(f.aadhaar), valX, 960, qrSafeMaxW, 50, '600', '#111827', 'left');
 
-      // 4. Farmer ID value (bold dark green matching template "Farmer ID :")
+      // 4. Farmer ID value (exact 82px bold dark green matching height & thickness of template "Farmer ID :")
       const farmerId = String(f.farmerId || '').trim();
       if (farmerId) {
-        drawAgriFittedText(ctx, farmerId, 848, 1043, hasQr ? 660 : 1080, 64, '900', '#0b5d2b', 'left', 'Arial Black, Arial, sans-serif');
+        drawAgriFittedText(ctx, farmerId, 845, 1043, hasQr ? 655 : 1080, 82, '900', '#0b5d2b', 'left', 'Arial Black, Arial, sans-serif');
       }
 
-      // 5. Crisp QR Code (bottom-right, Farmer ID alone by default)
+      // 5. Crisp QR Code (bottom-right, aligned cleanly from DOB down to Farmer ID like original card!)
       const qrText = String(f.qr || farmerId || '').trim();
       if (qrText && global.OfflineQR) {
-        const qx = 1528, qy = 594, qSize = 404;
+        const qx = 1520, qy = 636, qSize = 422;
         const pad = 16;
         ctx.save();
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(qx, qy, qSize, qSize);
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 3.5;
         ctx.strokeRect(qx, qy, qSize, qSize);
         const qrCanvas = document.createElement('canvas');
         global.OfflineQR.renderToCanvas(qrText, qrCanvas, qSize - pad * 2, 1);
@@ -2980,15 +2989,22 @@
       return;
     }
 
-    // BACK SIDE: Address + 6-Column Black-Bordered Land Ownership Table (Option 2)
+    // BACK SIDE: Address (50px clear text matching original!) + Bold 6-Column Land Ownership Table
     const addrRaw = String(f.address || '').replace(/\s+,/g, ',').replace(/\s+/g, ' ').trim();
+    let addrLinesCount = 1;
     if (addrRaw) {
       ctx.save();
-      ctx.fillStyle = '#111827';
-      ctx.font = '600 35px Calibri, Arial, "NotoSansTamilCard", "Nirmala UI", sans-serif';
+      ctx.fillStyle = '#1f2937';
+      const maxAddrW = 1715;
+      let addrFontPx = 48;
+      ctx.font = `600 ${addrFontPx}px Calibri, Arial, "NotoSansTamilCard", "Nirmala UI", sans-serif`;
+      // If text fits on 1 line at 44..48px, keep it crisp single line like original; otherwise wrap cleanly to 2 lines!
+      if (ctx.measureText(addrRaw).width > maxAddrW && ctx.measureText(addrRaw).width <= maxAddrW * 1.15) {
+        addrFontPx = Math.max(42, Math.floor(addrFontPx * (maxAddrW / ctx.measureText(addrRaw).width)));
+        ctx.font = `600 ${addrFontPx}px Calibri, Arial, "NotoSansTamilCard", "Nirmala UI", sans-serif`;
+      }
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      const maxAddrW = 1660;
       const words = addrRaw.split(' ');
       const lines = [];
       let cur = '';
@@ -3002,44 +3018,44 @@
         }
       }
       if (cur) lines.push(cur);
+      addrLinesCount = Math.min(2, lines.length);
       lines.slice(0, 2).forEach((ln, idx) => {
-        ctx.fillText(ln, 182, 372 + idx * 42);
+        ctx.fillText(ln, 182, 368 + idx * (addrFontPx + 6));
       });
       ctx.restore();
     }
 
-    // 6-Column Land Ownership Table (District | Tehsil | Village | Khata | Survey | Area)
+    // 6-Column Land Ownership Table matched to original card: x=152..1874 (w=1722), bold 8px outer + 5.5px inner black grid!
     const rows = Array.isArray(f.landRows) && f.landRows.length > 0
       ? f.landRows
       : [{ district: '-', tehsil: '-', village: '-', khata: '-', survey: '-', area: '-' }];
 
-    const tx = 182;
-    const ty = (addrRaw && addrRaw.length > 72) ? 476 : 458;
-    const tw = 1660;
-    const maxTableH = 1072 - ty;
-    const totalRows = rows.length + 1;
-    const headerH = Math.min(72, Math.max(52, Math.floor(maxTableH / Math.max(4, totalRows))));
-    const dataRowH = Math.min(68, Math.max(42, Math.floor((maxTableH - headerH) / Math.max(1, rows.length))));
+    const tx = 152;
+    const ty = addrLinesCount >= 2 ? 498 : 482;
+    const tw = 1722;
+    const maxTableH = 1054 - ty;
+    const headerH = Math.min(92, Math.max(66, Math.floor(maxTableH / Math.max(5.5, rows.length + 1))));
+    const dataRowH = Math.min(88, Math.max(52, Math.floor((maxTableH - headerH) / Math.max(1, rows.length))));
     const th = headerH + dataRowH * rows.length;
 
-    const colPcts = [0.16, 0.16, 0.22, 0.15, 0.16, 0.15];
+    const colPcts = [0.16, 0.16, 0.23, 0.145, 0.165, 0.14];
     const colXs = [tx];
     for (let i = 0; i < colPcts.length; i++) {
       colXs.push(i === colPcts.length - 1 ? (tx + tw) : Math.round(colXs[i] + tw * colPcts[i]));
     }
 
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     ctx.fillRect(tx, ty, tw, th);
 
     const headers = ['District', 'Tehsil', 'Village', 'Khata', 'Survey', 'Area'];
-    const hdrFont = Math.min(36, Math.max(24, Math.round(headerH * 0.52)));
+    const hdrFont = Math.min(48, Math.max(30, Math.round(headerH * 0.54)));
     for (let c = 0; c < headers.length; c++) {
       const cw = colXs[c + 1] - colXs[c];
-      drawAgriFittedText(ctx, headers[c], colXs[c] + cw / 2, ty + headerH / 2 + 1, cw - 16, hdrFont, '800', '#000000', 'center');
+      drawAgriFittedText(ctx, headers[c], colXs[c] + cw / 2, ty + headerH / 2 + 2, cw - 18, hdrFont, '800', '#000000', 'center');
     }
 
-    const cellFont = Math.min(32, Math.max(20, Math.round(dataRowH * 0.48)));
+    const cellFont = Math.min(44, Math.max(26, Math.round(dataRowH * 0.50)));
     rows.forEach((r, rIdx) => {
       const ry = ty + headerH + rIdx * dataRowH;
       const vals = [
@@ -3052,12 +3068,13 @@
       ];
       for (let c = 0; c < 6; c++) {
         const cw = colXs[c + 1] - colXs[c];
-        drawAgriFittedText(ctx, vals[c], colXs[c] + cw / 2, ry + dataRowH / 2 + 1, cw - 14, cellFont, '600', '#111827', 'center');
+        drawAgriFittedText(ctx, vals[c], colXs[c] + cw / 2, ry + dataRowH / 2 + 2, cw - 16, cellFont, '600', '#111827', 'center');
       }
     });
 
+    // Bold crisp black grid lines + thick outer border (matches original sample card!)
     ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.moveTo(tx, ty + headerH); ctx.lineTo(tx + tw, ty + headerH);
     for (let r = 1; r < rows.length; r++) {
@@ -3069,7 +3086,7 @@
     }
     ctx.stroke();
 
-    ctx.lineWidth = 7;
+    ctx.lineWidth = 9;
     ctx.strokeRect(tx, ty, tw, th);
     ctx.restore();
   }
