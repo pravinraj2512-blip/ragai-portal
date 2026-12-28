@@ -5675,6 +5675,8 @@ function sendSmartCardToIdPrintStudio() {
   // Since Smart Card already has clean studio brightness/contrast, set default card sliders to 0% / 0% and disable face-zone boost
   if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
   if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 0;
+  if (document.getElementById('idCardColorSlider')) document.getElementById('idCardColorSlider').value = 100;
+  if (document.getElementById('idCardBlackTextSlider')) document.getElementById('idCardBlackTextSlider').value = 0;
   if (document.getElementById('chkIdPhotoZoneEnable')) document.getElementById('chkIdPhotoZoneEnable').checked = false;
 
   // Switch active workspace to ID Card Print Studio (id: 'id-card-print-studio')
@@ -6923,6 +6925,8 @@ function sendAgriStackToIdPrintStudio() {
 
   if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
   if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 0;
+  if (document.getElementById('idCardColorSlider')) document.getElementById('idCardColorSlider').value = 100;
+  if (document.getElementById('idCardBlackTextSlider')) document.getElementById('idCardBlackTextSlider').value = 0;
   if (document.getElementById('chkIdPhotoZoneEnable')) document.getElementById('chkIdPhotoZoneEnable').checked = false;
 
   const idApp = portalSettings.apps.find(a => a.id === 'id-card-print-studio' || a.type === 'builtin-idcard-studio');
@@ -11204,11 +11208,20 @@ function onToggleIdPhotoZoneOptional(isChecked) {
 function resetIdCardEnhancements() {
   document.getElementById('idCardBrightSlider').value = 0;
   document.getElementById('idCardContrastSlider').value = 10;
+  if (document.getElementById('idCardColorSlider')) {
+    document.getElementById('idCardColorSlider').value = 100;
+  }
+  if (document.getElementById('idCardBlackTextSlider')) {
+    document.getElementById('idCardBlackTextSlider').value = 0;
+  }
   if (document.getElementById('idPhotoZoneBrightSlider')) {
     document.getElementById('idPhotoZoneBrightSlider').value = 25;
   }
   if (document.getElementById('idPhotoZoneContrastSlider')) {
     document.getElementById('idPhotoZoneContrastSlider').value = 15;
+  }
+  if (document.getElementById('idPhotoZoneColorSlider')) {
+    document.getElementById('idPhotoZoneColorSlider').value = 100;
   }
   // Keep Optional Photo Brightening OFF by default when resetting!
   resetIdPhotoZoneForNewCard();
@@ -11238,20 +11251,27 @@ function onIdCuttingMarksToggle() {
 function onIdPhotoZoneSliderInput() {
   const pb = parseInt(document.getElementById('idPhotoZoneBrightSlider')?.value || '25', 10);
   const pc = parseInt(document.getElementById('idPhotoZoneContrastSlider')?.value || '15', 10);
+  const ps = parseInt(document.getElementById('idPhotoZoneColorSlider')?.value || '100', 10);
   const lblB = document.getElementById('lblIdPhotoBrightVal');
   const lblC = document.getElementById('lblIdPhotoContrastVal');
+  const lblS = document.getElementById('lblIdPhotoColorVal');
   if (lblB) lblB.textContent = pb >= 0 ? `+${pb}%` : `${pb}%`;
   if (lblC) lblC.textContent = pc >= 0 ? `+${pc}%` : `${pc}%`;
+  if (lblS) lblS.textContent = `${ps}%`;
 
   // Sync modal sliders if open
   const mB = document.getElementById('idModalPhotoBrightSlider');
   const mC = document.getElementById('idModalPhotoContrastSlider');
+  const mS = document.getElementById('idModalPhotoColorSlider');
   const mlB = document.getElementById('lblModalPhotoBrightVal');
   const mlC = document.getElementById('lblModalPhotoContrastVal');
+  const mlS = document.getElementById('lblModalPhotoColorVal');
   if (mB) mB.value = pb;
   if (mC) mC.value = pc;
+  if (mS) mS.value = ps;
   if (mlB) mlB.textContent = pb >= 0 ? `+${pb}%` : `${pb}%`;
   if (mlC) mlC.textContent = pc >= 0 ? `+${pc}%` : `${pc}%`;
+  if (mlS) mlS.textContent = `${ps}%`;
 
   refreshIdCardStudioPreview();
   renderIdPhotoZoneEditorCanvas();
@@ -11260,16 +11280,20 @@ function onIdPhotoZoneSliderInput() {
 function onIdModalPhotoZoneSliderInput() {
   const pb = parseInt(document.getElementById('idModalPhotoBrightSlider')?.value || '25', 10);
   const pc = parseInt(document.getElementById('idModalPhotoContrastSlider')?.value || '15', 10);
+  const ps = parseInt(document.getElementById('idModalPhotoColorSlider')?.value || '100', 10);
   const mainB = document.getElementById('idPhotoZoneBrightSlider');
   const mainC = document.getElementById('idPhotoZoneContrastSlider');
+  const mainS = document.getElementById('idPhotoZoneColorSlider');
   if (mainB) mainB.value = pb;
   if (mainC) mainC.value = pc;
+  if (mainS) mainS.value = ps;
   onIdPhotoZoneSliderInput();
 }
 
 function resetIdPhotoZoneSliders() {
   if (document.getElementById('idModalPhotoBrightSlider')) document.getElementById('idModalPhotoBrightSlider').value = 25;
   if (document.getElementById('idModalPhotoContrastSlider')) document.getElementById('idModalPhotoContrastSlider').value = 15;
+  if (document.getElementById('idModalPhotoColorSlider')) document.getElementById('idModalPhotoColorSlider').value = 100;
   onIdModalPhotoZoneSliderInput();
 }
 
@@ -11988,20 +12012,23 @@ function buildUprightIdCardCanvas(side, opts = {}) {
 
   const brightVal = parseInt(document.getElementById('idCardBrightSlider')?.value || '0', 10);
   const contrastVal = parseInt(document.getElementById('idCardContrastSlider')?.value || '10', 10);
+  const colorVal = parseInt(document.getElementById('idCardColorSlider')?.value || '100', 10);
+  const blackTextVal = parseInt(document.getElementById('idCardBlackTextSlider')?.value || '0', 10);
   const bMult = 1 + brightVal / 100;
   const cMult = 1 + contrastVal / 100;
+  const sMult = Math.max(0.2, colorVal / 100);
 
   const rawOriented = document.createElement('canvas');
   rawOriented.width = cardW;
   rawOriented.height = cardH;
-  const rCtx = rawOriented.getContext('2d');
+  const rCtx = rawOriented.getContext('2d', { willReadFrequently: true });
   rCtx.imageSmoothingEnabled = true;
   rCtx.imageSmoothingQuality = 'high';
   rCtx.fillStyle = '#ffffff';
   rCtx.fillRect(0, 0, cardW, cardH);
 
   rCtx.save();
-  rCtx.filter = `brightness(${bMult.toFixed(2)}) contrast(${cMult.toFixed(2)})`;
+  rCtx.filter = `brightness(${bMult.toFixed(2)}) contrast(${cMult.toFixed(2)}) saturate(${sMult.toFixed(2)})`;
   rCtx.translate(cardW / 2, cardH / 2);
   rCtx.rotate((rot * Math.PI) / 180);
   if (rot === 90 || rot === 270) {
@@ -12011,20 +12038,33 @@ function buildUprightIdCardCanvas(side, opts = {}) {
   }
   rCtx.restore();
 
-  // OPTIONAL SELECTIVE PHOTO PLACE ALONE BRIGHTNESS & CONTRAST BOOST (ONLY when user checked box AND marked exact photo!)
+  // OPTIONAL SELECTIVE PHOTO PLACE ALONE BRIGHTNESS, CONTRAST & COLOUR BOOST (ONLY when user checked box AND marked exact photo!)
   const photoZoneEnabled = Boolean(document.getElementById('chkIdPhotoZoneEnable')?.checked && idCardStudioState.photoZoneNorm);
   const photoBrightVal = parseInt(document.getElementById('idPhotoZoneBrightSlider')?.value || '0', 10);
   const photoContrastVal = parseInt(document.getElementById('idPhotoZoneContrastSlider')?.value || '0', 10);
+  const photoColorVal = parseInt(document.getElementById('idPhotoZoneColorSlider')?.value || '100', 10);
 
-  if (side === 'front' && photoZoneEnabled && (photoBrightVal !== 0 || photoContrastVal !== 0)) {
+  let photoExcludeRect = null;
+  if (side === 'front' && photoZoneEnabled) {
     const pz = idCardStudioState.photoZoneNorm;
-    const zx = Math.max(0, Math.round(pz.x * cardW));
-    const zy = Math.max(0, Math.round(pz.y * cardH));
-    const zw = Math.max(10, Math.min(cardW - zx, Math.round(pz.w * cardW)));
-    const zh = Math.max(10, Math.min(cardH - zy, Math.round(pz.h * cardH)));
+    photoExcludeRect = {
+      x: Math.max(0, Math.round(pz.x * cardW)),
+      y: Math.max(0, Math.round(pz.y * cardH)),
+      w: Math.max(10, Math.min(cardW, Math.round(pz.w * cardW))),
+      h: Math.max(10, Math.min(cardH, Math.round(pz.h * cardH)))
+    };
+  }
 
+  // OPTIONAL BLACK LETTER DARKNESS BOOST (Selectively darkens neutral grey/black letters while preserving coloured backgrounds & marked photo!)
+  if (blackTextVal > 0) {
+    applyIdCardBlackLetterDarkness(rCtx, cardW, cardH, blackTextVal, photoExcludeRect);
+  }
+
+  if (photoExcludeRect && (photoBrightVal !== 0 || photoContrastVal !== 0 || photoColorVal !== 100)) {
+    const { x: zx, y: zy, w: zw, h: zh } = photoExcludeRect;
     const totalB = Math.max(0.2, bMult * (1 + photoBrightVal / 100));
     const totalC = Math.max(0.2, cMult * (1 + photoContrastVal / 100));
+    const totalS = Math.max(0.2, sMult * (photoColorVal / 100));
 
     rCtx.save();
     rCtx.beginPath();
@@ -12032,7 +12072,7 @@ function buildUprightIdCardCanvas(side, opts = {}) {
     rCtx.clip();
     rCtx.fillStyle = '#ffffff';
     rCtx.fillRect(zx, zy, zw, zh);
-    rCtx.filter = `brightness(${totalB.toFixed(2)}) contrast(${totalC.toFixed(2)})`;
+    rCtx.filter = `brightness(${totalB.toFixed(2)}) contrast(${totalC.toFixed(2)}) saturate(${totalS.toFixed(2)})`;
     rCtx.translate(cardW / 2, cardH / 2);
     rCtx.rotate((rot * Math.PI) / 180);
     if (rot === 90 || rot === 270) {
@@ -12462,6 +12502,51 @@ function bindIdTextOverlayCanvasEvents() {
  *  - BACK (Double-Sided Flip): -90° counter-clockwise (Top on Left -> aligns upright with Front after Left<->Right paper flip!)
  *  - BACK (Single Sheet Top+Bottom): +90° clockwise (matches Front reading direction cleanly before scissor cut!)
  */
+function applyIdCardBlackLetterDarkness(ctx, w, h, darkPct, excludeRect) {
+  const pct = Math.max(0, Math.min(100, Number(darkPct) || 0));
+  if (pct <= 0) return;
+  const strength = pct / 100;
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const hasEx = Boolean(excludeRect && excludeRect.w > 0 && excludeRect.h > 0);
+  const ex0 = hasEx ? excludeRect.x : -1;
+  const ey0 = hasEx ? excludeRect.y : -1;
+  const ex1 = hasEx ? (excludeRect.x + excludeRect.w) : -1;
+  const ey1 = hasEx ? (excludeRect.y + excludeRect.h) : -1;
+
+  for (let y = 0; y < h; y++) {
+    const inExY = hasEx && y >= ey0 && y < ey1;
+    const rowOff = y * w;
+    for (let x = 0; x < w; x++) {
+      if (inExY && x >= ex0 && x < ex1) continue;
+      const o = (rowOff + x) << 2;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      // Fast reject light card backgrounds and strongly colored logos/emblems/skin tones
+      const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      const chroma = mx - mn;
+      if (chroma >= 48) continue;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum >= 192) continue;
+
+      const neutralW = chroma <= 22 ? 1.0 : (48 - chroma) / 26.0;
+      const inkW = lum <= 135 ? 1.0 : (192 - lum) / 57.0;
+      const weight = neutralW * inkW * strength;
+      const factor = 1 - weight * 0.90;
+      // Pull faded dark/grey letters cleanly toward crisp neutral jet-black ink
+      const nr = r * factor;
+      const ng = g * factor;
+      const nb = b * factor;
+      const nl = lum * factor;
+      const desat = weight * 0.55;
+      d[o]     = Math.round(nr * (1 - desat) + nl * desat);
+      d[o + 1] = Math.round(ng * (1 - desat) + nl * desat);
+      d[o + 2] = Math.round(nb * (1 - desat) + nl * desat);
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+}
+
 function buildSingleCr80CardTile(side, opts = {}) {
   const upright = buildUprightIdCardCanvas(side);
   if (idCardStudioState.cardOrientation !== 'portrait') {
@@ -13049,10 +13134,16 @@ function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirr
 function refreshIdCardStudioPreview() {
   const brightVal = parseInt(document.getElementById('idCardBrightSlider')?.value || '0', 10);
   const contrastVal = parseInt(document.getElementById('idCardContrastSlider')?.value || '10', 10);
+  const colorVal = parseInt(document.getElementById('idCardColorSlider')?.value || '100', 10);
+  const blackTextVal = parseInt(document.getElementById('idCardBlackTextSlider')?.value || '0', 10);
   const bLbl = document.getElementById('lblIdBrightVal');
   const cLbl = document.getElementById('lblIdContrastVal');
+  const sLbl = document.getElementById('lblIdColorVal');
+  const kLbl = document.getElementById('lblIdBlackTextVal');
   if (bLbl) bLbl.textContent = (brightVal >= 0 ? `+${brightVal}%` : `${brightVal}%`);
   if (cLbl) cLbl.textContent = (contrastVal >= 0 ? `+${contrastVal}%` : `${contrastVal}%`);
+  if (sLbl) sLbl.textContent = `${colorVal}%`;
+  if (kLbl) kLbl.textContent = `${blackTextVal}%`;
 
   const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_portrait';
   const slotsModeNow = document.getElementById('idDoubleSidedSlots')?.value || '1_centered';

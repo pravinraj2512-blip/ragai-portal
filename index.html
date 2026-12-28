@@ -2549,18 +2549,18 @@
           </div>
         </div>
 
-        <!-- STEP 3: FULL CARD & OPTIONAL PHOTO-ONLY BRIGHTNESS / CONTRAST -->
+        <!-- STEP 3: FULL CARD & OPTIONAL PHOTO-ONLY BRIGHTNESS / CONTRAST / COLOUR / BLACK LETTER DARKNESS -->
         <div
           style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:10px 12px; margin-bottom:12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <strong style="font-size:12px; color:#0f172a;">3. ✨ Brightness &amp; Contrast</strong>
+            <strong style="font-size:12px; color:#0f172a;">3. ✨ Brightness, Contrast, Colour &amp; Black Text</strong>
             <button type="button" class="q-btn" onclick="resetIdCardEnhancements()">↺ Reset</button>
           </div>
           <input type="hidden" id="idCardBorderMode" value="none">
           <input type="checkbox" id="chkIdMirrorPrint" style="display:none;">
 
           <!-- Whole Card Sliders -->
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:6px;">
             <div>
               <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700;">
                 <span>☀️ Full Card Brightness</span>
@@ -2579,14 +2579,34 @@
             </div>
           </div>
 
-          <!-- OPTIONAL Selective Face / Photo Area Alone Brightness & Contrast (OFF BY DEFAULT!) -->
+          <!-- Full Card Colour & Black Letter Darkness Sliders -->
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:8px;">
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700;">
+                <span>🎨 Card / Photo Colour</span>
+                <span id="lblIdColorVal" style="color:#db2777;">100%</span>
+              </div>
+              <input type="range" id="idCardColorSlider" min="50" max="180" step="2" value="100" style="width:100%;"
+                oninput="refreshIdCardStudioPreview()">
+            </div>
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700;">
+                <span>🖤 Black Letter Darkness</span>
+                <span id="lblIdBlackTextVal" style="color:#0f172a;">0%</span>
+              </div>
+              <input type="range" id="idCardBlackTextSlider" min="0" max="100" step="5" value="0" style="width:100%;"
+                oninput="refreshIdCardStudioPreview()">
+            </div>
+          </div>
+
+          <!-- OPTIONAL Selective Face / Photo Area Alone Brightness, Contrast & Colour (OFF BY DEFAULT!) -->
           <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:9px; padding:8px 10px;">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
               <label
                 style="font-size:11.5px; font-weight:800; color:#92400e; display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
                 <input type="checkbox" id="chkIdPhotoZoneEnable" onchange="onToggleIdPhotoZoneOptional(this.checked)"
                   style="width:15px; height:15px;">
-                <span>🧑 Brighten Photo / Face Area Only (Optional)</span>
+                <span>🧑 Enhance Photo / Face Area Only (Optional)</span>
               </label>
               <button type="button" id="btnIdRemarkPhotoPlace" class="q-btn size-btn"
                 style="display:none; background:#fef3c7; border-color:#f59e0b; color:#b45309; font-weight:800;"
@@ -2595,7 +2615,7 @@
               </button>
             </div>
             <div id="idPhotoZoneSlidersWrap" style="display:none; margin-top:7px; padding-top:7px; border-top:1px dashed #fcd34d;">
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:6px;">
                 <div>
                   <div
                     style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
@@ -2614,6 +2634,15 @@
                   <input type="range" id="idPhotoZoneContrastSlider" min="-40" max="100" value="15" style="width:100%;"
                     oninput="onIdPhotoZoneSliderInput()">
                 </div>
+              </div>
+              <div>
+                <div
+                  style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
+                  <span>🎨 Photo Colour (Face / Photo Only)</span>
+                  <span id="lblIdPhotoColorVal" style="color:#db2777;">100%</span>
+                </div>
+                <input type="range" id="idPhotoZoneColorSlider" min="50" max="180" step="2" value="100" style="width:100%;"
+                  oninput="onIdPhotoZoneSliderInput()">
               </div>
             </div>
           </div>
@@ -3294,6 +3323,16 @@
                 <span id="lblModalPhotoContrastVal">+15%</span>
               </div>
               <input type="range" id="idModalPhotoContrastSlider" min="-40" max="100" value="15" style="width:100%;"
+                oninput="onIdModalPhotoZoneSliderInput()">
+            </div>
+
+            <div>
+              <div
+                style="display:flex; justify-content:space-between; font-size:12px; font-weight:800; color:#db2777; margin-bottom:4px;">
+                <span>🎨 Photo Colour</span>
+                <span id="lblModalPhotoColorVal">100%</span>
+              </div>
+              <input type="range" id="idModalPhotoColorSlider" min="50" max="180" step="2" value="100" style="width:100%;"
                 oninput="onIdModalPhotoZoneSliderInput()">
             </div>
 
@@ -4195,7 +4234,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=124"></script>
+  <script src="./portal-main.js?v=125"></script>
 </body>
 
 </html>
