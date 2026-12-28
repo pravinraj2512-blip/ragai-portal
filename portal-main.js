@@ -5865,19 +5865,16 @@ function detectAgriDarkSectionBars(canvas) {
   return bars;
 }
 
-function extractAgriPhotoFromPage1Canvas(canvas, bar0Y, formX0, formX1) {
+function extractAgriPhotoFromRegion(canvas, rx0, ry0, rx1, ry1) {
   const w = canvas.width, h = canvas.height;
+  const x0 = Math.max(0, Math.floor(rx0)), x1 = Math.min(w - 1, Math.ceil(rx1));
+  const y0 = Math.max(0, Math.floor(ry0)), y1 = Math.min(h - 1, Math.ceil(ry1));
+  const rw = x1 - x0, rh = y1 - y0;
+  if (rw < 30 || rh < 30) return null;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const fx0 = (typeof formX0 === 'number' && formX0 >= 0) ? formX0 : Math.floor(w * 0.14);
-  const fx1 = (typeof formX1 === 'number' && formX1 > fx0 + 100) ? formX1 : Math.floor(w * 0.86);
-  const formW = fx1 - fx0;
-  const rx0 = Math.max(0, Math.floor(fx1 - formW * 0.18));
-  const rx1 = Math.min(w - 1, Math.ceil(fx1 + 12));
-  const ry0 = Math.floor(h * 0.09), ry1 = Math.max(ry0 + 40, Math.min(h - 10, (bar0Y || Math.floor(h * 0.24)) - 5));
-  const rw = rx1 - rx0, rh = ry1 - ry0;
-  const d = ctx.getImageData(rx0, ry0, rw, rh).data;
+  const d = ctx.getImageData(x0, y0, rw, rh).data;
 
-  // Locate contiguous dense non-white vertical block (below "Farmer Photograph" text; tolerant of white shirts/collars!)
+  // Locate contiguous dense non-white vertical block (tolerant of white shirts/collars!)
   const denseY = [];
   for (let y = 0; y < rh; y++) {
     let nonW = 0;
@@ -5894,11 +5891,11 @@ function extractAgriPhotoFromPage1Canvas(canvas, bar0Y, formX0, formX1) {
     for (let i = 1; i < denseY.length; i++) {
       if (denseY[i] - p <= 6) p = denseY[i];
       else {
-        if (p - s > h * 0.045) segs.push([s, p]);
+        if (p - s > h * 0.04) segs.push([s, p]);
         s = p = denseY[i];
       }
     }
-    if (p - s > h * 0.045) segs.push([s, p]);
+    if (p - s > h * 0.04) segs.push([s, p]);
   }
   if (!segs.length) return null;
   const [sy0, sy1] = segs[segs.length - 1];
@@ -5921,8 +5918,43 @@ function extractAgriPhotoFromPage1Canvas(canvas, bar0Y, formX0, formX1) {
   const out = document.createElement('canvas');
   out.width = cw;
   out.height = ch;
-  out.getContext('2d').drawImage(canvas, rx0 + minX, ry0 + sy0, cw, ch, 0, 0, cw, ch);
+  out.getContext('2d').drawImage(canvas, x0 + minX, y0 + sy0, cw, ch, 0, 0, cw, ch);
   return out.toDataURL('image/png');
+}
+
+function extractAgriPhotoFromPage1Canvas(canvas, bar0Y, formX0, formX1) {
+  const w = canvas.width, h = canvas.height;
+  const fx0 = (typeof formX0 === 'number' && formX0 >= 0) ? formX0 : Math.floor(w * 0.14);
+  const fx1 = (typeof formX1 === 'number' && formX1 > fx0 + 100) ? formX1 : Math.floor(w * 0.86);
+  const formW = fx1 - fx0;
+  const rx0 = Math.max(0, Math.floor(fx1 - formW * 0.18));
+  const rx1 = Math.min(w - 1, Math.ceil(fx1 + 12));
+  const ry0 = Math.floor(h * 0.09);
+  const ry1 = Math.max(ry0 + 40, Math.min(h - 10, (bar0Y || Math.floor(h * 0.24)) - 5));
+  return extractAgriPhotoFromRegion(canvas, rx0, ry0, rx1, ry1);
+}
+
+function extractAgriPhotoByLabel(canvas, p1Words, bars) {
+  if (!Array.isArray(p1Words) || !p1Words.length) return null;
+  const w = canvas.width, h = canvas.height;
+  const photoWord = p1Words.find(wd => /Photograph|Photo/i.test(wd.text) && wd.y0 < h * 0.35);
+  if (!photoWord) return null;
+  // Find optional "Farmer" word immediately left of "Photograph" on same line to span the full label width
+  const leftWord = p1Words.find(wd =>
+    /Farmer/i.test(wd.text) &&
+    Math.abs(wd.y0 - photoWord.y0) < 25 &&
+    wd.x1 < photoWord.x0 + 10 &&
+    (photoWord.x0 - wd.x1) < 60
+  );
+  const lx0 = leftWord ? leftWord.x0 : photoWord.x0;
+  const lx1 = photoWord.x1;
+  const lw = Math.max(80, lx1 - lx0);
+  const nextBar = (bars || []).find(b => b.y0 > photoWord.y1 + 25);
+  const ry0 = photoWord.y1 + 2;
+  const ry1 = nextBar ? Math.max(ry0 + 40, nextBar.y0 - 4) : Math.min(h - 10, Math.round(photoWord.y1 + h * 0.22));
+  const rx0 = Math.max(0, Math.floor(lx0 - lw * 0.25));
+  const rx1 = Math.min(w - 1, Math.ceil(lx1 + lw * 0.25));
+  return extractAgriPhotoFromRegion(canvas, rx0, ry0, rx1, ry1);
 }
 
 function cropCanvasCleanForOcr(srcCanvas, xPct, yPct, wPct, hPct, upscale = 1.6) {
@@ -6083,28 +6115,99 @@ async function handleAgriStackPdfUpload(inputEl) {
     const p2Canvas = pdfDoc.numPages >= 2 ? await renderPdfPageToCanvas(2, 2.6) : null;
     const W1 = p1Canvas.width, H1 = p1Canvas.height;
 
-    // 1. Detect all dark section bars on Page 1 & measure exact dynamic form left/right bounds (works for narrow & full-width PDFs!)
+    // 1. Detect dark section bars (if present) & measure dynamic form left/right bounds
     const bars = detectAgriDarkSectionBars(p1Canvas);
-    const firstBar = bars[0] || { y0: Math.round(H1 * 0.22), y1: Math.round(H1 * 0.25), x0: Math.round(W1 * 0.13), x1: Math.round(W1 * 0.87) };
-    const formX0 = typeof firstBar.x0 === 'number' ? firstBar.x0 : Math.round(W1 * 0.13);
-    const formX1 = typeof firstBar.x1 === 'number' ? firstBar.x1 : Math.round(W1 * 0.87);
-    const formW = Math.max(200, formX1 - formX0);
+    const hasBars = bars.length >= 2;
+    const firstBar = bars[0] || { y0: Math.round(H1 * 0.22), y1: Math.round(H1 * 0.25), x0: Math.round(W1 * 0.03), x1: Math.round(W1 * 0.97) };
+    let formX0 = (hasBars && typeof firstBar.x0 === 'number') ? firstBar.x0 : Math.round(W1 * 0.02);
+    let formX1 = (hasBars && typeof firstBar.x1 === 'number') ? firstBar.x1 : Math.round(W1 * 0.98);
+    let formW = Math.max(200, formX1 - formX0);
 
-    const photoUrl = extractAgriPhotoFromPage1Canvas(p1Canvas, firstBar.y0, formX0, formX1);
-    if (photoUrl) {
+    // Quick initial photo preview if bars exist (will be upgraded by label-anchored photo below if needed!)
+    let photoUrl = hasBars ? extractAgriPhotoFromPage1Canvas(p1Canvas, firstBar.y0, formX0, formX1) : null;
+    const applyPhotoPreview = async (url) => {
+      if (!url) return;
       await new Promise((res) => {
         const im = new Image();
         im.onload = () => { agriPhotoImg = im; res(); };
         im.onerror = res;
-        im.src = photoUrl;
+        im.src = url;
       });
       refreshAgriStackPreviews();
-    }
+    };
+    if (photoUrl) await applyPhotoPreview(photoUrl);
 
     // 2. Load Free Browser OCR Engine (Tesseract.js@5 from jsDelivr CDN — 0 Render Bandwidth!)
     setSt('⏳ Loading Free In-Browser OCR Engine (1st time ~4s, cached forever)...');
     const Tess = await ensureAgriTesseractLoaded();
     engWorker = await Tess.createWorker('eng');
+
+    // Universal Full-Page Word-Coordinate Map on Page 1 (works on ANY margin, zoom, orientation, or section count!)
+    setSt('🔍 Scanning Page 1 labels &amp; anchors across any layout...');
+    const p1ScanScale = Math.min(1.0, 1550 / Math.max(W1, H1));
+    const p1ScanCanvas = document.createElement('canvas');
+    p1ScanCanvas.width = Math.max(320, Math.round(W1 * p1ScanScale));
+    p1ScanCanvas.height = Math.max(320, Math.round(H1 * p1ScanScale));
+    const p1ScanCtx = p1ScanCanvas.getContext('2d');
+    p1ScanCtx.fillStyle = '#ffffff';
+    p1ScanCtx.fillRect(0, 0, p1ScanCanvas.width, p1ScanCanvas.height);
+    p1ScanCtx.imageSmoothingEnabled = true;
+    p1ScanCtx.imageSmoothingQuality = 'high';
+    p1ScanCtx.drawImage(p1Canvas, 0, 0, W1, H1, 0, 0, p1ScanCanvas.width, p1ScanCanvas.height);
+
+    const p1FullRes = await engWorker.recognize(p1ScanCanvas, {}, { blocks: true });
+    const p1FullText = (p1FullRes && p1FullRes.data && p1FullRes.data.text) ? p1FullRes.data.text : '';
+    const sxBack = W1 / p1ScanCanvas.width;
+    const syBack = H1 / p1ScanCanvas.height;
+    const p1Words = [];
+    for (const blk of ((p1FullRes && p1FullRes.data && p1FullRes.data.blocks) || [])) {
+      for (const para of (blk.paragraphs || [])) {
+        for (const ln of (para.lines || [])) {
+          for (const wd of (ln.words || [])) {
+            if (!wd || !wd.text || !wd.bbox) continue;
+            p1Words.push({
+              text: String(wd.text).trim(),
+              x0: Math.round(wd.bbox.x0 * sxBack),
+              y0: Math.round(wd.bbox.y0 * syBack),
+              x1: Math.round(wd.bbox.x1 * sxBack),
+              y1: Math.round(wd.bbox.y1 * syBack)
+            });
+          }
+        }
+      }
+    }
+
+    // Refine photo using exact "Farmer Photograph" label anchor (handles portrait/zoomed/shifted PDFs!)
+    const labelPhotoUrl = extractAgriPhotoByLabel(p1Canvas, p1Words, bars);
+    if (labelPhotoUrl) {
+      photoUrl = labelPhotoUrl;
+      await applyPhotoPreview(photoUrl);
+    }
+
+    // Helper: find a multi-word phrase on the same horizontal line in p1Words
+    const findPhraseAnchor = (regexList, yMin = 0, yMax = H1) => {
+      for (let i = 0; i < p1Words.length; i++) {
+        const w0 = p1Words[i];
+        if (w0.y0 < yMin || w0.y0 > yMax) continue;
+        if (!regexList[0].test(w0.text)) continue;
+        let ok = true, last = w0, x1 = w0.x1, y0 = w0.y0, y1 = w0.y1;
+        for (let k = 1; k < regexList.length; k++) {
+          const next = p1Words.slice(i + 1, i + 7).find(w =>
+            regexList[k].test(w.text) &&
+            Math.abs(w.y0 - last.y0) < 28 &&
+            w.x0 >= last.x0 - 10 &&
+            (w.x0 - last.x1) < 120
+          );
+          if (!next) { ok = false; break; }
+          last = next;
+          if (next.x1 > x1) x1 = next.x1;
+          if (next.y0 < y0) y0 = next.y0;
+          if (next.y1 > y1) y1 = next.y1;
+        }
+        if (ok) return { x0: w0.x0, y0, x1, y1 };
+      }
+      return null;
+    };
 
     const ocrCrop = async (worker, canvas, x0, y0, w, h, upscale = 1.6, pad = 10) => {
       const cw = Math.max(8, Math.round(w));
@@ -6236,18 +6339,71 @@ async function handleAgriStackPdfUpload(inputEl) {
     const residSec = findSec(/Residential/i, residFallbackIdx);
     const landSec = findSec(/Land\s*Owner/i, sections.length >= 1 ? sections.length - 1 : -1);
 
-    // Top-left block (Enrollment No & Farmer ID) using dynamic formX0!
+    // Top-left block (Farmer ID): prefer exact "Farmer ID" word anchor, fallback to bar-relative top-left crop
     const cropX0 = Math.max(0, formX0 - 6);
     const cropFullW = Math.min(W1 - cropX0, formW + 12);
-    const topLeftTxt = await ocrCrop(engWorker, p1Canvas, cropX0, H1 * 0.08, Math.round(formW * 0.48), Math.max(40, farmerSec.bar.y0 - H1 * 0.08), 1.8);
-    // Farmer Details block
-    const farmerDetTxt = await ocrCrop(engWorker, p1Canvas, cropX0, farmerSec.bar.y1 + 2, cropFullW, Math.max(40, farmerSec.nextY0 - farmerSec.bar.y1 - 4), 1.7);
-    // Contact Details block
-    const contactTxt = await ocrCrop(engWorker, p1Canvas, cropX0, contactSec.bar.y1 + 2, cropFullW, Math.max(30, contactSec.nextY0 - contactSec.bar.y1 - 4), 1.8);
+    const fidAnchor = findPhraseAnchor([/Farmer/i, /^ID:?$/i], 0, H1 * 0.45);
+    const topLeftTxt = fidAnchor
+      ? await ocrCrop(engWorker, p1Canvas, Math.max(0, fidAnchor.x0 - 14), Math.max(0, fidAnchor.y0 - 8), Math.min(W1 - Math.max(0, fidAnchor.x0 - 14), Math.max(360, Math.round(formW * 0.36))), Math.min(H1 - fidAnchor.y0, 145), 1.9)
+      : await ocrCrop(engWorker, p1Canvas, cropX0, H1 * 0.08, Math.round(formW * 0.48), Math.max(40, farmerSec.bar.y0 - H1 * 0.08), 1.8);
 
-    // Residential Details block: detect the exact Address box and its middle vertical divider so long English addresses are never clipped!
+    // Farmer Details block: anchor from "Farmer Name" / "Gender" if dark bars are absent, else exact bar bounds
+    let farmerDetTxt = '';
+    if (hasBars && farmerSec) {
+      farmerDetTxt = await ocrCrop(engWorker, p1Canvas, cropX0, farmerSec.bar.y1 + 2, cropFullW, Math.max(40, farmerSec.nextY0 - farmerSec.bar.y1 - 4), 1.7);
+    } else {
+      const nameAnc = findPhraseAnchor([/Farmer/i, /Name/i], H1 * 0.12, H1 * 0.65);
+      const genAnc = findPhraseAnchor([/Gender/i], H1 * 0.12, H1 * 0.72);
+      if (nameAnc || genAnc) {
+        const fy0 = Math.max(0, (nameAnc ? nameAnc.y0 : genAnc.y0) - 18);
+        const fy1 = Math.min(H1, (genAnc ? genAnc.y1 : nameAnc.y1) + 95);
+        farmerDetTxt = await ocrCrop(engWorker, p1Canvas, cropX0, fy0, cropFullW, fy1 - fy0, 1.7);
+      } else {
+        farmerDetTxt = p1FullText;
+      }
+    }
+
+    // Contact Details block: anchor from "Mobile" label if dark bars absent, else exact bar bounds
+    let contactTxt = '';
+    const mobAnc = findPhraseAnchor([/Mobile/i], H1 * 0.15, H1 * 0.85);
+    if (mobAnc) {
+      contactTxt = await ocrCrop(engWorker, p1Canvas, Math.max(0, mobAnc.x0 - 12), Math.max(0, mobAnc.y0 - 12), Math.min(W1 - Math.max(0, mobAnc.x0 - 12), Math.round(formW * 0.55)), Math.max(48, (mobAnc.y1 - mobAnc.y0) + 34), 1.9);
+    } else if (hasBars && contactSec) {
+      contactTxt = await ocrCrop(engWorker, p1Canvas, cropX0, contactSec.bar.y1 + 2, cropFullW, Math.max(30, contactSec.nextY0 - contactSec.bar.y1 - 4), 1.8);
+    } else {
+      contactTxt = p1FullText;
+    }
+
+    // Residential Details / Address In English: anchor directly by "Address In English" & "Address In Local" word boxes (works with or without bars/dividers!)
     let residTxt = '';
-    if (residSec) {
+    const addrEngAnc = findPhraseAnchor([/Address/i, /In/i, /English/i], H1 * 0.20, H1 * 0.92)
+      || findPhraseAnchor([/Address/i, /English/i], H1 * 0.20, H1 * 0.92);
+    if (addrEngAnc) {
+      const addrLocAnc = findPhraseAnchor([/Address/i, /In/i, /Local/i], addrEngAnc.y0 - 30, addrEngAnc.y1 + 35)
+        || findPhraseAnchor([/Address/i, /Local/i], addrEngAnc.y0 - 30, addrEngAnc.y1 + 35);
+      const rBandStart = Math.max(0, addrEngAnc.y0 - 45);
+      const rBandEnd = Math.min(H1 - 2, addrEngAnc.y1 + 145);
+      const rHLines = detectAgriTableHorizontalLines(p1Canvas, rBandStart, rBandEnd, formX0, formX1);
+      let addrTop = Math.max(0, addrEngAnc.y0 - 10);
+      let addrBot = Math.min(H1 - 2, addrEngAnc.y1 + 88);
+      for (let i = 0; i < rHLines.length - 1; i++) {
+        if (rHLines[i] <= addrEngAnc.y0 + 12 && rHLines[i + 1] >= addrEngAnc.y1 - 8 && (rHLines[i + 1] - rHLines[i]) >= 28) {
+          addrTop = rHLines[i] + 5;
+          addrBot = rHLines[i + 1] - 4;
+          break;
+        }
+      }
+      const addrH = Math.max(24, addrBot - addrTop);
+      const addrVLines = detectAgriTableVerticalLines(p1Canvas, addrTop, addrBot, formX0, formX1);
+      const ax0 = (addrVLines.length >= 2 && addrVLines[0] < addrEngAnc.x0 + 15) ? (addrVLines[0] + 6) : Math.max(0, addrEngAnc.x0 - 10);
+      let ax1 = formX1 - 6;
+      if (addrVLines.length >= 3 && addrVLines[1] > addrEngAnc.x1 + 20) {
+        ax1 = addrVLines[1] - 4;
+      } else if (addrLocAnc && addrLocAnc.x0 > addrEngAnc.x1 + 20) {
+        ax1 = addrLocAnc.x0 - 14;
+      }
+      residTxt = await ocrCrop(engWorker, p1Canvas, ax0, addrTop, Math.max(80, ax1 - ax0), addrH, 1.85);
+    } else if (residSec) {
       const rStart = residSec.bar.y1 + 6;
       const rEnd = residSec.nextY0 - 2;
       const rHLines = detectAgriTableHorizontalLines(p1Canvas, rStart, rEnd, formX0, formX1);
@@ -6271,29 +6427,40 @@ async function handleAgriStackPdfUpload(inputEl) {
       }
     }
 
-    // Parse Farmer ID (10-14 digits after "Farmer ID" or standalone long digit line)
+    // Parse Farmer ID (10-14 digits after "Farmer ID" or standalone long digit line; full-page fallback!)
     let farmerId = '';
-    const mFid = topLeftTxt.match(/Farmer\s*ID[\s:]*\n?\s*(\d{9,14})/i);
-    if (mFid) farmerId = mFid[1];
-    else {
-      const nums = topLeftTxt.match(/\b\d{10,13}\b/g) || [];
-      if (nums.length) farmerId = nums[nums.length - 1];
-    }
+    const extractFid = (txt) => {
+      const m = String(txt || '').match(/Farmer\s*ID[\s:]*\n?\s*(\d{9,14})/i);
+      if (m) return m[1];
+      const nums = String(txt || '').match(/\b\d{10,13}\b/g) || [];
+      return nums.length ? nums[nums.length - 1] : '';
+    };
+    farmerId = extractFid(topLeftTxt) || extractFid(p1FullText);
 
-    // Parse Name, Gender, Caste, DOB from Farmer Details
+    // Parse Name, Gender, Caste, DOB from Farmer Details (with full-page fallback!)
     let engName = '', gender = 'Male', caste = '', dob = '';
-    const mName = farmerDetTxt.match(/Farmer\s*Name\s*as\s*per\s*Aadhaar\s*in\s*English\s*[:\-]?\s*([A-Za-z][A-Za-z .'\-]{1,48}?)(?=\s+Farmer'?s|\n|$)/i);
-    if (mName) engName = mName[1].replace(/\s+/g, ' ').trim();
-    const mGen = farmerDetTxt.match(/Gender\s*[:\-]?\s*(Male|Female|Transgender|Other)/i);
-    if (mGen) gender = mGen[1].charAt(0).toUpperCase() + mGen[1].slice(1).toLowerCase();
-    const mCaste = farmerDetTxt.match(/Caste\s*Category\s*[:\-]?\s*([A-Za-z0-9/\- ]{2,22}?)(?=\s+Date|\n|$)/i);
-    if (mCaste) caste = mCaste[1].trim();
-    const mDob = farmerDetTxt.match(/(\d{2}[\/\-]\d{2}[\/\-]\d{4})/);
-    if (mDob) dob = mDob[1].replace(/-/g, '/');
+    const parseFarmerMeta = (txt) => {
+      if (!engName) {
+        const mName = txt.match(/Farmer\s*Name\s*as\s*per\s*Aadhaar\s*in\s*English\s*[:\-]?\s*([A-Za-z][A-Za-z .'\-]{1,48}?)(?=\s+Farmer'?s|\n|$)/i);
+        if (mName) engName = mName[1].replace(/\s+/g, ' ').trim();
+      }
+      const mGen = txt.match(/Gender\s*[:\-]?\s*(Male|Female|Transgender|Other)/i);
+      if (mGen) gender = mGen[1].charAt(0).toUpperCase() + mGen[1].slice(1).toLowerCase();
+      if (!caste) {
+        const mCaste = txt.match(/Caste\s*Category\s*[:\-]?\s*([A-Za-z0-9/\- ]{2,22}?)(?=\s+Date|\n|$)/i);
+        if (mCaste) caste = mCaste[1].trim();
+      }
+      if (!dob) {
+        const mDob = txt.match(/(\d{2}[\/\-]\d{2}[\/\-]\d{4})/);
+        if (mDob) dob = mDob[1].replace(/-/g, '/');
+      }
+    };
+    parseFarmerMeta(farmerDetTxt);
+    if (!engName || !dob || !caste) parseFarmerMeta(p1FullText);
 
-    // Parse Mobile (10-digit Indian mobile)
+    // Parse Mobile (10-digit Indian mobile, with full-page fallback!)
     let mobile = '';
-    const mMob = contactTxt.match(/\b([6-9]\d{9})\b/);
+    const mMob = contactTxt.match(/\b([6-9]\d{9})\b/) || p1FullText.match(/Mobile\s*(?:Number|No\.?)?[\s:]*([6-9]\d{9})/i);
     if (mMob) mobile = mMob[1];
 
     // Parse Address in English (join multi-line address cleanly and strip any Local Language label)
@@ -6310,46 +6477,107 @@ async function handleAgriStackPdfUpload(inputEl) {
         .trim();
     }
 
-    // 3. Parse Land Ownership Table across Page 1 (below Land Ownership bar) AND Page 2 (top above Annexure)!
-    setSt('🌾 Reading Land Ownership Table across Page 1 &amp; Page 2...');
+    // 3. Universal Dynamic-Column Land Ownership Table Reader across Pages 1..4!
+    setSt('🌾 Reading Land Ownership Table across all pages...');
     const parsedLandRows = [];
     let tamilOwnerCropCanvas = null;
     let sharedLandVLines = null;
+    let sharedColMap = null;
+
+    // Dynamically map table columns by reading actual header cell names (works even if columns shift, reorder, or add Khata/Patta!)
+    const detectLandColMapFromHeader = async (pgCanvas, y0, y1, vLines) => {
+      const ry0 = y0 + 5, rh = Math.max(12, (y1 - 4) - ry0);
+      const colCount = vLines.length - 1;
+      const map = { district: -1, tehsil: -1, village: -1, khata: -1, sno: -1, ssno: -1, owner: -1, area: -1, totalArea: -1 };
+      let matched = 0;
+      for (let c = 0; c < colCount; c++) {
+        const cw = (vLines[c + 1] - vLines[c]) - 10;
+        if (cw < 16) continue;
+        const hTxt = (await ocrCrop(engWorker, pgCanvas, vLines[c] + 5, ry0, cw, rh, 1.7)).replace(/\s+/g, ' ').trim();
+        if (!hTxt) continue;
+        if (map.tehsil < 0 && /Sub\s*Dist|Tehsil|Taluk|Mandal|Block/i.test(hTxt)) { map.tehsil = c; matched++; }
+        else if (map.district < 0 && /\bDistrict\b/i.test(hTxt) && !/Sub/i.test(hTxt)) { map.district = c; matched++; }
+        else if (map.village < 0 && /Village|Town/i.test(hTxt)) { map.village = c; matched++; }
+        else if (map.khata < 0 && /Khata|Patta|Khewat|Khatiyan/i.test(hTxt)) { map.khata = c; matched++; }
+        else if (map.ssno < 0 && /[S5]\s*\/\s*[S5]|Sub\s*Div|Hissa/i.test(hTxt)) { map.ssno = c; matched++; }
+        else if (map.sno < 0 && (/(?:^|\b)[S5]\.?\s*No\.?|Survey|Khasra|Plot\s*No/i.test(hTxt)) && !/[S5]\s*\/\s*[S5]/i.test(hTxt)) { map.sno = c; matched++; }
+        else if (map.owner < 0 && /Owner\s*Name|Farmer\s*Name/i.test(hTxt) && !/Type|Share/i.test(hTxt)) { map.owner = c; matched++; }
+        else if (/Assigned\s*Area/i.test(hTxt)) { map.area = c; matched++; }
+        else if (map.totalArea < 0 && /Total\s*Area|Extent|Area|Hectare/i.test(hTxt)) { map.totalArea = c; matched++; }
+      }
+      if (map.area < 0 && map.totalArea >= 0) map.area = map.totalArea;
+      // Relational neighbor inference in case a very narrow header cell (like "S\nNo.") was missed by OCR
+      if (map.sno < 0 && map.ssno > 0 && map.ssno - 1 !== map.village) map.sno = map.ssno - 1;
+      if (map.ssno < 0 && map.sno >= 0 && map.owner === map.sno + 2) map.ssno = map.sno + 1;
+      if (map.district < 0 && map.tehsil > 0) map.district = map.tehsil - 1;
+      if (map.village < 0 && map.tehsil >= 0 && map.sno === map.tehsil + 2) map.village = map.tehsil + 1;
+      if (map.owner < 0 && map.ssno >= 0 && map.ssno + 1 < colCount) map.owner = map.ssno + 1;
+      return matched >= 3 ? map : null;
+    };
 
     const parseLandRowsFromPage = async (pgCanvas, yStart, yEnd, skipFirstRowAsHeader) => {
       let hLines = detectAgriTableHorizontalLines(pgCanvas, yStart, yEnd, formX0, formX1);
       if (hLines.length < 1) return 0;
 
-      // Detect column vertical lines from any valid multi-column band (header or data row), so summary boxes below never break vLines!
+      // Detect column vertical lines from any valid multi-column band (>= 6 columns), so summary boxes below never break vLines!
       let vLines = [];
+      let firstMultiBandIdx = -1;
       for (let i = 0; i < hLines.length - 1; i++) {
         if (hLines[i + 1] - hLines[i] < 20) continue;
         const cand = detectAgriTableVerticalLines(pgCanvas, hLines[i], hLines[i + 1], formX0, formX1);
-        if (cand.length >= 10) { vLines = cand; break; }
+        if (cand.length >= 6) { vLines = cand; firstMultiBandIdx = i; break; }
       }
-      if (vLines.length >= 10) {
+      if (vLines.length >= 6) {
         sharedLandVLines = vLines;
-      } else if (sharedLandVLines && sharedLandVLines.length >= 10) {
+      } else if (sharedLandVLines && sharedLandVLines.length >= 6) {
         vLines = sharedLandVLines;
       } else {
         return 0;
       }
 
       // On Page 2+, ONLY prepend a top continued row [0..hLines[0]] if vertical column borders actually exist ABOVE hLines[0]!
-      // (When the entire Land table starts fresh with a header row on Page 2, the top margin above hLines[0] is blank white -> 0 hits!)
       if (!skipFirstRowAsHeader && hLines[0] > pgCanvas.height * 0.035 && hLines[0] < pgCanvas.height * 0.22) {
         const estRowH = (hLines.length >= 2) ? Math.min(Math.round(pgCanvas.height * 0.10), hLines[1] - hLines[0]) : Math.round(pgCanvas.height * 0.056);
         const topEdge = Math.max(0, hLines[0] - estRowH);
         const topHits = countAgriInnerColumnHits(pgCanvas, vLines, topEdge, hLines[0]);
-        if (topHits >= Math.min(5, vLines.length - 4)) {
+        if (topHits >= Math.min(5, vLines.length - 3)) {
           hLines = [topEdge, ...hLines];
+          if (firstMultiBandIdx >= 0) firstMultiBandIdx++;
         }
       }
       if (hLines.length < (skipFirstRowAsHeader ? 3 : 2)) return 0;
-      const startRowIdx = skipFirstRowAsHeader ? 1 : 0;
+
+      // Dynamically map header columns once when we see the table's header row (on Page 1 OR Page 2!)
+      if (!sharedColMap && firstMultiBandIdx >= 0) {
+        const hdrCand = await detectLandColMapFromHeader(pgCanvas, hLines[firstMultiBandIdx], hLines[firstMultiBandIdx + 1], vLines);
+        if (hdrCand) sharedColMap = hdrCand;
+      }
+
+      const defaultMap = {
+        district: 1,
+        tehsil: 2,
+        village: 3,
+        khata: -1,
+        sno: 4,
+        ssno: 5,
+        owner: 6,
+        area: vLines.length >= 13 ? 11 : (vLines.length - 2)
+      };
+      const cmap = sharedColMap || defaultMap;
+      const startRowIdx = skipFirstRowAsHeader ? Math.max(1, firstMultiBandIdx + 1) : 0;
 
       let addedOnPage = 0;
-      const xOf = (cIdx) => vLines[Math.min(cIdx, vLines.length - 1)];
+      const xOf = (cIdx) => vLines[Math.min(Math.max(0, cIdx), vLines.length - 1)];
+      const readCol = async (colIdx, ry0, rh, shortToken = false) => {
+        if (typeof colIdx !== 'number' || colIdx < 0 || colIdx >= vLines.length - 1) return '';
+        const x0 = xOf(colIdx) + 6;
+        const cw = (xOf(colIdx + 1) - xOf(colIdx)) - 10;
+        if (cw < 10) return '';
+        return shortToken
+          ? await ocrShortToken(engWorker, pgCanvas, x0, ry0, cw, rh)
+          : await ocrCrop(engWorker, pgCanvas, x0, ry0, cw, rh, 1.8);
+      };
+
       for (let r = startRowIdx; r < hLines.length - 1; r++) {
         const ry0 = hLines[r] + 6;
         const ry1 = hLines[r + 1] - 4;
@@ -6358,19 +6586,20 @@ async function handleAgriStackPdfUpload(inputEl) {
 
         // Verify this band belongs to the multi-column Land table (skips white gaps & 2-column "Total Land Area Owned" box!)
         const innerHits = countAgriInnerColumnHits(pgCanvas, vLines, hLines[r], hLines[r + 1]);
-        if (innerHits < Math.min(6, vLines.length - 3)) continue;
+        if (innerHits < Math.min(5, vLines.length - 3)) continue;
 
-        const distRaw = await ocrCrop(engWorker, pgCanvas, xOf(1) + 6, ry0, xOf(2) - xOf(1) - 10, rh, 1.8);
-        const tehRaw  = await ocrCrop(engWorker, pgCanvas, xOf(2) + 6, ry0, xOf(3) - xOf(2) - 10, rh, 1.8);
-        const vilRaw  = await ocrCrop(engWorker, pgCanvas, xOf(3) + 6, ry0, xOf(4) - xOf(3) - 10, rh, 1.8);
-        const snoRaw  = await ocrShortToken(engWorker, pgCanvas, xOf(4) + 6, ry0, xOf(5) - xOf(4) - 10, rh);
-        const ssnoRaw = await ocrShortToken(engWorker, pgCanvas, xOf(5) + 6, ry0, xOf(6) - xOf(5) - 10, rh);
-        const areaColIdx = vLines.length >= 13 ? 11 : (vLines.length - 2);
-        const areaRaw = await ocrCrop(engWorker, pgCanvas, xOf(areaColIdx) + 6, ry0, xOf(areaColIdx + 1) - xOf(areaColIdx) - 10, rh, 1.8);
+        const distRaw  = await readCol(cmap.district, ry0, rh, false);
+        const tehRaw   = await readCol(cmap.tehsil, ry0, rh, false);
+        const vilRaw   = await readCol(cmap.village, ry0, rh, false);
+        const khataRaw = cmap.khata >= 0 ? await readCol(cmap.khata, ry0, rh, true) : '';
+        const snoRaw   = await readCol(cmap.sno, ry0, rh, true);
+        const ssnoRaw  = await readCol(cmap.ssno, ry0, rh, true);
+        const areaRaw  = await readCol(cmap.area, ry0, rh, false);
 
         const district = joinWrappedWord(distRaw);
         const tehsil = joinWrappedWord(tehRaw);
         const village = joinWrappedWord(vilRaw);
+        const khata = String(khataRaw || '').replace(/[^A-Za-z0-9\/\-]/g, '').trim() || '-';
         const sno = String(snoRaw || '').replace(/[^A-Za-z0-9]/g, '').trim();
         const ssno = String(ssnoRaw || '').replace(/[^A-Za-z0-9]/g, '').trim();
         const survey = (sno && ssno) ? `${sno}/${ssno}` : (sno || ssno || '-');
@@ -6378,28 +6607,40 @@ async function handleAgriStackPdfUpload(inputEl) {
 
         // Skip header-like, summary, or empty rows
         if (!district && !village && survey === '-') continue;
-        if (/District|Sub\s*District|State|Total\s*Land|Number\s*of\s*Lands|Annexure/i.test(district + ' ' + tehsil)) continue;
+        if (/District|Sub\s*District|State|Total\s*Land|Number\s*of\s*Lands|Annexure|Tehsil|Taluk/i.test(district + ' ' + tehsil + ' ' + village)) continue;
 
         parsedLandRows.push({
           district: district || '-',
           tehsil: tehsil || '-',
           village: village || '-',
-          khata: '-',
+          khata,
           survey,
           area
         });
         addedOnPage++;
 
-        // Capture first Owner Name cell (Column 6) for optional Tamil Name auto-fill!
-        if (!tamilOwnerCropCanvas && vLines.length >= 8) {
-          const ow = Math.max(10, xOf(7) - xOf(6) - 10);
+        // Capture first Owner Name cell with contrast sharpening for higher Tamil OCR accuracy!
+        if (!tamilOwnerCropCanvas && cmap.owner >= 0 && cmap.owner < vLines.length - 1) {
+          const ow = Math.max(10, xOf(cmap.owner + 1) - xOf(cmap.owner) - 10);
+          const tScale = 2.8, tPad = 24;
           const tc = document.createElement('canvas');
-          tc.width = Math.round(ow * 2.2) + 24;
-          tc.height = Math.round(rh * 2.2) + 24;
-          const tctx = tc.getContext('2d');
+          tc.width = Math.round(ow * tScale) + tPad * 2;
+          tc.height = Math.round(rh * tScale) + tPad * 2;
+          const tctx = tc.getContext('2d', { willReadFrequently: true });
           tctx.fillStyle = '#ffffff';
           tctx.fillRect(0, 0, tc.width, tc.height);
-          tctx.drawImage(pgCanvas, xOf(6) + 6, ry0, ow, rh, 12, 12, Math.round(ow * 2.2), Math.round(rh * 2.2));
+          tctx.imageSmoothingEnabled = true;
+          tctx.imageSmoothingQuality = 'high';
+          tctx.drawImage(pgCanvas, xOf(cmap.owner) + 6, ry0, ow, rh, tPad, tPad, Math.round(ow * tScale), Math.round(rh * tScale));
+          const tImg = tctx.getImageData(0, 0, tc.width, tc.height);
+          const td = tImg.data;
+          for (let i = 0; i < td.length; i += 4) {
+            const lum = 0.299 * td[i] + 0.587 * td[i + 1] + 0.114 * td[i + 2];
+            const v = lum < 165 ? 0 : (lum > 225 ? 255 : Math.round(((lum - 165) / 60) * 255));
+            td[i] = td[i + 1] = td[i + 2] = v;
+            td[i + 3] = 255;
+          }
+          tctx.putImageData(tImg, 0, 0);
           tamilOwnerCropCanvas = tc;
         }
       }
@@ -6408,14 +6649,17 @@ async function handleAgriStackPdfUpload(inputEl) {
 
     if (landSec && (landSec.nextY0 - landSec.bar.y1) > 45) {
       await parseLandRowsFromPage(p1Canvas, landSec.bar.y1 + 4, landSec.nextY0, true);
+    } else if (!hasBars) {
+      // No dark section bars at all -> scan lower half of Page 1 for any Land table!
+      await parseLandRowsFromPage(p1Canvas, Math.round(H1 * 0.35), H1 - 8, false);
     }
-    if (p2Canvas) {
-      const p2Added = await parseLandRowsFromPage(p2Canvas, 0, Math.round(p2Canvas.height * 0.88), false);
-      // If a farmer has many land plots spilling onto Page 3, read Page 3 too!
-      if (p2Added > 0 && pdfDoc.numPages >= 3) {
-        const p3Canvas = await renderPdfPageToCanvas(3, 2.6);
-        await parseLandRowsFromPage(p3Canvas, 0, Math.round(p3Canvas.height * 0.88), false);
-      }
+
+    // Scan Page 2..4 while land rows exist (or until found), stopping immediately once consent pages begin!
+    const maxScanPages = Math.min(pdfDoc.numPages, 4);
+    for (let pNum = 2; pNum <= maxScanPages; pNum++) {
+      const pgC = (pNum === 2 && p2Canvas) ? p2Canvas : await renderPdfPageToCanvas(pNum, 2.6);
+      const added = await parseLandRowsFromPage(pgC, 0, Math.round(pgC.height * 0.90), false);
+      if (added === 0 && (parsedLandRows.length > 0 || pNum >= 3)) break;
     }
 
     // Optional quick Tamil Name read from Owner Name cell (joins mid-word Tamil wraps like "முருக\nன்" -> "முருகன்")
