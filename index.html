@@ -539,6 +539,38 @@
                 oninput="onPassportStudioStrengthChange(this.value)">
             </div>
           </div>
+
+          <!-- Per-Photo Colour, Brightness & Contrast (Independent for Photo 1 & Photo 2; preserves pure AI background) -->
+          <div style="border-top:1px dashed #86efac; padding-top:8px; margin-top:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span style="font-size:12px; font-weight:800; color:#0f172a;">🎨 Photo Colour &amp; Tone</span>
+                <span id="lblPassToneSlotBadge" style="font-size:10px; font-weight:800; background:#dbeafe; color:#1d4ed8; padding:1px 7px; border-radius:99px;">Photo 1</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:4px;">
+                <div id="passToneSlotToggle" style="display:none; align-items:center; gap:3px;">
+                  <button type="button" id="btnPassToneSlot1" class="btn btn-primary btn-sm" style="padding:2px 6px; font-size:10.5px;" onclick="selectPassportAiSlot(1)">P1</button>
+                  <button type="button" id="btnPassToneSlot2" class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:10.5px;" onclick="selectPassportAiSlot(2)">P2</button>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:10.5px; background:#ffffff;" onclick="resetPassportColorTone()">↺ Reset</button>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:5px;">
+              <span style="font-size:11px; font-weight:700; color:#334155; min-width:118px;">🎨 Photo Colour: <strong id="lblPassColorSat" style="color:#059669;">100%</strong></span>
+              <input type="range" id="passColorSat" min="50" max="180" step="2" value="100" style="flex:1;"
+                oninput="onPassportColorToneChange('colorSat', this.value)">
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; margin-bottom:5px;">
+              <span style="font-size:11px; font-weight:700; color:#334155; min-width:118px;">☀️ Brightness: <strong id="lblPassColorBright" style="color:#059669;">0%</strong></span>
+              <input type="range" id="passColorBright" min="-40" max="40" step="2" value="0" style="flex:1;"
+                oninput="onPassportColorToneChange('brightness', this.value)">
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-size:11px; font-weight:700; color:#334155; min-width:118px;">🌓 Contrast: <strong id="lblPassColorContrast" style="color:#059669;">0%</strong></span>
+              <input type="range" id="passColorContrast" min="-30" max="40" step="2" value="0" style="flex:1;"
+                oninput="onPassportColorToneChange('contrast', this.value)">
+            </div>
+          </div>
         </div>
 
         <!-- Photo 2 (Optional 4+4 Split) -->
@@ -4163,7 +4195,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=123"></script>
+  <script src="./portal-main.js?v=124"></script>
 </body>
 
 </html>

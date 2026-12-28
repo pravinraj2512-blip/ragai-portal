@@ -2752,6 +2752,9 @@ function createDefaultPassAiSlot() {
     edgeFeather: 1.2,
     studioNeutralize: false,
     studioStrength: 65,
+    colorSat: 100,
+    brightness: 0,
+    contrast: 0,
     outputCanvas: null
   };
 }
@@ -3074,6 +3077,50 @@ function applyStudioNeutralizerToCanvas(srcCanvas, strengthPct, maskCanvas, skin
   return outCanvas;
 }
 
+function applyPassportColorToneToCanvas(srcCanvas, satPct, briPct, conPct) {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(srcCanvas, 0, 0, w, h);
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  const satFactor = Math.max(0, Math.min(2.5, (Number(satPct) || 100) / 100));
+  const bri = Math.max(-40, Math.min(40, Number(briPct) || 0));
+  const briFactor = 1 + (bri / 100) * 0.85;
+  const briShift = bri * 0.45;
+  const con = Math.max(-30, Math.min(40, Number(conPct) || 0));
+  const conFactor = 1 + (con / 100);
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], g = d[i + 1], b = d[i + 2];
+    if (bri !== 0) {
+      r = r * briFactor + briShift;
+      g = g * briFactor + briShift;
+      b = b * briFactor + briShift;
+    }
+    if (con !== 0) {
+      r = (r - 128) * conFactor + 128;
+      g = (g - 128) * conFactor + 128;
+      b = (b - 128) * conFactor + 128;
+    }
+    if (satFactor !== 1) {
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      r = luma + (r - luma) * satFactor;
+      g = luma + (g - luma) * satFactor;
+      b = luma + (b - luma) * satFactor;
+    }
+    d[i]     = r < 0 ? 0 : (r > 255 ? 255 : Math.round(r));
+    d[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : Math.round(g));
+    d[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : Math.round(b));
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return out;
+}
+
 function rebuildPassportSlotOutput(slot) {
   const st = passAiState[slot];
   if (!st || !st.workCanvas) {
@@ -3096,9 +3143,18 @@ function rebuildPassportSlotOutput(slot) {
     );
   }
 
-  // Step 2: If AI Background Removal is NOT active, output is simply fgCanvas
+  // Step 1b: Optional Per-Photo Colour (Saturation), Brightness & Contrast (foreground only -> pure AI BG preserved!)
+  const sat = typeof st.colorSat === 'number' ? st.colorSat : 100;
+  const bri = typeof st.brightness === 'number' ? st.brightness : 0;
+  const con = typeof st.contrast === 'number' ? st.contrast : 0;
+  const hasToneAdjust = (sat !== 100 || bri !== 0 || con !== 0);
+  if (hasToneAdjust) {
+    fgCanvas = applyPassportColorToneToCanvas(fgCanvas, sat, bri, con);
+  }
+
+  // Step 2: If AI Background Removal is NOT active, output is fgCanvas (or null when all defaults -> native full res)
   if (!st.bgRemoved || !st.maskCanvas) {
-    st.outputCanvas = fgCanvas;
+    st.outputCanvas = (st.studioNeutralize || hasToneAdjust) ? fgCanvas : null;
     updatePassportPreview();
     return;
   }
@@ -3256,6 +3312,33 @@ function syncPassportAiStudioUI() {
   if (studioSlider) studioSlider.value = String(st.studioStrength);
   if (studioLbl) studioLbl.textContent = `${st.studioStrength}%`;
 
+  // Sync per-photo Colour, Brightness & Contrast controls + active slot badge/toggle
+  const satVal = typeof st.colorSat === 'number' ? st.colorSat : 100;
+  const briVal = typeof st.brightness === 'number' ? st.brightness : 0;
+  const conVal = typeof st.contrast === 'number' ? st.contrast : 0;
+  const satIn = document.getElementById('passColorSat');
+  const briIn = document.getElementById('passColorBright');
+  const conIn = document.getElementById('passColorContrast');
+  const satLbl = document.getElementById('lblPassColorSat');
+  const briLbl = document.getElementById('lblPassColorBright');
+  const conLbl = document.getElementById('lblPassColorContrast');
+  const toneBadge = document.getElementById('lblPassToneSlotBadge');
+  const toneToggle = document.getElementById('passToneSlotToggle');
+  const btnT1 = document.getElementById('btnPassToneSlot1');
+  const btnT2 = document.getElementById('btnPassToneSlot2');
+  if (satIn) satIn.value = String(satVal);
+  if (briIn) briIn.value = String(briVal);
+  if (conIn) conIn.value = String(conVal);
+  if (satLbl) satLbl.textContent = `${satVal}%`;
+  if (briLbl) briLbl.textContent = `${briVal > 0 ? '+' : ''}${briVal}%`;
+  if (conLbl) conLbl.textContent = `${conVal > 0 ? '+' : ''}${conVal}%`;
+  if (toneBadge) toneBadge.textContent = `Photo ${passAiActiveSlot}`;
+  if (toneToggle) toneToggle.style.display = hasPhoto2 ? 'flex' : 'none';
+  if (btnT1 && btnT2) {
+    btnT1.className = passAiActiveSlot === 1 ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    btnT2.className = passAiActiveSlot === 2 ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  }
+
   if (!passAiBusy) {
     if (st.bgRemoved) {
       setPassportAiStatus(`✅ <strong>Photo ${passAiActiveSlot}:</strong> Background replaced cleanly! Tap any color swatch above or use <strong>🖌️ Touch-Up</strong> for fine hair/collar edits.`, 'ok');
@@ -3325,6 +3408,37 @@ function onPassportStudioStrengthChange(val) {
   if (st.studioNeutralize) {
     rebuildPassportSlotOutput(passAiActiveSlot);
   }
+}
+
+function onPassportColorToneChange(field, val) {
+  const st = passAiState[passAiActiveSlot];
+  if (!st) return;
+  const num = parseInt(val, 10);
+  if (field === 'colorSat') {
+    st.colorSat = Math.max(50, Math.min(180, Number.isNaN(num) ? 100 : num));
+    const lbl = document.getElementById('lblPassColorSat');
+    if (lbl) lbl.textContent = `${st.colorSat}%`;
+  } else if (field === 'brightness') {
+    st.brightness = Math.max(-40, Math.min(40, Number.isNaN(num) ? 0 : num));
+    const lbl = document.getElementById('lblPassColorBright');
+    if (lbl) lbl.textContent = `${st.brightness > 0 ? '+' : ''}${st.brightness}%`;
+  } else if (field === 'contrast') {
+    st.contrast = Math.max(-30, Math.min(40, Number.isNaN(num) ? 0 : num));
+    const lbl = document.getElementById('lblPassColorContrast');
+    if (lbl) lbl.textContent = `${st.contrast > 0 ? '+' : ''}${st.contrast}%`;
+  }
+  rebuildPassportSlotOutput(passAiActiveSlot);
+}
+
+function resetPassportColorTone() {
+  const st = passAiState[passAiActiveSlot];
+  if (!st) return;
+  st.colorSat = 100;
+  st.brightness = 0;
+  st.contrast = 0;
+  syncPassportAiStudioUI();
+  rebuildPassportSlotOutput(passAiActiveSlot);
+  showToast(`↺ Reset Photo ${passAiActiveSlot} Colour & Tone to original`);
 }
 
 // Lazy-load 100% Free Client-Side Google MediaPipe Portrait Segmenter from CDN (Zero Render Bandwidth!)
