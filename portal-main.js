@@ -430,6 +430,7 @@ const DEFAULT_SETTINGS = {
   upiId: '9940469674@upi',
   payeeName: 'RAGAI ONLINE SERVICES',
   adminWhatsapp: '9445242542',
+  whatsappCommunityUrl: 'https://chat.whatsapp.com/Bp8P88ck7xH94dzWmF8oex',
   customQrDataUrl: '',
   masterAdminPass: 'admin123',
   retailerJoinFee: 500,
@@ -1157,6 +1158,7 @@ async function payRegistrationWithRazorpayAuto() {
         localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
         enterLoggedInPortal();
         showToast(`🎉 Payment Verified! Welcome ${name} — ${meta.label} is ACTIVE!`);
+        setTimeout(() => openWhatsappCommunityModal(true), 450);
       } finally {
         setBusy(false);
       }
@@ -1273,6 +1275,45 @@ async function handleNewUserRegistration() {
   } else {
     showToast(`🎉 Welcome ${name}! Your Free Demo Account is ready — test all tools live & upgrade to Monthly Unlimited (₹${portalSettings.monthlyPlanFee || 100}) anytime!`);
   }
+  setTimeout(() => openWhatsappCommunityModal(true), 450);
+}
+
+const DEFAULT_WHATSAPP_COMMUNITY_URL = 'https://chat.whatsapp.com/Bp8P88ck7xH94dzWmF8oex';
+
+function getWhatsappCommunityUrl() {
+  if (portalSettings && typeof portalSettings.whatsappCommunityUrl === 'string') {
+    return portalSettings.whatsappCommunityUrl.trim();
+  }
+  return DEFAULT_WHATSAPP_COMMUNITY_URL;
+}
+
+function openWhatsappCommunityModal(isFreshSignup = false) {
+  const url = getWhatsappCommunityUrl();
+  if (!url) return;
+  const uid = (currentUser && currentUser.id) ? String(currentUser.id) : 'guest';
+  const seenKey = `ragai_wa_comm_done_${uid}`;
+  if (!isFreshSignup && localStorage.getItem(seenKey) === '1') return;
+  const modal = document.getElementById('whatsappCommunityModal');
+  if (modal) modal.classList.add('open');
+}
+
+function joinWhatsappCommunityNow(fromModal = false) {
+  const url = getWhatsappCommunityUrl();
+  if (!url) {
+    showToast('⚠️ WhatsApp Community link is not configured yet.', '#f59e0b');
+    return;
+  }
+  const uid = (currentUser && currentUser.id) ? String(currentUser.id) : 'guest';
+  try { localStorage.setItem(`ragai_wa_comm_done_${uid}`, '1'); } catch (e) {}
+  if (fromModal) closeModal('whatsappCommunityModal');
+  window.open(url, '_blank', 'noopener');
+  showToast('💬 Opening RAGAI WhatsApp Community — tap Join Group to get all app updates!');
+}
+
+function dismissWhatsappCommunityModal() {
+  const uid = (currentUser && currentUser.id) ? String(currentUser.id) : 'guest';
+  try { localStorage.setItem(`ragai_wa_comm_done_${uid}`, '1'); } catch (e) {}
+  closeModal('whatsappCommunityModal');
 }
 
 let lastPaidActionUntilMs = 0;
@@ -1554,10 +1595,12 @@ function syncHeaderAndWalletUI() {
   const wDemo = document.getElementById('welcomeBannerDemoActions');
   const bAddWallet = document.getElementById('btnBannerAddWallet');
   const bManagePlan = document.getElementById('btnBannerManagePlan');
+  const bJoinWa = document.getElementById('btnBannerJoinWhatsapp');
   const bHistory = document.getElementById('btnBannerHistory');
   const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
   if (bAddWallet) bAddWallet.style.display = 'none';
   if (bHistory) bHistory.style.display = 'none';
+  if (bJoinWa) bJoinWa.style.display = getWhatsappCommunityUrl() ? 'inline-flex' : 'none';
 
   if (isDemo) {
     if (wHead) wHead.textContent = '👀 Free Live Demo Tour — Explore All Applications!';
@@ -14415,6 +14458,7 @@ function renderAdminUsersTable() {
             </div>
             <div class="adm-action-row">
               <span class="adm-action-lbl">Account:</span>
+              <button class="btn btn-sm" style="background:#16a34a; color:#ffffff; border:none; padding:4px 9px; font-size:11.5px; font-weight:800;" onclick="adminSendWhatsappCommunityInvite('${u.id}')" title="Send WhatsApp Community Invite to this user's WhatsApp Number">💬 Invite</button>
               <button class="btn btn-amber btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminChangeUserPassword('${u.id}')">🔑 Change Pass</button>
               <button class="btn btn-danger btn-sm" style="padding:4px 9px; font-size:11.5px;" onclick="adminDeleteUser('${u.id}')">🗑 Delete</button>
             </div>
@@ -14423,6 +14467,21 @@ function renderAdminUsersTable() {
       </tr>
     `;
   }).join('');
+}
+
+function adminSendWhatsappCommunityInvite(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  const digits = String(u.mobile || '').replace(/\D/g, '');
+  if (digits.length < 10) {
+    showToast('⚠️ This user does not have a valid 10-digit WhatsApp number.', '#f59e0b');
+    return;
+  }
+  const phone = digits.length === 10 ? ('91' + digits) : digits;
+  const commUrl = getWhatsappCommunityUrl() || DEFAULT_WHATSAPP_COMMUNITY_URL;
+  const msg = `வணக்கம் ${u.name} 🙏\n\nRAGAI Online Services-இல் உங்கள் கணக்கை உருவாக்கியதற்கு மிக்க நன்றி!\n\nபுதிய டூல்ஸ் (Smart Card, AgriStack, ID Card Studio, Passport, Jathagam), அப்டேட்கள் & பிரிண்டிங் டெமோ வீடியோக்கள் உடனுக்குடன் பெற எங்கள் அதிகாரப்பூர்வ WhatsApp Community-இல் இணையுங்கள்:\n👉 ${commUrl}\n\nThank you for registering with RAGAI Online Services! Join our official WhatsApp Community for all new app updates & support.`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  showToast(`💬 Opening WhatsApp invite to ${u.name} (${digits.slice(-10)})...`);
 }
 
 function adminExtendUserPlanDays(userId, days, planKey) {
@@ -15034,6 +15093,8 @@ function renderAdminBankSection() {
   document.getElementById('admPayeeName').value = portalSettings.payeeName || '';
   const waInp = document.getElementById('admAdminWhatsapp');
   if (waInp) waInp.value = portalSettings.adminWhatsapp || '9445242542';
+  const waCommInp = document.getElementById('admWhatsappCommunityUrl');
+  if (waCommInp) waCommInp.value = getWhatsappCommunityUrl();
   document.getElementById('admMasterPass').value = portalSettings.masterAdminPass || 'admin123';
   const rKey = document.getElementById('admRazorpayKeyId');
   const rSec = document.getElementById('admRazorpayKeySecret');
@@ -15122,6 +15183,8 @@ function adminSaveBankSettings() {
   portalSettings.payeeName = document.getElementById('admPayeeName').value.trim() || 'RAGAI ONLINE SERVICES';
   const waInp = document.getElementById('admAdminWhatsapp');
   if (waInp) portalSettings.adminWhatsapp = waInp.value.trim() || '9445242542';
+  const waCommInp = document.getElementById('admWhatsappCommunityUrl');
+  if (waCommInp) portalSettings.whatsappCommunityUrl = waCommInp.value.trim();
   portalSettings.masterAdminPass = document.getElementById('admMasterPass').value.trim() || 'admin123';
   const rKey = document.getElementById('admRazorpayKeyId');
   const rSec = document.getElementById('admRazorpayKeySecret');

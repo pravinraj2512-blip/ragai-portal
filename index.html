@@ -346,6 +346,10 @@
         <button class="btn btn-success" id="btnBannerManagePlan" onclick="openPlanSubscriptionModal()">
           🌟 View / Activate Unlimited Plan
         </button>
+        <button class="btn btn-sm" id="btnBannerJoinWhatsapp" onclick="joinWhatsappCommunityNow(false)"
+          style="background:#16a34a; color:#ffffff; border:1.5px solid #4ade80; font-weight:800; padding:8px 14px; font-size:13px;">
+          💬 Join WhatsApp Community
+        </button>
         <button class="btn btn-outline" id="btnBannerHistory" onclick="openPassbookModal()"
           style="display:none; background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.25);">
           📜 View History
@@ -3927,6 +3931,11 @@
               <input type="text" id="admAdminWhatsapp" class="form-input" placeholder="9445242542" value="9445242542">
             </div>
             <div class="form-group">
+              <label>📢 WhatsApp Updates Community Invite Link (Shown After Registration &amp; on Dashboard)</label>
+              <input type="url" id="admWhatsappCommunityUrl" class="form-input" placeholder="https://chat.whatsapp.com/..."
+                value="https://chat.whatsapp.com/Bp8P88ck7xH94dzWmF8oex">
+            </div>
+            <div class="form-group">
               <label>Master Admin Password (for `admin` login)</label>
               <input type="text" id="admMasterPass" class="form-input" placeholder="admin123">
             </div>
@@ -4048,6 +4057,35 @@
         <button type="button" class="btn btn-outline" style="width:100%; justify-content:center;"
           onclick="closeModal('lowWalletDemoModal')">
           👀 Continue Testing in Free Demo
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- WHATSAPP COMMUNITY WELCOME MODAL (Shown right after creating a new account!) -->
+  <div id="whatsappCommunityModal" class="modal-overlay">
+    <div class="modal-box" style="max-width:480px; text-align:center;">
+      <div style="font-size:48px; margin-bottom:6px;">💬</div>
+      <h3 style="font-size:20px; font-weight:900; color:#065f46; margin-bottom:6px;">
+        🎉 Welcome! Join Our WhatsApp Community
+      </h3>
+      <p style="font-size:13px; color:#047857; font-weight:800; margin-bottom:10px; line-height:1.45;">
+        புதிய அப்டேட்கள், புதிய டூல்ஸ் &amp; பிரிண்டிங் டிப்ஸ் உடனுக்குடன் பெற எங்கள் WhatsApp குழுவில் இணையுங்கள்!
+      </p>
+      <div style="background:#f0fdf4; border:1.5px solid #86efac; border-radius:12px; padding:11px 13px; margin-bottom:16px; text-align:left; font-size:12.5px; color:#166534; font-weight:700; line-height:1.6;">
+        🆕 Instant alerts for new tools &amp; updates (AgriStack, Smart Card, ID Studio, Jathagam)<br>
+        🎬 Short video demos &amp; PVC / die-cutter printing tips for your shop<br>
+        🛠️ Fast direct support whenever you need help with any PDF or card
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button type="button" class="btn btn-lg"
+          style="width:100%; justify-content:center; background:linear-gradient(135deg,#16a34a,#15803d); color:#ffffff; border:none; box-shadow:0 4px 14px rgba(22,163,74,0.35);"
+          onclick="joinWhatsappCommunityNow(true)">
+          💬 Join RAGAI WhatsApp Community Now
+        </button>
+        <button type="button" class="btn btn-outline" style="width:100%; justify-content:center;"
+          onclick="dismissWhatsappCommunityModal()">
+          Already Joined / Continue to Apps →
         </button>
       </div>
     </div>
@@ -4226,7 +4264,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=127"></script>
+  <script src="./portal-main.js?v=128"></script>
 </body>
 
 </html>
