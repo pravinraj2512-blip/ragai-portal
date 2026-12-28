@@ -12342,6 +12342,714 @@ function switchIdTextOverlayModalSide(side) {
   refreshIdCardStudioPreview();
 }
 
+// =========================================================================
+// ID CARD STUDIO ERASER & BLACK TEXT REMOVER TOOL
+// Supports: Brush (Multiple Sizes), Rectangle Drag, Black-Text-Only Erase,
+// Smart Auto-Match BG, Pure White, Pick Card Colour Eyedropper, Undo & Reset
+// =========================================================================
+const idEraserState = {
+  side: 'front',
+  shape: 'brush',       // 'brush' | 'rect'
+  mode: 'black_only',   // 'black_only' | 'auto' | 'white' | 'color'
+  size: 26,             // display-canvas brush diameter in px (scaled to full-res!)
+  blackThresh: 180,     // luminance threshold for Black Text Only mode (145..210)
+  pickColor: '#ffffff',
+  pickingColor: false,
+  work: { front: null, back: null },
+  dirty: { front: false, back: false },
+  undo: { front: [], back: [] },
+  drawing: false,
+  lastX: 0,
+  lastY: 0,
+  rectStartX: 0,
+  rectStartY: 0,
+  rectCurX: 0,
+  rectCurY: 0,
+  hoverX: -1,
+  hoverY: -1,
+  bound: false
+};
+
+function makeRotatedUprightRawCopy(srcCanvas, rotDeg) {
+  if (!srcCanvas) return null;
+  const rot = ((Number(rotDeg) || 0) % 360 + 360) % 360;
+  const sw = srcCanvas.width, sh = srcCanvas.height;
+  const out = document.createElement('canvas');
+  out.width = (rot === 90 || rot === 270) ? sh : sw;
+  out.height = (rot === 90 || rot === 270) ? sw : sh;
+  const ctx = out.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.save();
+  ctx.translate(out.width / 2, out.height / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  ctx.drawImage(srcCanvas, -sw / 2, -sh / 2, sw, sh);
+  ctx.restore();
+  return out;
+}
+
+function openIdCardEraserModal(side = 'front') {
+  if (idCardStudioState.pdfFullPageCanvas && (!idCardStudioState.frontRawCanvas || document.getElementById('idPdfCropModal')?.classList.contains('open'))) {
+    applyCropBoxesToRawCanvases();
+  }
+  if (!idCardStudioState.frontRawCanvas && !idCardStudioState.backRawCanvas) {
+    showToast('⚠️ Please upload an ID card (or click "✨ Load Sample") first.', '#f59e0b');
+    return;
+  }
+  idEraserState.work.front = makeRotatedUprightRawCopy(idCardStudioState.frontRawCanvas, idCardStudioState.frontRot);
+  idEraserState.work.back = makeRotatedUprightRawCopy(idCardStudioState.backRawCanvas, idCardStudioState.backRot);
+  idEraserState.dirty.front = false;
+  idEraserState.dirty.back = false;
+  idEraserState.undo.front = [];
+  idEraserState.undo.back = [];
+  idEraserState.drawing = false;
+  idEraserState.pickingColor = false;
+  idEraserState.hoverX = -1;
+  idEraserState.hoverY = -1;
+
+  if (side === 'back' && idEraserState.work.back) idEraserState.side = 'back';
+  else if (idEraserState.work.front) idEraserState.side = 'front';
+  else idEraserState.side = 'back';
+
+  bindIdEraserCanvasEvents();
+  syncIdEraserControlsUI();
+  document.getElementById('idCardEraserModal').classList.add('open');
+  renderIdEraserPreviewCanvas();
+}
+
+function closeIdEraserModal(applyChanges) {
+  if (applyChanges) {
+    applyIdEraserAndClose();
+    return;
+  }
+  idEraserState.drawing = false;
+  idEraserState.pickingColor = false;
+  closeModal('idCardEraserModal');
+}
+
+function applyIdEraserAndClose() {
+  let changedAny = false;
+  if (idEraserState.dirty.front && idEraserState.work.front) {
+    idCardStudioState.frontRawCanvas = idEraserState.work.front;
+    idCardStudioState.frontRot = 0;
+    changedAny = true;
+  }
+  if (idEraserState.dirty.back && idEraserState.work.back) {
+    idCardStudioState.backRawCanvas = idEraserState.work.back;
+    idCardStudioState.backRot = 0;
+    changedAny = true;
+  }
+  idEraserState.drawing = false;
+  idEraserState.pickingColor = false;
+  closeModal('idCardEraserModal');
+  if (changedAny) {
+    refreshIdCardStudioPreview();
+    showToast('✅ Cleaned ID card applied at full 600 DPI!');
+  }
+}
+
+function switchIdEraserSide(side) {
+  const target = side === 'back' ? 'back' : 'front';
+  if (!idEraserState.work[target]) {
+    showToast(`⚠️ No ${target.toUpperCase()} card image loaded yet.`, '#f59e0b');
+    return;
+  }
+  idEraserState.side = target;
+  idEraserState.drawing = false;
+  idEraserState.pickingColor = false;
+  syncIdEraserControlsUI();
+  renderIdEraserPreviewCanvas();
+}
+
+function setIdEraserShape(shape) {
+  idEraserState.shape = shape === 'rect' ? 'rect' : 'brush';
+  idEraserState.pickingColor = false;
+  syncIdEraserControlsUI();
+  renderIdEraserPreviewCanvas();
+}
+
+function setIdEraserMode(mode) {
+  idEraserState.mode = ['black_only', 'auto', 'white', 'color'].includes(mode) ? mode : 'black_only';
+  idEraserState.pickingColor = false;
+  syncIdEraserControlsUI();
+  renderIdEraserPreviewCanvas();
+}
+
+function setIdEraserSize(val) {
+  const sz = Math.max(4, Math.min(100, parseInt(val, 10) || 26));
+  idEraserState.size = sz;
+  const slider = document.getElementById('idEraserSizeSlider');
+  const lbl = document.getElementById('lblIdEraserSize');
+  if (slider) slider.value = String(sz);
+  if (lbl) lbl.textContent = `${sz} px`;
+  renderIdEraserPreviewCanvas();
+}
+
+function onIdEraserBlackSensChange(val) {
+  const th = Math.max(145, Math.min(210, parseInt(val, 10) || 180));
+  idEraserState.blackThresh = th;
+  const lbl = document.getElementById('lblIdEraserBlackSens');
+  if (lbl) {
+    lbl.textContent = th <= 160 ? 'Strict (Dark Only)' : (th >= 195 ? 'Strong (Faded Grey)' : 'Normal');
+  }
+}
+
+function onIdEraserColorPick(hex) {
+  idEraserState.pickColor = hex || '#ffffff';
+  idEraserState.mode = 'color';
+  idEraserState.pickingColor = false;
+  syncIdEraserControlsUI();
+}
+
+function toggleIdEraserEyedropper() {
+  idEraserState.mode = 'color';
+  idEraserState.pickingColor = !idEraserState.pickingColor;
+  syncIdEraserControlsUI();
+  if (idEraserState.pickingColor) {
+    showToast('💧 Click any clean background spot on the ID card to sample its exact colour!');
+  }
+}
+
+function pushIdEraserUndoSnapshot() {
+  const side = idEraserState.side;
+  const workC = idEraserState.work[side];
+  if (!workC) return;
+  const snap = document.createElement('canvas');
+  snap.width = workC.width;
+  snap.height = workC.height;
+  snap.getContext('2d').drawImage(workC, 0, 0);
+  const stack = idEraserState.undo[side];
+  stack.push(snap);
+  if (stack.length > 20) stack.shift();
+  idEraserState.dirty[side] = true;
+  syncIdEraserControlsUI();
+}
+
+function undoIdEraserStroke() {
+  const side = idEraserState.side;
+  const stack = idEraserState.undo[side];
+  if (!stack || !stack.length) return;
+  const prev = stack.pop();
+  const workC = idEraserState.work[side];
+  if (workC && prev) {
+    const ctx = workC.getContext('2d', { willReadFrequently: true });
+    ctx.clearRect(0, 0, workC.width, workC.height);
+    ctx.drawImage(prev, 0, 0);
+  }
+  syncIdEraserControlsUI();
+  renderIdEraserPreviewCanvas();
+}
+
+function resetIdEraserCurrentSide() {
+  const side = idEraserState.side;
+  const orig = side === 'front' ? (idCardStudioState.frontOrigCanvas || idCardStudioState.frontRawCanvas) : (idCardStudioState.backOrigCanvas || idCardStudioState.backRawCanvas);
+  if (!orig) return;
+  const rot = side === 'front' ? idCardStudioState.frontRot : idCardStudioState.backRot;
+  pushIdEraserUndoSnapshot();
+  idEraserState.work[side] = makeRotatedUprightRawCopy(orig, rot);
+  idEraserState.dirty[side] = true;
+  syncIdEraserControlsUI();
+  renderIdEraserPreviewCanvas();
+  showToast(`↺ Reset ${side.toUpperCase()} side to original image!`);
+}
+
+function syncIdEraserControlsUI() {
+  const s = idEraserState;
+  const setCls = (id, on) => {
+    const el = document.getElementById(id);
+    if (el) el.className = on ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+  };
+  setCls('btnIdEraserSideFront', s.side === 'front');
+  setCls('btnIdEraserSideBack', s.side === 'back');
+  setCls('btnIdEraserShapeBrush', s.shape === 'brush');
+  setCls('btnIdEraserShapeRect', s.shape === 'rect');
+  setCls('btnIdEraserModeBlack', s.mode === 'black_only');
+  setCls('btnIdEraserModeAuto', s.mode === 'auto');
+  setCls('btnIdEraserModeWhite', s.mode === 'white');
+  setCls('btnIdEraserModeColor', s.mode === 'color');
+
+  const cpWrap = document.getElementById('idEraserColorPickerWrap');
+  if (cpWrap) cpWrap.style.display = s.mode === 'color' ? 'flex' : 'none';
+  const cpInp = document.getElementById('idEraserColorInput');
+  if (cpInp) cpInp.value = s.pickColor || '#ffffff';
+  const eyeBtn = document.getElementById('btnIdEraserEyedrop');
+  if (eyeBtn) {
+    eyeBtn.className = s.pickingColor ? 'btn btn-amber btn-sm' : 'btn btn-outline btn-sm';
+    eyeBtn.textContent = s.pickingColor ? '🎯 Click Card...' : '🎯 Sample Card';
+  }
+
+  const sensWrap = document.getElementById('idEraserBlackSensWrap');
+  if (sensWrap) sensWrap.style.display = s.mode === 'black_only' ? 'block' : 'none';
+  const brushWrap = document.getElementById('idEraserBrushSizeWrap');
+  if (brushWrap) brushWrap.style.display = s.shape === 'brush' ? 'block' : 'none';
+
+  const undoBtn = document.getElementById('btnIdEraserUndo');
+  const cnt = (s.undo[s.side] || []).length;
+  if (undoBtn) {
+    undoBtn.disabled = cnt === 0;
+    undoBtn.textContent = `↩ Undo (${cnt})`;
+    undoBtn.style.opacity = cnt === 0 ? '0.55' : '1';
+  }
+
+  const stLbl = document.getElementById('lblIdEraserLiveStatus');
+  if (stLbl) {
+    if (s.pickingColor) {
+      stLbl.textContent = '💧 Eyedropper Active — Click any clean background area on the card to pick its colour.';
+    } else if (s.shape === 'rect') {
+      const mTxt = s.mode === 'black_only' ? 'Black Text ONLY (background preserved!)' : (s.mode === 'auto' ? 'Smart BG Blend' : (s.mode === 'white' ? 'Pure White' : `Color ${s.pickColor}`));
+      stLbl.textContent = `▭ Rectangle Mode (${mTxt}) — Click & drag a box over the area to erase.`;
+    } else {
+      const mTxt = s.mode === 'black_only' ? 'Black Text ONLY (background preserved!)' : (s.mode === 'auto' ? 'Smart BG Blend' : (s.mode === 'white' ? 'Pure White' : `Color ${s.pickColor}`));
+      stLbl.textContent = `🖌️ Brush Mode (${s.size}px • ${mTxt}) — Paint over smudges or letters to erase.`;
+    }
+  }
+}
+
+function getIdEraserDisplayDims(workC) {
+  const w = workC ? workC.width : 856;
+  const h = workC ? workC.height : 540;
+  const maxW = 860, maxH = 560;
+  const sc = Math.min(maxW / w, maxH / h, 1.5);
+  return { dw: Math.max(200, Math.round(w * sc)), dh: Math.max(200, Math.round(h * sc)) };
+}
+
+function renderIdEraserPreviewCanvas() {
+  const edC = document.getElementById('idEraserCanvas');
+  const workC = idEraserState.work[idEraserState.side];
+  if (!edC || !workC) return;
+  const { dw, dh } = getIdEraserDisplayDims(workC);
+  if (edC.width !== dw || edC.height !== dh) {
+    edC.width = dw;
+    edC.height = dh;
+  }
+  const ctx = edC.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.clearRect(0, 0, dw, dh);
+  ctx.drawImage(workC, 0, 0, dw, dh);
+
+  // Draw live Rectangle drag overlay
+  if (idEraserState.drawing && idEraserState.shape === 'rect' && !idEraserState.pickingColor) {
+    const rx = Math.min(idEraserState.rectStartX, idEraserState.rectCurX);
+    const ry = Math.min(idEraserState.rectStartY, idEraserState.rectCurY);
+    const rw = Math.abs(idEraserState.rectCurX - idEraserState.rectStartX);
+    const rh = Math.abs(idEraserState.rectCurY - idEraserState.rectStartY);
+    ctx.save();
+    ctx.fillStyle = idEraserState.mode === 'black_only' ? 'rgba(245, 158, 11, 0.16)' : 'rgba(236, 72, 153, 0.16)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = idEraserState.mode === 'black_only' ? '#d97706' : '#db2777';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([7, 4]);
+    ctx.strokeRect(rx, ry, rw, rh);
+    ctx.restore();
+  } else if (idEraserState.shape === 'brush' && !idEraserState.pickingColor && idEraserState.hoverX >= 0) {
+    // Draw live Brush circle preview
+    const r = idEraserState.size / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(idEraserState.hoverX, idEraserState.hoverY, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.2;
+    ctx.stroke();
+    ctx.strokeStyle = idEraserState.mode === 'black_only' ? '#d97706' : '#db2777';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function parseHexToRgbArr(hex) {
+  const h = String(hex || '#ffffff').replace('#', '');
+  if (h.length !== 6) return [255, 255, 255];
+  return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0];
+}
+
+function medianOfSorted(arr) {
+  if (!arr.length) return 255;
+  arr.sort((a, b) => a - b);
+  return arr[arr.length >> 1];
+}
+
+function sampleCleanRingMedianRgb(d, W, H, x0, y0, x1, y1, ringPx = 10, blackThresh = 175) {
+  const rs = [], gs = [], bs = [];
+  const ox0 = Math.max(0, x0 - ringPx), oy0 = Math.max(0, y0 - ringPx);
+  const ox1 = Math.min(W - 1, x1 + ringPx), oy1 = Math.min(H - 1, y1 + ringPx);
+  const step = Math.max(1, Math.floor(Math.max(ox1 - ox0, oy1 - oy0) / 48));
+  for (let y = oy0; y <= oy1; y += step) {
+    for (let x = ox0; x <= ox1; x += step) {
+      if (x >= x0 && x <= x1 && y >= y0 && y <= y1) continue;
+      const o = (y * W + x) << 2;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      // Skip dark/grey text strokes so only clean card background is sampled!
+      if ((mx - mn) < 48 && lum < blackThresh) continue;
+      rs.push(r); gs.push(g); bs.push(b);
+    }
+  }
+  if (!rs.length) return [255, 255, 255];
+  return [medianOfSorted(rs), medianOfSorted(gs), medianOfSorted(bs)];
+}
+
+/**
+ * Core pixel eraser engine: works identically for BOTH Brush circles (isCircle=true)
+ * AND Dragged Rectangles (isCircle=false) at full native 600 DPI resolution!
+ */
+function applyIdEraserOperation(workC, rx0, ry0, rx1, ry1, isCircle) {
+  const W = workC.width, H = workC.height;
+  const x0 = Math.max(0, Math.floor(Math.min(rx0, rx1)));
+  const y0 = Math.max(0, Math.floor(Math.min(ry0, ry1)));
+  const x1 = Math.min(W - 1, Math.ceil(Math.max(rx0, rx1)));
+  const y1 = Math.min(H - 1, Math.ceil(Math.max(ry0, ry1)));
+  const rw = x1 - x0 + 1, rh = y1 - y0 + 1;
+  if (rw < 2 || rh < 2) return;
+
+  const ctx = workC.getContext('2d', { willReadFrequently: true });
+  const mode = idEraserState.mode;
+  const cx = (rx0 + rx1) / 2, cy = (ry0 + ry1) / 2;
+  const rad = Math.max(1, (rx1 - rx0) / 2);
+  const radSq = rad * rad;
+
+  // Fast solid fill for Pure White or Picked Color
+  if (mode === 'white' || mode === 'color') {
+    ctx.save();
+    ctx.fillStyle = mode === 'white' ? '#ffffff' : (idEraserState.pickColor || '#ffffff');
+    if (isCircle) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillRect(x0, y0, rw, rh);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Pixel-level operations for Smart BG Blend ('auto') & Black Text ONLY ('black_only')
+  const pad = Math.min(28, Math.max(12, Math.round(Math.max(rw, rh) * 0.25)));
+  const px0 = Math.max(0, x0 - pad), py0 = Math.max(0, y0 - pad);
+  const px1 = Math.min(W - 1, x1 + pad), py1 = Math.min(H - 1, y1 + pad);
+  const pw = px1 - px0 + 1, ph = py1 - py0 + 1;
+  const imgData = ctx.getImageData(px0, py0, pw, ph);
+  const d = imgData.data;
+
+  const lx0 = x0 - px0, ly0 = y0 - py0, lx1 = x1 - px0, ly1 = y1 - py0;
+  const lcx = cx - px0, lcy = cy - py0;
+  const blackThresh = idEraserState.blackThresh || 180;
+
+  if (mode === 'auto') {
+    const [medR, medG, medB] = sampleCleanRingMedianRgb(d, pw, ph, lx0, ly0, lx1, ly1, Math.min(14, pad), blackThresh);
+    if (isCircle) {
+      // Soft-feathered brush dab matching surrounding background
+      const feather = Math.min(4, Math.max(1.5, rad * 0.16));
+      for (let y = ly0; y <= ly1; y++) {
+        for (let x = lx0; x <= lx1; x++) {
+          const dist = Math.hypot(x - lcx, y - lcy);
+          if (dist > rad) continue;
+          const a = dist > (rad - feather) ? Math.max(0, (rad - dist) / feather) : 1.0;
+          const o = (y * pw + x) << 2;
+          d[o]     = Math.round(d[o]     * (1 - a) + medR * a);
+          d[o + 1] = Math.round(d[o + 1] * (1 - a) + medG * a);
+          d[o + 2] = Math.round(d[o + 2] * (1 - a) + medB * a);
+        }
+      }
+    } else {
+      // Seamless vertical top-to-bottom interpolation across dragged rectangle (zero seams!)
+      const topR = new Float32Array(pw), topG = new Float32Array(pw), topB = new Float32Array(pw);
+      const botR = new Float32Array(pw), botG = new Float32Array(pw), botB = new Float32Array(pw);
+      for (let x = lx0; x <= lx1; x++) {
+        let tr = 0, tg = 0, tb = 0, tc = 0;
+        for (let yy = Math.max(0, ly0 - 7); yy < ly0; yy++) {
+          const o = (yy * pw + x) << 2;
+          const r = d[o], g = d[o + 1], b = d[o + 2];
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          if ((mx - mn) < 48 && (0.299 * r + 0.587 * g + 0.114 * b) < blackThresh) continue;
+          tr += r; tg += g; tb += b; tc++;
+        }
+        topR[x] = tc ? tr / tc : medR;
+        topG[x] = tc ? tg / tc : medG;
+        topB[x] = tc ? tb / tc : medB;
+
+        let br = 0, bg = 0, bb = 0, bc = 0;
+        for (let yy = ly1 + 1; yy <= Math.min(ph - 1, ly1 + 7); yy++) {
+          const o = (yy * pw + x) << 2;
+          const r = d[o], g = d[o + 1], b = d[o + 2];
+          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          if ((mx - mn) < 48 && (0.299 * r + 0.587 * g + 0.114 * b) < blackThresh) continue;
+          br += r; bg += g; bb += b; bc++;
+        }
+        botR[x] = bc ? br / bc : (tc ? topR[x] : medR);
+        botG[x] = bc ? bg / bc : (tc ? topG[x] : medG);
+        botB[x] = bc ? bb / bc : (tc ? topB[x] : medB);
+        if (!tc && bc) { topR[x] = botR[x]; topG[x] = botG[x]; topB[x] = botB[x]; }
+      }
+      const fe = Math.min(4, Math.floor(Math.min(rw, rh) * 0.15));
+      for (let y = ly0; y <= ly1; y++) {
+        const ty = rh > 1 ? (y - ly0) / (rh - 1) : 0.5;
+        let ay = 1.0;
+        if (fe > 0) {
+          if (y - ly0 < fe) ay = (y - ly0 + 1) / (fe + 1);
+          else if (ly1 - y < fe) ay = (ly1 - y + 1) / (fe + 1);
+        }
+        for (let x = lx0; x <= lx1; x++) {
+          let ax = 1.0;
+          if (fe > 0) {
+            if (x - lx0 < fe) ax = (x - lx0 + 1) / (fe + 1);
+            else if (lx1 - x < fe) ax = (lx1 - x + 1) / (fe + 1);
+          }
+          const a = ax * ay;
+          const nr = topR[x] * (1 - ty) + botR[x] * ty;
+          const ng = topG[x] * (1 - ty) + botG[x] * ty;
+          const nb = topB[x] * (1 - ty) + botB[x] * ty;
+          const o = (y * pw + x) << 2;
+          d[o]     = Math.round(d[o]     * (1 - a) + nr * a);
+          d[o + 1] = Math.round(d[o + 1] * (1 - a) + ng * a);
+          d[o + 2] = Math.round(d[o + 2] * (1 - a) + nb * a);
+        }
+      }
+    }
+    ctx.putImageData(imgData, px0, py0);
+    return;
+  }
+
+  // MODE: 'black_only' — Erase ONLY dark/grey neutral text pixels, keeping coloured/textured card background 100% untouched!
+  const mask = new Uint8Array(pw * ph);
+  const insideShape = (x, y) => {
+    if (x < lx0 || x > lx1 || y < ly0 || y > ly1) return false;
+    if (!isCircle) return true;
+    const dx = x - lcx, dy = y - lcy;
+    return (dx * dx + dy * dy) <= radSq;
+  };
+
+  // Pass 1: Detect core dark neutral ink pixels inside the shape
+  let maskedCount = 0;
+  for (let y = ly0; y <= ly1; y++) {
+    for (let x = lx0; x <= lx1; x++) {
+      if (!insideShape(x, y)) continue;
+      const o = (y * pw + x) << 2;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      const chroma = mx - mn;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (chroma < 52 && lum < blackThresh) {
+        mask[y * pw + x] = 1;
+        maskedCount++;
+      }
+    }
+  }
+  if (maskedCount === 0) return;
+
+  // Pass 2: 2px anti-alias halo dilation onto adjacent semi-neutral edge pixels (never touches strong colours!)
+  const dilated = new Uint8Array(mask);
+  const haloLumMax = Math.min(234, blackThresh + 36);
+  for (let y = ly0; y <= ly1; y++) {
+    for (let x = lx0; x <= lx1; x++) {
+      const idx = y * pw + x;
+      if (mask[idx] || !insideShape(x, y)) continue;
+      let nearBlack = false;
+      for (let dy = -2; dy <= 2 && !nearBlack; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= ph) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= pw) continue;
+          if (mask[ny * pw + nx]) { nearBlack = true; break; }
+        }
+      }
+      if (nearBlack) {
+        const o = idx << 2;
+        const r = d[o], g = d[o + 1], b = d[o + 2];
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if ((mx - mn) < 62 && lum < haloLumMax) {
+          dilated[idx] = 1;
+        }
+      }
+    }
+  }
+
+  // Also mark surrounding dark-ink pixels outside shape as "not clean" so inpainting never copies neighboring black text!
+  const isCleanBg = new Uint8Array(pw * ph);
+  const cleanRs = [], cleanGs = [], cleanBs = [];
+  for (let y = 0; y < ph; y++) {
+    for (let x = 0; x < pw; x++) {
+      const idx = y * pw + x;
+      if (dilated[idx]) continue;
+      const o = idx << 2;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if ((mx - mn) < 48 && lum < blackThresh) continue;
+      isCleanBg[idx] = 1;
+      if ((x & 1) === 0 && (y & 1) === 0) {
+        cleanRs.push(r); cleanGs.push(g); cleanBs.push(b);
+      }
+    }
+  }
+  const fallbackR = cleanRs.length ? medianOfSorted(cleanRs) : 255;
+  const fallbackG = cleanGs.length ? medianOfSorted(cleanGs) : 255;
+  const fallbackB = cleanBs.length ? medianOfSorted(cleanBs) : 255;
+
+  // Pass 3: Seamlessly replace ONLY dilated black-text pixels using nearest clean 4-way background neighbors!
+  const origCopy = new Uint8ClampedArray(d);
+  const maxSearch = 24;
+  for (let y = ly0; y <= ly1; y++) {
+    for (let x = lx0; x <= lx1; x++) {
+      const idx = y * pw + x;
+      if (!dilated[idx]) continue;
+      let sr = 0, sg = 0, sb = 0, sw = 0;
+      const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      for (let k = 0; k < 4; k++) {
+        const ddx = dirs[k][0], ddy = dirs[k][1];
+        for (let step = 1; step <= maxSearch; step++) {
+          const nx = x + ddx * step, ny = y + ddy * step;
+          if (nx < 0 || nx >= pw || ny < 0 || ny >= ph) break;
+          const nIdx = ny * pw + nx;
+          if (isCleanBg[nIdx]) {
+            const wt = 1.0 / step;
+            const no = nIdx << 2;
+            sr += origCopy[no] * wt;
+            sg += origCopy[no + 1] * wt;
+            sb += origCopy[no + 2] * wt;
+            sw += wt;
+            break;
+          }
+        }
+      }
+      const o = idx << 2;
+      d[o]     = sw > 0 ? Math.round(sr / sw) : fallbackR;
+      d[o + 1] = sw > 0 ? Math.round(sg / sw) : fallbackG;
+      d[o + 2] = sw > 0 ? Math.round(sb / sw) : fallbackB;
+    }
+  }
+  ctx.putImageData(imgData, px0, py0);
+}
+
+function bindIdEraserCanvasEvents() {
+  if (idEraserState.bound) return;
+  const edC = document.getElementById('idEraserCanvas');
+  if (!edC) return;
+  idEraserState.bound = true;
+
+  const getDispPt = (ev) => {
+    const rect = edC.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * edC.width,
+      y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * edC.height
+    };
+  };
+
+  const applyBrushDabAtDisp = (dx, dy) => {
+    const workC = idEraserState.work[idEraserState.side];
+    if (!workC) return;
+    const scaleX = workC.width / edC.width;
+    const scaleY = workC.height / edC.height;
+    const radWork = (idEraserState.size / 2) * ((scaleX + scaleY) / 2);
+    const wx = dx * scaleX, wy = dy * scaleY;
+    applyIdEraserOperation(workC, wx - radWork, wy - radWork, wx + radWork, wy + radWork, true);
+  };
+
+  edC.addEventListener('pointerdown', (ev) => {
+    const workC = idEraserState.work[idEraserState.side];
+    if (!workC) return;
+    ev.preventDefault();
+    edC.setPointerCapture(ev.pointerId);
+    const pt = getDispPt(ev);
+
+    if (idEraserState.pickingColor) {
+      const wx = Math.max(0, Math.min(workC.width - 1, Math.round((pt.x / edC.width) * workC.width)));
+      const wy = Math.max(0, Math.min(workC.height - 1, Math.round((pt.y / edC.height) * workC.height)));
+      const px = workC.getContext('2d', { willReadFrequently: true }).getImageData(wx, wy, 1, 1).data;
+      const toHex = (n) => n.toString(16).padStart(2, '0');
+      const hex = `#${toHex(px[0])}${toHex(px[1])}${toHex(px[2])}`;
+      idEraserState.pickColor = hex;
+      idEraserState.pickingColor = false;
+      syncIdEraserControlsUI();
+      showToast(`💧 Sampled card colour ${hex} — now drag to erase!`);
+      return;
+    }
+
+    idEraserState.drawing = true;
+    idEraserState.hoverX = pt.x;
+    idEraserState.hoverY = pt.y;
+    if (idEraserState.shape === 'rect') {
+      idEraserState.rectStartX = pt.x;
+      idEraserState.rectStartY = pt.y;
+      idEraserState.rectCurX = pt.x;
+      idEraserState.rectCurY = pt.y;
+      renderIdEraserPreviewCanvas();
+    } else {
+      pushIdEraserUndoSnapshot();
+      idEraserState.lastX = pt.x;
+      idEraserState.lastY = pt.y;
+      applyBrushDabAtDisp(pt.x, pt.y);
+      renderIdEraserPreviewCanvas();
+    }
+  });
+
+  edC.addEventListener('pointermove', (ev) => {
+    const pt = getDispPt(ev);
+    idEraserState.hoverX = pt.x;
+    idEraserState.hoverY = pt.y;
+    if (!idEraserState.drawing) {
+      renderIdEraserPreviewCanvas();
+      return;
+    }
+    ev.preventDefault();
+    if (idEraserState.shape === 'rect') {
+      idEraserState.rectCurX = pt.x;
+      idEraserState.rectCurY = pt.y;
+      renderIdEraserPreviewCanvas();
+    } else {
+      const dx = pt.x - idEraserState.lastX;
+      const dy = pt.y - idEraserState.lastY;
+      const dist = Math.hypot(dx, dy);
+      const step = Math.max(2, idEraserState.size * 0.28);
+      const steps = Math.max(1, Math.ceil(dist / step));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        applyBrushDabAtDisp(idEraserState.lastX + dx * t, idEraserState.lastY + dy * t);
+      }
+      idEraserState.lastX = pt.x;
+      idEraserState.lastY = pt.y;
+      renderIdEraserPreviewCanvas();
+    }
+  });
+
+  const finishStroke = (ev) => {
+    if (!idEraserState.drawing) return;
+    const workC = idEraserState.work[idEraserState.side];
+    idEraserState.drawing = false;
+    if (idEraserState.shape === 'rect' && workC) {
+      const rx0 = Math.min(idEraserState.rectStartX, idEraserState.rectCurX);
+      const ry0 = Math.min(idEraserState.rectStartY, idEraserState.rectCurY);
+      const rx1 = Math.max(idEraserState.rectStartX, idEraserState.rectCurX);
+      const ry1 = Math.max(idEraserState.rectStartY, idEraserState.rectCurY);
+      if ((rx1 - rx0) >= 4 && (ry1 - ry0) >= 4) {
+        pushIdEraserUndoSnapshot();
+        const scaleX = workC.width / edC.width;
+        const scaleY = workC.height / edC.height;
+        applyIdEraserOperation(workC, rx0 * scaleX, ry0 * scaleY, rx1 * scaleX, ry1 * scaleY, false);
+      }
+      renderIdEraserPreviewCanvas();
+    }
+  };
+
+  edC.addEventListener('pointerup', finishStroke);
+  edC.addEventListener('pointercancel', finishStroke);
+  edC.addEventListener('pointerleave', () => {
+    if (!idEraserState.drawing) {
+      idEraserState.hoverX = -1;
+      idEraserState.hoverY = -1;
+      renderIdEraserPreviewCanvas();
+    }
+  });
+}
+
 function openIdTextOverlayModal() {
   if (!idCardStudioState.frontRawCanvas && !idCardStudioState.backRawCanvas) {
     showToast('⚠️ Please upload an ID card (or click "✨ Load Sample") first.', '#f59e0b');
