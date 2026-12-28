@@ -18,7 +18,10 @@
 
   function isPortalServerMode() {
     try {
-      return window.location.protocol.startsWith('http');
+      if (window.location.protocol && window.location.protocol.startsWith('http')) return true;
+      if (document.baseURI && document.baseURI.startsWith('http')) return true;
+      if (window.parent && window.parent !== window && window.parent.location.protocol.startsWith('http')) return true;
+      return false;
     } catch (e) {
       return false;
     }
@@ -543,8 +546,11 @@
         if (!data || !data.ok) {
           if (data && data.needsKey) {
             setAiFetchStatus('🔑 <strong>AI Name Finder Setup Needed:</strong> Master Admin can paste a free Google Gemini API key in <strong>Master Admin → Bank &amp; Gateway Settings</strong> (takes 10 seconds at aistudio.google.com). Until then, all <strong>' + DB().getAllBabyNames().length + '</strong> built-in names work instantly!', 'warn');
+            showToast('🔑 Gemini API key not configured yet in Master Admin Settings.', '#f59e0b');
           } else {
-            setAiFetchStatus('⚠️ ' + esc((data && data.error) || 'Could not reach AI service. Your built-in offline library is still ready!'), 'err');
+            const errTxt = (data && data.error) || 'Could not reach AI service. Your built-in offline library is still ready!';
+            setAiFetchStatus('⚠️ ' + esc(errTxt), 'err');
+            showToast('⚠️ ' + errTxt.slice(0, 120), '#ef4444');
           }
           return;
         }
@@ -553,22 +559,30 @@
         // Standalone file:// mode using optional local Gemini API key
         if (!localKey) {
           setAiFetchStatus('🔑 Running in Standalone Offline Mode! To fetch fresh online names directly from your PC, paste a free Google Gemini API key in <strong>Tab 4 (Center Branding &amp; Settings)</strong>.', 'warn');
+          showToast('🔑 Paste a Gemini API key in Tab 4 (Settings) for offline AI fetching.', '#f59e0b');
           return;
         }
         const prompt = `Generate 30 authentic fresh Indian/Tamil ${gender === 'G' ? 'Baby Girl' : 'Baby Boy'} names for ${nakObj.en} (${nakObj.ta}) Pada ${pada}. STRICT: Every English name MUST start with one of: ${syllablesEn.join(', ')}. Style: ${style}. Avoid: ${existingNames.join(', ')}. Return ONLY a JSON array of objects [{"en":"Name","ta":"தமிழ்","m":"Short meaning","s":"tamil|modern|devotional"}].`;
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(localKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.9, responseMimeType: 'application/json' }
-          })
-        });
-        const j = await r.json();
-        let txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-        const sIdx = txt.indexOf('['), eIdx = txt.lastIndexOf(']');
-        if (sIdx !== -1 && eIdx > sIdx) txt = txt.slice(sIdx, eIdx + 1);
-        const arr = JSON.parse(txt);
+        let arr = null;
+        for (const mdl of ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+          try {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(localKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.9, responseMimeType: 'application/json' }
+              })
+            });
+            if (!r.ok) continue;
+            const j = await r.json();
+            let txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+            const sIdx = txt.indexOf('['), eIdx = txt.lastIndexOf(']');
+            if (sIdx !== -1 && eIdx > sIdx) txt = txt.slice(sIdx, eIdx + 1);
+            const parsed = JSON.parse(txt);
+            if (Array.isArray(parsed) && parsed.length) { arr = parsed; break; }
+          } catch (e) {}
+        }
         fetchedNames = Array.isArray(arr) ? arr.map(x => ({ en: x.en, ta: x.ta, g: gender, s: x.s || 'modern', m: x.m })) : [];
         fetchedNames.forEach(item => DB().addCustomBabyName({ en: item.en, ta: item.ta, gender, style: item.s, meaning: item.m }));
       }
