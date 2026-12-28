@@ -844,7 +844,7 @@ function getPlanMeta(planType) {
   if (planType === 'monthly') {
     return { key: 'monthly', fee: mFee, days: 30, roleUpgrade: null, label: 'Monthly Unlimited (30 Days)' };
   }
-  return { key: 'payperuse', fee: 0, days: 0, roleUpgrade: null, label: 'Pay-Per-Use (Wallet Mode)' };
+  return { key: 'payperuse', fee: 0, days: 0, roleUpgrade: null, label: 'Free Demo Account' };
 }
 
 function isRazorpayActive() {
@@ -898,7 +898,7 @@ function refreshRegistrationPricingAndQR() {
   if (elM) elM.textContent = mFee;
   if (elQ) elQ.textContent = qFee;
   if (elY) elY.textContent = yFee;
-  if (elW) elW.textContent = minW;
+  if (elW) elW.textContent = `₹${mFee}`;
 
   const meta = getPlanMeta(selectedRegPlan);
   const payBox = document.getElementById('regPaymentSectionBox');
@@ -913,7 +913,7 @@ function refreshRegistrationPricingAndQR() {
     if (ppuInfo) ppuInfo.style.display = 'block';
     if (submitBtn) {
       submitBtn.style.display = 'inline-flex';
-      submitBtn.textContent = '✅ Create Free Pay-Per-Use Account';
+      submitBtn.textContent = '🎁 Create Free Demo Account & Try All Apps';
     }
   } else if (rzpOn) {
     if (payBox) payBox.style.display = 'none';
@@ -1254,8 +1254,8 @@ async function handleNewUserRegistration() {
       {
         time: nowStr,
         note: needsPayment
-          ? `Registered with ${meta.label} (Paid ₹${meta.fee}, UTR: ${utr}) — All Apps FREE!`
-          : `Registered in Pay-Per-Use (Wallet Mode) — Zero Monthly Fee`,
+          ? `Registered with ${meta.label} (Paid ₹${meta.fee}, UTR: ${utr}) — All Apps Unlimited!`
+          : `Registered Free Demo Account`,
         change: needsPayment ? 'PLAN' : '0',
         balance: 0
       }
@@ -1269,9 +1269,9 @@ async function handleNewUserRegistration() {
   localStorage.setItem(STORAGE_KEY_SESSION, JSON.stringify({ id: newUser.id }));
   enterLoggedInPortal();
   if (needsPayment) {
-    showToast(`🎉 Welcome ${name}! ${meta.label} is ACTIVE — Use ALL 11 Apps 100% FREE!`);
+    showToast(`🎉 Welcome ${name}! ${meta.label} is ACTIVE — Unlimited HD Prints & Downloads across ALL apps!`);
   } else {
-    showToast(`🎉 Account Created! Load Wallet Credits (Min ${portalSettings.minWalletLoad || 100}) or upgrade to Monthly Unlimited (${portalSettings.monthlyPlanFee || 100}) anytime.`);
+    showToast(`🎉 Welcome ${name}! Your Free Demo Account is ready — test all tools live & upgrade to Monthly Unlimited (₹${portalSettings.monthlyPlanFee || 100}) anytime!`);
   }
 }
 
@@ -1326,17 +1326,14 @@ function isEffectiveDemoForApp(app = activeAppObj, user = currentUser) {
 
 function openLowWalletDemoModal(app = activeAppObj, actionLabel = '') {
   const targetApp = app || activeAppObj || { title: 'This Service', clickCost: 0, retailerCost: 0 };
-  const cost = getAppClickCostForUser(targetApp, currentUser);
-  const bal = Math.floor(Number((currentUser && currentUser.wallet) || 0));
   const actEl = document.getElementById('lowWalletDemoActionName');
   const bodyEl = document.getElementById('lowWalletDemoBodyText');
+  const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
   if (actEl) {
-    const prefix = actionLabel ? `${actionLabel} • ` : '';
-    actEl.textContent = `🔒 ${prefix}Your Wallet: ${bal} Credits | Required: ${cost} Credits`;
+    actEl.textContent = actionLabel ? `🔒 ${actionLabel} — Free Demo Account` : '🔒 Free Demo Account — Preview Mode';
   }
   if (bodyEl) {
-    const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
-    bodyEl.innerHTML = `<strong>${escapeHtml(targetApp.title)}</strong> requires <strong>${cost} Credits</strong> per click, but your wallet currently has <strong>${bal} Credits</strong>. Because of low balance, this service is shown in <strong>Demo Preview Mode</strong>. Load Wallet Credits or upgrade to the <strong>Monthly Unlimited Plan (₹${monthlyFee})</strong> to remove watermarks instantly and unlock HD Print &amp; Download!`;
+    bodyEl.innerHTML = `You are currently testing <strong>${escapeHtml(targetApp.title)}</strong> in your <strong>Free Demo Account</strong>. Activate our <strong>Monthly Unlimited Plan (₹${monthlyFee} / 30 Days)</strong> to remove watermarks instantly and unlock <strong>100% unlimited HD Prints &amp; Downloads</strong> across ALL apps — with <strong>ZERO extra or per-card charges!</strong>`;
   }
   const modal = document.getElementById('lowWalletDemoModal');
   if (modal) modal.classList.add('open');
@@ -1345,28 +1342,20 @@ function openLowWalletDemoModal(app = activeAppObj, actionLabel = '') {
 function syncDemoLoginButtonVisibility() {
   const box = document.getElementById('demoPreviewLoginBox');
   if (!box) return;
-  box.style.display = (portalSettings && portalSettings.enableDemoPreview === false) ? 'none' : 'block';
+  box.style.display = 'block';
+}
+
+function openFreeDemoRegisterForm() {
+  switchAuthTab('register');
+  selectRegistrationPlan('payperuse');
+  const nameInput = document.getElementById('regName');
+  if (nameInput) nameInput.focus();
+  showToast('🎁 Enter your Name & Mobile Number to create your Free Demo Account and try all apps live!');
 }
 
 function enterDemoPreviewMode() {
-  if (portalSettings && portalSettings.enableDemoPreview === false) {
-    showToast('⚠️ Live Demo Preview is currently turned off by Admin.', '#f59e0b');
-    return;
-  }
-  currentUser = {
-    id: 'demo_preview',
-    name: 'Demo Visitor',
-    mobile: 'demo',
-    role: 'demo',
-    wallet: 0,
-    freeUnlimited: false,
-    isDemo: true,
-    history: []
-  };
-  localStorage.removeItem(STORAGE_KEY_SESSION);
-  document.body.classList.add('demo-preview-mode');
-  enterLoggedInPortal();
-  showToast('👀 Welcome to Free Live Demo! Try all apps live — Print & Download unlock after Registration.');
+  // Redirect all demo clicks to Free Account Registration so Owner gets exact contact info of every trial user!
+  openFreeDemoRegisterForm();
 }
 
 function openDemoUnlockModal(actionLabel) {
@@ -1447,13 +1436,13 @@ function getUserPlanStatus(user) {
     };
   }
 
-  // Pay-Per-Use (Wallet Mode) — Zero monthly fee, pay per app using Wallet Credits!
+  // Free Demo Account (No active Unlimited Plan yet)
   return {
     active: true,
     isUnlimited: false,
     mode: 'payperuse',
     daysLeft: 0,
-    label: `💳 Pay-Per-Use (Wallet)`
+    label: `🎁 Free Demo — Upgrade`
   };
 }
 
@@ -1476,15 +1465,14 @@ function syncHeaderAndWalletUI() {
   document.body.classList.toggle('low-wallet-demo-mode', isLowWalletDemo);
 
   if (isLowWalletDemo && activeAppObj) {
-    const reqCost = getAppClickCostForUser(activeAppObj, currentUser);
-    const curBal = Math.floor(Number(currentUser.wallet || 0));
+    const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
     const lwTxt = document.getElementById('lowWalletDemoStickyText');
     const lwFee = document.getElementById('lblLowWalletMonthlyFee');
     if (lwTxt) {
-      lwTxt.textContent = `${activeAppObj.title} requires ${reqCost} Credits (Your Wallet: ${curBal}). Showing Demo Watermark & Print/Download is locked — Recharge Wallet or Upgrade to Unlimited Plan to unlock immediately!`;
+      lwTxt.textContent = `You are testing ${activeAppObj.title} in Free Demo Mode (Watermarked). Upgrade to our Monthly Unlimited Plan (₹${monthlyFee} / 30 Days) to unlock 100% unlimited HD Print & Download across ALL apps — zero per-card fees!`;
     }
     if (lwFee) {
-      lwFee.textContent = String((portalSettings && portalSettings.monthlyPlanFee) || 100);
+      lwFee.textContent = String(monthlyFee);
     }
   }
   document.getElementById('loggedInHeaderBar').style.display = 'flex';
@@ -1524,16 +1512,15 @@ function syncHeaderAndWalletUI() {
         planPill.style.borderColor = '#34d399';
         planTxt.style.color = '#fde047';
       } else {
-        planPill.style.background = '#1e3a8a';
-        planPill.style.borderColor = '#60a5fa';
-        planTxt.style.color = '#e0f2fe';
+        planPill.style.background = '#9a3412';
+        planPill.style.borderColor = '#fb923c';
+        planTxt.style.color = '#fef08a';
       }
     }
   }
 
-  // PLAIN NUMBER ONLY IN WALLET (NO ₹ OR Rs. SYMBOL)
+  // HIDE WALLET LOAD & PAY-PER-SERVICE CONTROLS (Clear Unlimited Plan Only UI!)
   const walletPill = document.getElementById('headerWalletPill');
-  const walletNumEl = document.getElementById('headerWalletNumber');
   const addWalletBtn = document.getElementById('btnOpenAddWallet');
   const passbookBtn = document.getElementById('btnOpenPassbook');
   const chgPassBtn = document.getElementById('btnChangeOwnPassword');
@@ -1542,100 +1529,76 @@ function syncHeaderAndWalletUI() {
 
   const hasUnlimitedPlan = !isDemo && isUserUnlimitedPlanActive(currentUser);
 
+  if (walletPill) walletPill.style.display = 'none';
+  if (addWalletBtn) addWalletBtn.style.display = 'none';
+  if (passbookBtn) passbookBtn.style.display = 'none';
+
   if (isDemo) {
-    if (walletPill) walletPill.style.display = 'none';
-    if (addWalletBtn) addWalletBtn.style.display = 'none';
-    if (passbookBtn) passbookBtn.style.display = 'none';
     if (chgPassBtn) chgPassBtn.style.display = 'none';
     if (demoRegBtn) demoRegBtn.style.display = 'inline-flex';
     if (logoutBtn) logoutBtn.textContent = '🚪 Exit Demo';
   } else {
-    // If Monthly / 3-Month / Distributor Yearly Unlimited Plan (or Free Forever) is active -> DISABLE Wallet Mode!
-    if (walletPill) walletPill.style.display = hasUnlimitedPlan ? 'none' : 'inline-flex';
-    if (addWalletBtn) addWalletBtn.style.display = hasUnlimitedPlan ? 'none' : 'inline-flex';
-    if (passbookBtn) passbookBtn.style.display = 'inline-flex';
     if (chgPassBtn) chgPassBtn.style.display = 'inline-flex';
     if (demoRegBtn) demoRegBtn.style.display = 'none';
     if (logoutBtn) logoutBtn.textContent = '🚪 Logout';
-
-    if (!hasUnlimitedPlan && walletPill && walletNumEl) {
-      walletPill.classList.remove('free-unlimited');
-      walletNumEl.textContent = String(Math.floor(Number(currentUser.wallet || 0)));
-    }
   }
 
   document.getElementById('lblMinWalletBtn').textContent = portalSettings.minWalletLoad;
   document.getElementById('lblBannerMinLoad').textContent = portalSettings.minWalletLoad;
   document.getElementById('btnMasterAdminPanel').style.display = (!isDemo && currentUser.role === 'admin') ? 'inline-flex' : 'none';
 
-  // Update Home Welcome Banner for Demo Mode vs Unlimited Plan vs Pay-Per-Use Wallet Mode
+  // Update Home Welcome Banner for Unlimited Plan vs Free Demo Account
   const wHead = document.getElementById('welcomeHeading');
   const wSub = document.getElementById('welcomeSubtext');
   const wNorm = document.getElementById('welcomeBannerNormalActions');
   const wDemo = document.getElementById('welcomeBannerDemoActions');
   const bAddWallet = document.getElementById('btnBannerAddWallet');
   const bManagePlan = document.getElementById('btnBannerManagePlan');
+  const bHistory = document.getElementById('btnBannerHistory');
+  const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
+  if (bAddWallet) bAddWallet.style.display = 'none';
+  if (bHistory) bHistory.style.display = 'none';
+
   if (isDemo) {
-    if (wHead) wHead.textContent = '👀 Free Live Demo Tour — Explore All 9 Applications!';
-    if (wSub) wSub.textContent = 'Try typing details, loading samples & testing every tool live. Watermarks disappear and HD Print / Download unlocks immediately after Registration.';
+    if (wHead) wHead.textContent = '👀 Free Live Demo Tour — Explore All Applications!';
+    if (wSub) wSub.textContent = 'Try typing details, loading samples & testing every tool live. Watermarks disappear and HD Print / Download unlocks immediately after activating Unlimited Plan.';
     if (wNorm) wNorm.style.display = 'none';
     if (wDemo) wDemo.style.display = 'flex';
   } else if (hasUnlimitedPlan) {
-    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! All Apps Are 100% FREE`;
-    if (wSub) wSub.textContent = '🌟 Your Unlimited Plan is active — Print & Download across all applications with 0 deduction (Wallet Mode is disabled during your active plan).';
+    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Unlimited Plan Active`;
+    if (wSub) wSub.textContent = '🌟 All applications are 100% unlocked for unlimited HD Prints & Downloads — zero extra or per-card charges!';
     if (wNorm) wNorm.style.display = 'flex';
     if (wDemo) wDemo.style.display = 'none';
-    if (bAddWallet) bAddWallet.style.display = 'none';
-    if (bManagePlan) bManagePlan.style.display = currentUser.role === 'admin' ? 'none' : 'inline-flex';
-  } else {
-    const appsList = (portalSettings && Array.isArray(portalSettings.apps)) ? portalSettings.apps : DEFAULT_SETTINGS.apps;
-    const lockedCount = appsList.filter(a => isAppLowBalanceDemo(a, currentUser)).length;
-    const curBal = Math.floor(Number(currentUser.wallet || 0));
-    const monthlyFee = (portalSettings && portalSettings.monthlyPlanFee) || 100;
-    if (lockedCount === appsList.length && appsList.length > 0) {
-      if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Wallet Balance is Low (${curBal} Credits)`;
-      if (wSub) wSub.textContent = `🔒 Your wallet (${curBal}) is below all service rates, so apps open in Demo Preview Mode (Watermarked). Load Wallet or Upgrade to Monthly Unlimited (₹${monthlyFee}) to unlock HD Print & Download!`;
-    } else if (lockedCount > 0) {
-      if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
-      if (wSub) wSub.textContent = `💳 Pay-Per-Use Wallet (${curBal} Credits) — Services within your balance are 100% unlocked; higher-rate services (${lockedCount}) open in Demo Preview Mode until you top up.`;
-    } else {
-      if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Choose Any Application Below`;
-      if (wSub) wSub.textContent = '💳 Pay-Per-Use Wallet Mode active — Credits are deducted only when you Print or Download. Upgrade to Monthly Unlimited anytime for 100% FREE access!';
+    if (bManagePlan) {
+      bManagePlan.style.display = currentUser.role === 'admin' ? 'none' : 'inline-flex';
+      bManagePlan.textContent = '🌟 View / Extend Unlimited Plan';
     }
+  } else {
+    if (wHead) wHead.textContent = `Welcome, ${currentUser.name}! Free Demo Account Active`;
+    if (wSub) wSub.textContent = `👀 Test all tools live below! Upgrade to our Monthly Unlimited Plan (₹${monthlyFee} / 30 Days) to remove watermarks & unlock 100% unlimited HD Prints & Downloads across all apps — zero per-card charges!`;
     if (wNorm) wNorm.style.display = 'flex';
     if (wDemo) wDemo.style.display = 'none';
-    if (bAddWallet) bAddWallet.style.display = 'inline-flex';
-    if (bManagePlan) bManagePlan.style.display = 'none';
+    if (bManagePlan) {
+      bManagePlan.style.display = 'inline-flex';
+      bManagePlan.textContent = `🌟 Upgrade to Unlimited Plan (₹${monthlyFee})`;
+    }
   }
 
   if (activeAppObj) {
     const cost = getAppClickCostForUser(activeAppObj, currentUser);
     const pill = document.getElementById('activeAppCostPill');
-    if (isDemo) {
-      pill.className = 'click-cost-badge';
-      pill.style.background = '#e0f2fe';
-      pill.style.color = '#0369a1';
-      pill.style.borderColor = '#38bdf8';
-      pill.textContent = '👀 DEMO PREVIEW — Print & Download Locked (Register to Unlock)';
-    } else if (isLowWalletDemo) {
-      const curBal = Math.floor(Number(currentUser.wallet || 0));
+    if (isDemo || isLowWalletDemo) {
       pill.className = 'click-cost-badge';
       pill.style.background = '#fff7ed';
       pill.style.color = '#c2410c';
       pill.style.borderColor = '#fb923c';
-      pill.textContent = `🔒 DEMO PREVIEW (Wallet: ${curBal} / Need ${cost}) — Load Wallet to Print & Download`;
-    } else if (cost === 0) {
-      pill.style.background = '';
-      pill.style.color = '';
-      pill.style.borderColor = '';
-      pill.className = 'click-cost-badge free';
-      pill.textContent = '🌟 FREE UNLIMITED (0 Credits Per Click)';
+      pill.textContent = '👀 FREE DEMO — Upgrade to Unlimited Plan to Print & Download';
     } else {
       pill.style.background = '';
       pill.style.color = '';
       pill.style.borderColor = '';
-      pill.className = 'click-cost-badge';
-      pill.textContent = `1 Service Click (Print / Download) = ${cost} Credits`;
+      pill.className = 'click-cost-badge free';
+      pill.textContent = '🌟 UNLIMITED PLAN ACTIVE — Zero Per-Card Charges';
     }
 
     if (activeAppObj.type === 'iframe') {
@@ -2215,14 +2178,10 @@ function renderAppsGrid() {
     const catInfo = getAppCategoryInfo(app);
     const isDemo = isDemoPreviewUser(currentUser);
     const isLowDemo = isAppLowBalanceDemo(app, currentUser);
-    const costBadgeHtml = isDemo
-      ? `<span class="click-cost-badge" style="background:#e0f2fe; color:#0369a1; border-color:#7dd3fc;">👀 Free Live Demo</span>`
-      : (isLowDemo
-          ? `<span class="click-cost-badge" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">🔒 Demo Only (Need <strong>${cost}</strong> Credits)</span>`
-          : (cost === 0
-              ? `<span class="click-cost-badge free">🌟 FREE (0 Credits)</span>`
-              : `<span class="click-cost-badge">Per Click: <strong>${cost}</strong> Credits</span>`));
-    const openBtnLabel = (isDemo || isLowDemo) ? '👀 Open Demo ➡️' : 'Open Service ➡️';
+    const costBadgeHtml = (isDemo || isLowDemo)
+      ? `<span class="click-cost-badge" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">👀 Free Demo (Upgrade to Print)</span>`
+      : `<span class="click-cost-badge free">🌟 Unlimited Access</span>`;
+    const openBtnLabel = (isDemo || isLowDemo) ? '👀 Try Free Demo ➡️' : 'Open Service ➡️';
     const openBtnStyle = isLowDemo ? 'background:#ea580c; border-color:#ea580c;' : '';
 
     return `
@@ -2278,19 +2237,19 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
     return true;
   }
 
-  // Monthly / 3-Month / Distributor Yearly Unlimited Subscriber -> ALL APPS 100% FREE (0 Credits Deducted)!
+  // Monthly / 3-Month / Distributor Yearly Unlimited Subscriber -> ALL APPS 100% UNLIMITED!
   if (isUserUnlimitedPlanActive(currentUser)) {
     const pStat = getUserPlanStatus(currentUser);
-    showToast(`🌟 Included FREE in ${pStat.label} — 0 Credits Deducted!`);
+    showToast(`🌟 Included in ${pStat.label} — Unlimited Access!`);
     return true;
   }
 
-  // Pay-Per-Use (Wallet Mode) -> Deduct only this app's per-click credits from Wallet
+  // Free Demo Account (or legacy wallet balance fallback)
   const cost = getAppClickCostForUser(activeAppObj, currentUser);
   const currentBal = Math.floor(Number(currentUser.wallet || 0));
 
   if (currentBal < cost) {
-    showToast(`🔒 Low Wallet (${currentBal}/${cost}) — Demo Preview Only. Load Wallet or Upgrade to Unlimited Plan!`, '#ea580c');
+    showToast(`🌟 Free Demo Mode — Activate Unlimited Plan to unlock HD Print & Download (zero per-card fees)!`, '#ea580c');
     openLowWalletDemoModal(activeAppObj, actionName);
     return false;
   }
@@ -2511,7 +2470,7 @@ function syncIframeDemoProtection(frame) {
       }
       const msg = isGuestDemo
         ? 'DEMO PREVIEW — PRINTING IS LOCKED. REGISTER AT RAGAI PORTAL.'
-        : 'LOW WALLET BALANCE — DEMO PREVIEW ONLY. LOAD WALLET OR UPGRADE PLAN AT RAGAI PORTAL.';
+        : 'FREE DEMO ACCOUNT — PREVIEW ONLY. ACTIVATE UNLIMITED PLAN AT RAGAI.SERVICES TO PRINT!';
       st.textContent = `
         canvas, img { user-select: none !important; -webkit-user-select: none !important; -webkit-touch-callout: none !important; }
         @media print { body * { display: none !important; } body::after { content: "${msg}"; display: block !important; padding: 40px; font-size: 20px; font-weight: bold; color: #b91c1c; text-align: center; } }
@@ -2552,7 +2511,7 @@ function attachIframePerClickHook(frame) {
         if (isDemoPreviewUser(currentUser)) {
           showToast('🔒 Right-Click Save is locked in Free Demo Mode.', '#0284c7');
         } else {
-          showToast('🔒 Low Wallet Balance — Right-Click Save is locked in Demo Mode. Load Wallet to unlock!', '#ea580c');
+          showToast('🔒 Free Demo Mode — Right-Click Save is locked. Activate Unlimited Plan to unlock HD Print & Download!', '#ea580c');
         }
       }
     }, true);
@@ -13917,7 +13876,13 @@ function openPlanSubscriptionModal() {
   if (elY) elY.textContent = yFee;
 
   const wAvail = document.getElementById('lblPlanWalletAvail');
-  if (wAvail) wAvail.textContent = String(Math.floor(Number(currentUser.wallet || 0)));
+  const curWalletNum = Math.floor(Number(currentUser.wallet || 0));
+  if (wAvail) wAvail.textContent = String(curWalletNum);
+  const walletUpgradeBox = document.getElementById('planWalletUpgradeBox');
+  if (walletUpgradeBox) {
+    // Hide Wallet Payment box completely unless a legacy user actually has old wallet balance!
+    walletUpgradeBox.style.display = curWalletNum > 0 ? 'flex' : 'none';
+  }
 
   document.getElementById('planPaymentUtrInput').value = '';
   document.getElementById('lblPlanUpiId').textContent = portalSettings.upiId;
@@ -15255,7 +15220,7 @@ function openLegalPolicyModal(kind) {
         <h4 style="margin:10px 0 4px; color:#0f172a;">1. Nature of Service</h4>
         <p>RAGAI Online Services is a private commercial software utility platform providing photo sheet formatting, passport photo layouts, document cleanup, PDF compression/conversion, ID card print layout tools, and Tamil horoscope chart utilities for studios and print shops. We are an independent private service and are <strong>not</strong> affiliated with any Government agency.</p>
         <h4 style="margin:10px 0 4px; color:#0f172a;">2. Plans &amp; Pricing</h4>
-        <p>Users may choose either <strong>Pay-Per-Use Wallet Mode</strong> (Free Signup, minimum wallet top-up ₹${minW}) or <strong>Unlimited Subscription Plans</strong>: Monthly Unlimited (₹${mFee} / 30 days), 3-Month Unlimited (₹${qFee} / 90 days), or Distributor Yearly Unlimited (₹${yFee} / 365 days). Pricing may be updated for future renewals as new applications are added.</p>
+        <p>Users can register a <strong>Free Demo Account</strong> to test all tools live before upgrading to an <strong>Unlimited Subscription Plan</strong>: Monthly Unlimited (₹${mFee} / 30 days), 3-Month Unlimited (₹${qFee} / 90 days), or Distributor Yearly Unlimited (₹${yFee} / 365 days) — with 100% unlimited prints &amp; downloads and zero per-card charges.</p>
         <h4 style="margin:10px 0 4px; color:#0f172a;">3. Authorized Use</h4>
         <p>Users are solely responsible for ensuring they have lawful permission from their customers before formatting or printing any document or photo. Misuse or unauthorized reproduction of official documents is strictly prohibited.</p>
         <h4 style="margin:10px 0 4px; color:#0f172a;">4. Governing Law</h4>
@@ -15305,7 +15270,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (isDemoPreviewUser(currentUser)) {
         showToast('🔒 Right-Click Save Image is locked in Free Demo Mode.', '#0284c7');
       } else {
-        showToast('🔒 Low Wallet Balance — Right-Click Save is locked in Demo Mode. Load Wallet to unlock!', '#ea580c');
+        showToast('🔒 Free Demo Mode — Right-Click Save is locked. Activate Unlimited Plan to unlock HD Print & Download!', '#ea580c');
       }
     }
   });

@@ -93,18 +93,18 @@
         <strong id="headerPlanStatusText" style="color:#fde047;">Active (30d)</strong>
       </button>
 
-      <!-- PLAIN NUMBER WALLET (NO ₹ OR Rs. SYMBOL) -->
-      <div class="wallet-pill" id="headerWalletPill" title="Your Available Wallet Credits (Plain Number)">
+      <!-- PLAIN NUMBER WALLET (Hidden for customer clarity — Unlimited Plan Only UI) -->
+      <div class="wallet-pill" id="headerWalletPill" style="display:none;" title="Your Available Wallet Credits">
         <span>Wallet:</span>
         <span class="wallet-number" id="headerWalletNumber">0</span>
       </div>
 
-      <button class="btn btn-success btn-sm" id="btnOpenAddWallet" onclick="openAddWalletModal()">
+      <button class="btn btn-success btn-sm" id="btnOpenAddWallet" onclick="openAddWalletModal()" style="display:none;">
         ➕ Add Wallet (Min <span id="lblMinWalletBtn">100</span>)
       </button>
 
       <button class="btn btn-outline btn-sm" id="btnOpenPassbook" onclick="openPassbookModal()"
-        style="background:#1e293b; color:#e2e8f0; border-color:#475569;">
+        style="display:none; background:#1e293b; color:#e2e8f0; border-color:#475569;">
         📜 History
       </button>
 
@@ -147,21 +147,18 @@
     </div>
   </div>
 
-  <!-- STICKY LOW WALLET DEMO MODE BAR (Visible when Pay-Per-Use Wallet < Active App Rate) -->
+  <!-- STICKY FREE DEMO ACCOUNT BAR (Visible when logged-in Free Demo user opens any app) -->
   <div id="lowWalletDemoStickyBar">
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
       <span style="background:#fde047; color:#0f172a; font-size:11px; font-weight:900; padding:2px 9px; border-radius:999px;">
-        🔒 LOW WALLET — DEMO PREVIEW ONLY
+        👀 FREE DEMO ACCOUNT — PREVIEW ONLY
       </span>
-      <span id="lowWalletDemoStickyText">Your wallet balance is lower than this service's per-click rate. Recharge Wallet or Upgrade to Unlimited Plan to remove watermarks &amp; unlock Print / Download.</span>
+      <span id="lowWalletDemoStickyText">You are testing this app in your Free Demo Account. Activate our Unlimited Plan to remove watermarks &amp; unlock 100% unlimited HD Print / Download — zero per-card fees!</span>
     </div>
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn btn-success btn-sm" onclick="openAddWalletModal()">
-        💳 + Load Wallet
-      </button>
       <button type="button" class="btn btn-sm" onclick="openPlanSubscriptionModal()"
         style="background:#fde047; color:#0f172a; font-weight:800; border:none;">
-        🌟 Unlimited Plan (₹<span id="lblLowWalletMonthlyFee">100</span>)
+        🌟 Upgrade to Unlimited Plan (₹<span id="lblLowWalletMonthlyFee">100</span>)
       </button>
     </div>
   </div>
@@ -178,8 +175,8 @@
       </div>
       <h2>One Unified Portal for All Your Studio &amp; E-Sevai Works</h2>
       <p class="lead" style="margin-bottom:14px;">
-        Create your account once, unlock every application together (including all future applications), and use any
-        service anytime with your Wallet Credits.
+        Register free in 30 seconds to test every application live, then activate one simple Unlimited Plan for 100%
+        unlimited HD prints &amp; downloads — zero per-card charges!
       </p>
 
       <!-- Dynamically populated 2-Column Common-Look Showcase Grid -->
@@ -217,19 +214,19 @@
           🔓 Login & Open Applications
         </button>
 
-        <!-- OPTION 1A: 1-CLICK FREE LIVE DEMO PREVIEW BUTTON (NO PASSWORD REQUIRED) -->
+        <!-- FREE DEMO ACCOUNT SIGNUP CTA (Requires Name + Mobile Registration so Owner Tracks Every Trial User!) -->
         <div id="demoPreviewLoginBox"
-          style="margin-top:16px; padding:13px 14px; border-radius:12px; background:linear-gradient(135deg,#f0f9ff,#e0f2fe); border:1.5px dashed #0284c7; text-align:center;">
+          style="margin-top:16px; padding:13px 14px; border-radius:12px; background:linear-gradient(135deg,#f0fdf4,#e0f2fe); border:1.5px dashed #0284c7; text-align:center;">
           <div style="font-size:12.5px; font-weight:800; color:#0369a1; margin-bottom:7px;">
-            ✨ New Visitor? Check All Applications Live Before Registering!
+            ✨ New Visitor? Create a Free Account to Try All Apps Live!
           </div>
           <button type="button" class="btn btn-lg"
-            style="width:100%; justify-content:center; background:linear-gradient(135deg,#0284c7,#0369a1); color:#ffffff; border:none; box-shadow:0 4px 12px rgba(2,132,199,0.28);"
-            onclick="enterDemoPreviewMode()">
-            👀 Try Free Live Demo (Preview All Apps)
+            style="width:100%; justify-content:center; background:linear-gradient(135deg,#059669,#0284c7); color:#ffffff; border:none; box-shadow:0 4px 12px rgba(2,132,199,0.28);"
+            onclick="openFreeDemoRegisterForm()">
+            🎁 Register Free &amp; Try Live Demo (All Apps)
           </button>
           <div style="font-size:11px; color:#475569; font-weight:600; margin-top:6px;">
-            Interactive live test drive with Demo Watermark • Print &amp; Download unlock after Registration
+            100% Free Account (Name + Mobile) • Test all tools live • Upgrade to Unlimited anytime for HD Print &amp; Download
           </div>
         </div>
       </div>
@@ -256,35 +253,35 @@
         </div>
 
         <label style="display:block; font-size:13px; font-weight:700; color:#334155; margin-bottom:6px;">
-          Choose Your Starting Plan (All 9+ Apps Included) *
+          Choose Your Plan (All 12+ Apps Included — Zero Per-Card Fees) *
         </label>
         <div class="role-selector" style="grid-template-columns:1fr 1fr; gap:8px;">
           <div class="role-option selected" id="regPlanPayPerUseCard" onclick="selectRegistrationPlan('payperuse')" style="padding:10px;">
-            <div class="r-title" style="font-size:13px;">💳 Pay-Per-Use (Wallet)</div>
-            <div class="r-sub">Zero Monthly Fee • Pay Per App</div>
-            <div class="r-fee" style="background:#059669;">FREE Signup</div>
+            <div class="r-title" style="font-size:13px;">🎁 Free Demo Account</div>
+            <div class="r-sub">Try All Apps Live • Upgrade Later</div>
+            <div class="r-fee" style="background:#059669;">FREE Demo</div>
           </div>
           <div class="role-option" id="regPlanMonthlyCard" onclick="selectRegistrationPlan('monthly')" style="padding:10px;">
             <div class="r-title" style="font-size:13px;">🗓️ Monthly Unlimited</div>
-            <div class="r-sub">All Apps FREE for 30 Days</div>
+            <div class="r-sub">Unlimited Prints • 30 Days</div>
             <div class="r-fee" style="background:#2563eb;">₹<span id="lblRegMonthlyFee">100</span> / 30d</div>
           </div>
           <div class="role-option" id="regPlanQuarterlyCard" onclick="selectRegistrationPlan('quarterly')" style="padding:10px;">
             <div class="r-title" style="font-size:13px;">📅 3-Month Unlimited</div>
-            <div class="r-sub">All Apps FREE for 90 Days</div>
+            <div class="r-sub">Unlimited Prints • 90 Days</div>
             <div class="r-fee" style="background:#0284c7;">₹<span id="lblRegQuarterlyFee">225</span> / 90d</div>
           </div>
           <div class="role-option" id="regPlanYearlyCard" onclick="selectRegistrationPlan('yearly')" style="padding:10px;">
             <div class="r-title" style="font-size:13px;">🏢 Distributor Yearly</div>
-            <div class="r-sub">Distributor + All Apps FREE 1 Yr</div>
+            <div class="r-sub">Distributor + Unlimited 1 Yr</div>
             <div class="r-fee" style="background:#7c3aed;">₹<span id="lblRegYearlyFee">800</span> / 1 Yr</div>
           </div>
         </div>
 
-        <!-- PAY-PER-USE INFO NOTE (Visible when Pay-Per-Use Free Signup is chosen) -->
+        <!-- FREE DEMO INFO NOTE (Visible when Free Demo Signup is chosen) -->
         <div id="regPayPerUseInfoBox"
           style="background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:12px; color:#065f46; font-weight:700;">
-          ✅ <strong>Zero Signup Fee!</strong> Create your account now, then load Wallet Credits (Min <span id="lblRegMinWallet">100</span>) inside to pay only for the apps you print/download — or upgrade to Unlimited anytime!
+          ✅ <strong>100% Free Demo Account!</strong> Test every application live right away. Upgrade to Monthly Unlimited (<span id="lblRegMinWallet">₹100</span> / 30 Days) anytime to unlock unlimited HD Print &amp; Download — <strong>zero per-card charges!</strong>
         </div>
 
         <!-- RAZORPAY AUTOMATIC CHECKOUT FOR UNLIMITED PLAN SIGNUP (Shown automatically when Razorpay Keys are configured) -->
@@ -308,7 +305,7 @@
           <p>
             Scan with GPay, PhonePe, or Paytm. Money goes directly to Owner Bank Account (<strong
               id="lblRegUpiId">ragai@upi</strong>).
-            <br><span style="color:#059669; font-weight:800;">🌟 All 9+ Apps become 100% FREE (0 Credits Per Click) immediately!</span>
+            <br><span style="color:#059669; font-weight:800;">🌟 100% Unlimited HD Prints &amp; Downloads across ALL apps — Zero Per-Card Fees!</span>
           </p>
           <div class="qr-canvas-holder">
             <canvas id="regUpiQrCanvas" width="170" height="170"></canvas>
@@ -325,7 +322,7 @@
         </div>
 
         <button class="btn btn-success btn-lg" id="btnRegSubmitAccount" style="width:100%;" onclick="handleNewUserRegistration()">
-          ✅ Create Free Pay-Per-Use Account
+          🎁 Create Free Demo Account &amp; Try All Apps
         </button>
       </div>
     </div>
@@ -339,19 +336,18 @@
       <div>
         <h2 id="welcomeHeading">Welcome! Choose Any Application Below</h2>
         <p id="welcomeSubtext">
-          All applications are unlocked for your account. Your Wallet Credits are deducted only when you click Print or
-          Download.
+          All applications are ready for your account. Activate an Unlimited Plan for 100% unlimited HD prints &amp; downloads — zero per-card charges.
         </p>
       </div>
       <div id="welcomeBannerNormalActions" style="display:flex; gap:10px; flex-wrap:wrap;">
-        <button class="btn btn-success" id="btnBannerAddWallet" onclick="openAddWalletModal()">
+        <button class="btn btn-success" id="btnBannerAddWallet" onclick="openAddWalletModal()" style="display:none;">
           ➕ Add Wallet Credits (Min <span id="lblBannerMinLoad">100</span>)
         </button>
-        <button class="btn btn-success" id="btnBannerManagePlan" onclick="openPlanSubscriptionModal()" style="display:none;">
-          🌟 View / Extend Unlimited Plan
+        <button class="btn btn-success" id="btnBannerManagePlan" onclick="openPlanSubscriptionModal()">
+          🌟 View / Activate Unlimited Plan
         </button>
-        <button class="btn btn-outline" onclick="openPassbookModal()"
-          style="background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.25);">
+        <button class="btn btn-outline" id="btnBannerHistory" onclick="openPassbookModal()"
+          style="display:none; background:rgba(255,255,255,0.1); color:#fff; border-color:rgba(255,255,255,0.25);">
           📜 View History
         </button>
       </div>
@@ -3524,7 +3520,7 @@
 
       <!-- Choose Unlimited Plan Cards (Monthly, 3-Month Quarterly, Distributor Yearly) -->
       <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:10px; padding:8px 12px; margin-bottom:12px; font-size:12px; color:#166534; font-weight:700;">
-        🌟 <strong>Unlimited Plans:</strong> Use ALL 9+ apps <strong>100% FREE (0 Wallet Credits Deducted!)</strong>. Prefer Pay-Per-Use? Just load Wallet Credits instead (zero monthly fee!).
+        🌟 <strong>One Flat Unlimited Plan:</strong> Pay once and print/download <strong>100% UNLIMITED</strong> cards, photos &amp; PDFs across ALL 12+ apps — <strong>ZERO per-card or per-service fees!</strong>
       </div>
 
       <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:14px;">
@@ -4023,39 +4019,35 @@
     </div>
   </div>
 
-  <!-- LOW WALLET DEMO LOCKED ACTION MODAL -->
+  <!-- FREE DEMO ACCOUNT UPGRADE MODAL (Unlimited Plan Only — No Wallet Confusion) -->
   <div id="lowWalletDemoModal" class="modal-overlay">
     <div class="modal-box" style="max-width:480px; text-align:center;">
-      <div style="font-size:44px; margin-bottom:6px;">💳</div>
+      <div style="font-size:44px; margin-bottom:6px;">🌟</div>
       <h3 style="font-size:20px; font-weight:900; color:#0f172a; margin-bottom:6px;">
-        Low Wallet Balance — Demo Preview Only
+        Unlock Unlimited HD Print &amp; Download
       </h3>
       <div id="lowWalletDemoActionName"
         style="display:inline-block; background:#fff7ed; color:#c2410c; border:1px solid #fdba74; border-radius:999px; padding:4px 12px; font-size:12px; font-weight:800; margin-bottom:12px;">
-        Insufficient Wallet Credits
+        Free Demo Account — Preview Mode
       </div>
       <p id="lowWalletDemoBodyText" style="font-size:13.5px; color:#475569; line-height:1.55; margin-bottom:16px;">
-        Your wallet balance is lower than this service's per-click rate, so this app is running in
-        <strong>Demo Preview Mode</strong>. Load Wallet Credits or switch to an <strong>Unlimited Plan</strong> to
-        remove watermarks immediately and unlock HD Print &amp; Download!
+        You are testing this app in your <strong>Free Demo Account</strong>. Activate our <strong>Unlimited Plan</strong>
+        to remove watermarks instantly and unlock <strong>100% unlimited HD Prints &amp; Downloads</strong> across all apps —
+        with <strong>ZERO extra or per-card fees!</strong>
       </p>
       <div style="background:#f0fdf4; border:1.5px solid #86efac; border-radius:12px; padding:10px 12px; margin-bottom:16px; text-align:left; font-size:12.5px; color:#166534; font-weight:700;">
-        ✅ Watermark disappears instantly after Wallet Recharge or Plan Upgrade<br>
-        ✅ Other services within your current wallet balance remain 100% unlocked<br>
-        ✅ Monthly Unlimited Plan gives 100% FREE access to all 9+ apps (0 Credits)
+        ✅ Pay ONE flat plan fee — ZERO per-card or per-service charges!<br>
+        ✅ Watermarks disappear instantly on all Cards, Photos &amp; PDFs<br>
+        ✅ Unlimited 600 DPI Prints &amp; Downloads across all 12+ apps
       </div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button type="button" class="btn btn-success btn-lg" style="width:100%; justify-content:center;"
-          onclick="closeModal('lowWalletDemoModal'); openAddWalletModal();">
-          💳 Load Wallet Credits Now
-        </button>
-        <button type="button" class="btn btn-primary" style="width:100%; justify-content:center;"
           onclick="closeModal('lowWalletDemoModal'); openPlanSubscriptionModal();">
-          🌟 Upgrade to Unlimited Plan (All Apps 100% FREE)
+          🌟 Activate Unlimited Plan Now (Zero Per-Card Fees)
         </button>
         <button type="button" class="btn btn-outline" style="width:100%; justify-content:center;"
           onclick="closeModal('lowWalletDemoModal')">
-          👀 Continue in Demo Preview
+          👀 Continue Testing in Free Demo
         </button>
       </div>
     </div>
@@ -4234,7 +4226,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=125"></script>
+  <script src="./portal-main.js?v=126"></script>
 </body>
 
 </html>
