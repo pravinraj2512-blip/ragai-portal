@@ -886,6 +886,88 @@ def verify_master_admin_password(provided_pass):
     return bool(pw) and hmac.compare_digest(pw, expected)
 
 
+_GEMINI_MODELS_CACHE = {}
+
+
+def _parse_gemini_version_tuple(model_id):
+    import re
+    m = re.search(r"gemini-(\d+)(?:\.(\d+))?", model_id.lower())
+    if not m:
+        return (0, 0)
+    return (int(m.group(1)), int(m.group(2) or 0))
+
+
+def discover_gemini_flash_models(api_key):
+    fallback = [
+        "gemini-flash-latest",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-flash-lite-latest",
+    ]
+    key_hash = hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+    cached = _GEMINI_MODELS_CACHE.get(key_hash)
+    now = time.time()
+    if cached and (now - cached[0]) < 600 and cached[1]:
+        return list(cached[1])
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+    req = urllib.request.Request(url, headers={"User-Agent": "RAGAI-Astro-Portal/1.0"}, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        raw_models = data.get("models") or []
+        skip_tokens = (
+            "embedding", "imagen", "veo", "tts", "audio", "image",
+            "robotics", "computer-use", "aqa", "bisheng", "live",
+            "learnlm", "native-audio", "gemma",
+        )
+        candidates = []
+        for m in raw_models:
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" not in methods:
+                continue
+            name = str(m.get("name") or "")
+            if name.startswith("models/"):
+                name = name[len("models/"):]
+            low = name.lower()
+            if "gemini" not in low:
+                continue
+            if any(tok in low for tok in skip_tokens):
+                continue
+            ver = _parse_gemini_version_tuple(low)
+            is_alias_flash = low in ("gemini-flash-latest", "gemini-flash-lite-latest")
+            is_flash = "flash" in low
+            is_lite = "lite" in low
+            is_preview = ("preview" in low) or ("exp" in low)
+            # Rank: prefer active flash-latest aliases, then newest flash models (stable before preview), then other gemini models
+            sort_key = (
+                2 if is_alias_flash else (1 if is_flash else 0),
+                ver[0],
+                ver[1],
+                0 if is_preview else 1,
+                1 if is_lite else 0,
+                low,
+            )
+            candidates.append((sort_key, name))
+
+        candidates.sort(key=lambda x: x[0], reverse=True)
+        ordered = []
+        seen = set()
+        for _, name in candidates:
+            if name not in seen:
+                seen.add(name)
+                ordered.append(name)
+        for fb in fallback:
+            if fb not in seen:
+                seen.add(fb)
+                ordered.append(fb)
+        result = ordered[:8]
+        _GEMINI_MODELS_CACHE[key_hash] = (now, result)
+        return list(result)
+    except Exception:
+        return fallback
+
+
 def fetch_ai_baby_names_from_gemini(api_key, params):
     gender = "G" if str(params.get("gender", "B")).upper() == "G" else "B"
     gender_word = "Baby Girl" if gender == "G" else "Baby Boy"
@@ -933,8 +1015,10 @@ def fetch_ai_baby_names_from_gemini(api_key, params):
     }
     raw_body = json.dumps(payload).encode("utf-8")
 
+    model_candidates = discover_gemini_flash_models(api_key)
+    non_404_err = ""
     last_err = "AI service unavailable"
-    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"):
+    for model_name in model_candidates[:6]:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
         req = urllib.request.Request(
             url,
@@ -943,16 +1027,18 @@ def fetch_ai_baby_names_from_gemini(api_key, params):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=25) as resp:
+            with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             cands = data.get("candidates") or []
             if not cands:
-                last_err = "Empty response from Gemini AI"
+                last_err = f"{model_name}: Empty response from Gemini AI"
+                non_404_err = non_404_err or last_err
                 continue
             parts = ((cands[0].get("content") or {}).get("parts")) or []
             text = "".join(str(p.get("text") or "") for p in parts).strip()
             if not text:
-                last_err = "Blank text from Gemini AI"
+                last_err = f"{model_name}: Blank text from Gemini AI"
+                non_404_err = non_404_err or last_err
                 continue
             # Strip optional markdown code fences
             if text.startswith("```"):
@@ -965,7 +1051,8 @@ def fetch_ai_baby_names_from_gemini(api_key, params):
                 text = text[arr_start : arr_end + 1]
             parsed_arr = json.loads(text)
             if not isinstance(parsed_arr, list):
-                last_err = "Unexpected JSON format from AI"
+                last_err = f"{model_name}: Unexpected JSON format from AI"
+                non_404_err = non_404_err or last_err
                 continue
             default_st = style if style in ("tamil", "modern", "devotional") else "modern"
             cleaned = []
@@ -981,15 +1068,22 @@ def fetch_ai_baby_names_from_gemini(api_key, params):
                 cleaned.append(c)
             if cleaned:
                 return cleaned, model_name, ""
-            last_err = "AI returned 0 valid names"
+            last_err = f"{model_name}: AI returned 0 valid names"
+            non_404_err = non_404_err or last_err
         except urllib.error.HTTPError as he:
             err_body = he.read().decode("utf-8", errors="replace")
-            if he.code in (400, 401, 403):
+            if he.code in (401, 403):
                 return [], model_name, f"Gemini API Key rejected (HTTP {he.code}). Please verify your API Key."
-            last_err = f"HTTP {he.code}: {err_body[:160]}"
+            if he.code == 400 and "API_KEY_INVALID" in err_body:
+                return [], model_name, "Gemini API Key is invalid (HTTP 400). Please double-check the key copied from aistudio.google.com."
+            last_err = f"{model_name} HTTP {he.code}: {err_body[:180]}"
+            if he.code != 404 and not non_404_err:
+                non_404_err = last_err
         except Exception as ex:
-            last_err = str(ex)
-    return [], "", last_err
+            last_err = f"{model_name}: {ex}"
+            if not non_404_err:
+                non_404_err = last_err
+    return [], "", (non_404_err or last_err)
 
 
 class PortalRequestHandler(SimpleHTTPRequestHandler):
