@@ -197,8 +197,8 @@
       <!-- LOGIN FORM -->
       <div id="loginFormBox">
         <div class="form-group">
-          <label>Mobile Number (or Username)</label>
-          <input type="text" id="loginMobile" class="form-input" placeholder="Enter your 10-digit Mobile Number">
+          <label>📱 WhatsApp / Mobile Number (or Username)</label>
+          <input type="text" id="loginMobile" class="form-input" placeholder="Enter your 10-digit WhatsApp Number">
         </div>
         <div class="form-group">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:5px;">
@@ -222,11 +222,11 @@
           </div>
           <button type="button" class="btn btn-lg"
             style="width:100%; justify-content:center; background:linear-gradient(135deg,#059669,#0284c7); color:#ffffff; border:none; box-shadow:0 4px 12px rgba(2,132,199,0.28);"
-            onclick="openFreeDemoRegisterForm()">
+            onclick="switchAuthTab('register'); if(typeof selectRegistrationPlan==='function') selectRegistrationPlan('payperuse'); const n=document.getElementById('regName'); if(n){n.focus(); n.scrollIntoView({behavior:'smooth',block:'center'});} if(typeof showToast==='function') showToast('🎁 Enter your Name & WhatsApp Number to create your Free Demo Account!');">
             🎁 Register Free &amp; Try Live Demo (All Apps)
           </button>
           <div style="font-size:11px; color:#475569; font-weight:600; margin-top:6px;">
-            100% Free Account (Name + Mobile) • Test all tools live • Upgrade to Unlimited anytime for HD Print &amp; Download
+            100% Free Account (Name + WhatsApp Number) • Test all tools live • Upgrade to Unlimited anytime for HD Print &amp; Download
           </div>
         </div>
       </div>
@@ -238,8 +238,8 @@
           <input type="text" id="regName" class="form-input" placeholder="e.g. Sri Murugan E-Sevai & Studio">
         </div>
         <div class="form-group">
-          <label>Mobile Number (This will be your Login ID) *</label>
-          <input type="tel" id="regMobile" class="form-input" placeholder="Enter 10-digit Mobile Number" maxlength="10" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)">
+          <label>📱 WhatsApp Number (This will be your Login ID) *</label>
+          <input type="tel" id="regMobile" class="form-input" placeholder="Enter your 10-digit WhatsApp Number" maxlength="10" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,10)">
         </div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div class="form-group">
@@ -3560,9 +3560,9 @@
         </div>
       </div>
 
-      <!-- OPTION 1: 1-CLICK ACTIVATE USING EXISTING WALLET BALANCE -->
+      <!-- OPTION 1: WALLET BALANCE PAYMENT (Permanently hidden — Unlimited Plan Direct Payment Only) -->
       <div id="planWalletUpgradeBox"
-        style="background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:10px 12px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        style="display:none !important; background:#eff6ff; border:1.5px solid #93c5fd; border-radius:12px; padding:10px 12px; margin-bottom:12px; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
         <div style="font-size:12px; font-weight:800; color:#1e3a8a;">
           💰 Pay Using Your Wallet Balance (<strong id="lblPlanWalletAvail">0</strong> Available)
         </div>
@@ -4226,7 +4226,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=126"></script>
+  <script src="./portal-main.js?v=127"></script>
 </body>
 
 </html>

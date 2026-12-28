@@ -967,7 +967,7 @@ async function validateRegistrationBeforeSubmit() {
     return null;
   }
   if (!/^\d{10}$/.test(cleanMobile)) {
-    showToast('⚠️ Please enter a valid 10-digit Mobile Number (numbers only, e.g. 9876543210).', '#f59e0b');
+    showToast('⚠️ Please enter a valid 10-digit WhatsApp Number (numbers only, e.g. 9876543210).', '#f59e0b');
     if (mobEl) mobEl.focus();
     return null;
   }
@@ -13880,8 +13880,8 @@ function openPlanSubscriptionModal() {
   if (wAvail) wAvail.textContent = String(curWalletNum);
   const walletUpgradeBox = document.getElementById('planWalletUpgradeBox');
   if (walletUpgradeBox) {
-    // Hide Wallet Payment box completely unless a legacy user actually has old wallet balance!
-    walletUpgradeBox.style.display = curWalletNum > 0 ? 'flex' : 'none';
+    // Always keep Wallet Balance payment box hidden (Unlimited Plan direct payment only!)
+    walletUpgradeBox.style.display = 'none';
   }
 
   document.getElementById('planPaymentUtrInput').value = '';
