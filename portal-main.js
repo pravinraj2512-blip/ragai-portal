@@ -5675,6 +5675,7 @@ function sendSmartCardToIdPrintStudio() {
   idCardStudioState.backRot = 0;
 
   // Since Smart Card already has clean studio brightness/contrast, set default card sliders to 0% / 0% and disable face-zone boost
+  resetIdAadhaarSmartState(false);
   if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
   if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 0;
   if (document.getElementById('idCardColorSlider')) document.getElementById('idCardColorSlider').value = 100;
@@ -6925,6 +6926,7 @@ function sendAgriStackToIdPrintStudio() {
   idCardStudioState.frontRot = 0;
   idCardStudioState.backRot = 0;
 
+  resetIdAadhaarSmartState(false);
   if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
   if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 0;
   if (document.getElementById('idCardColorSlider')) document.getElementById('idCardColorSlider').value = 100;
@@ -9377,6 +9379,11 @@ let idCardStudioState = {
   textOverlayModalSide: 'front',
   textOverlayDrag: null,
   textOverlayEventsBound: false,
+  // AADHAAR-ONLY SMART MODE (Exact Front/Back Auto-Crop + Caution Box -> Mobile No. + Print Boost)
+  isOfficialAadhaar: false,
+  aadhaarReplaceCaution: true,
+  aadhaarMobileNumber: '',
+  aadhaarCautionBoxCache: null,
   lastSheetMeta: null
 };
 
@@ -9815,6 +9822,697 @@ function detectLongAadhaarBoxesFromCanvas(pageCanvas) {
   return fallback;
 }
 
+// =========================================================================
+// AADHAAR-ONLY SMART ENGINE: Exact Auto-Crop, Mobile Extract, Caution -> Mobile
+// & Print-Quality Boost (Triggered ONLY when official UIDAI e-Aadhaar is loaded!)
+// =========================================================================
+function detectOfficialEAadhaarGeometry(pageCanvas) {
+  if (!pageCanvas || !pageCanvas.width || !pageCanvas.height) return null;
+  const W = pageCanvas.width, H = pageCanvas.height;
+  const aspect = H / W;
+  // Official UIDAI e-Aadhaar PDF is A4 Portrait (~1.414)
+  if (aspect < 1.28 || aspect > 1.56) return null;
+
+  const ctx = pageCanvas.getContext('2d', { willReadFrequently: true });
+  const d = ctx.getImageData(0, 0, W, H).data;
+  const lumAt = (x, y) => {
+    const o = (y * W + x) << 2;
+    return 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+  };
+  const mergePts = (arr, gap) => {
+    const m = [];
+    for (const v of arr) {
+      if (!m.length || v - m[m.length - 1] > gap) m.push(v);
+    }
+    return m;
+  };
+
+  // 1. Find the 4 full-height vertical black border lines (Left outer, Front right, Back left, Right outer)
+  const vRaw = [];
+  const yScan0 = Math.floor(H * 0.22), yScan1 = Math.floor(H * 0.85);
+  for (let x = Math.floor(W * 0.02); x < Math.floor(W * 0.98); x++) {
+    let dk = 0, tot = 0;
+    for (let y = yScan0; y < yScan1; y += 3) {
+      if (lumAt(x, y) < 130) dk++;
+      tot++;
+    }
+    if (tot > 0 && dk > tot * 0.80) vRaw.push(x);
+  }
+  const vLines = mergePts(vRaw, Math.max(8, Math.round(W * 0.008)));
+  if (vLines.length < 3) return null;
+
+  // Pick left panel [v0, v1] and right panel [v2, v3]
+  const v0 = vLines[0];
+  const v3 = vLines[vLines.length - 1];
+  let v1 = -1, v2 = -1;
+  if (vLines.length >= 4) {
+    // Center two vertical lines around 45%..55%
+    const centerVs = vLines.filter(x => x > W * 0.44 && x < W * 0.56);
+    if (centerVs.length >= 2) {
+      v1 = centerVs[0];
+      v2 = centerVs[centerVs.length - 1];
+    } else if (centerVs.length === 1) {
+      v1 = v2 = centerVs[0];
+    }
+  } else {
+    v1 = v2 = vLines[1];
+  }
+  if (v1 <= v0 || v3 <= v2) return null;
+  const fw = v1 - v0, bw = v3 - v2;
+  if (fw < W * 0.34 || fw > W * 0.47 || bw < W * 0.34 || bw > W * 0.47) return null;
+  if (Math.abs(fw - bw) > W * 0.03) return null;
+
+  // 2. Verify UIDAI Orange & Green header bars in the upper-left Aadhaar letter (prevents false positives on PAN/other PDFs!)
+  let orangeHits = 0, greenHits = 0;
+  const hdrX0 = Math.floor(v0 + fw * 0.05), hdrX1 = Math.floor(v1 - fw * 0.05);
+  const hdrY0 = Math.floor(H * 0.20), hdrY1 = Math.floor(H * 0.38);
+  for (let y = hdrY0; y < hdrY1; y += 4) {
+    for (let x = hdrX0; x < hdrX1; x += 4) {
+      const o = (y * W + x) << 2;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      if (r > 175 && g > 65 && g < 165 && b < 75 && (r - b) > 105) orangeHits++;
+      else if (g > 105 && r < 95 && b < 95 && (g - r) > 30) greenHits++;
+    }
+  }
+  if (orangeHits < 60 || greenHits < 60) return null;
+
+  // 3. Find bottom horizontal frame border of the Front/Back card strip (~85%..95% H)
+  const hRaw = [];
+  for (let y = Math.floor(H * 0.80); y < Math.floor(H * 0.96); y++) {
+    let dk = 0, tot = 0;
+    for (let x = v0 + 12; x < v1 - 12; x += 3) {
+      if (lumAt(x, y) < 130) dk++;
+      tot++;
+    }
+    if (tot > 0 && dk > tot * 0.82) hRaw.push(y);
+  }
+  const hLines = mergePts(hRaw, 6);
+  const botY = hLines.length ? hLines[hLines.length - 1] : Math.round(H * 0.89);
+
+  // 4. Locate the exact dashed scissor cut line tightly around CR80 height (fw / 1.585) above botY!
+  const estCutY = Math.round(botY - (fw / 1.585));
+  let cutY = estCutY;
+  let bestDashScore = -1;
+  const searchMinY = Math.max(Math.floor(H * 0.62), estCutY - Math.round(H * 0.025));
+  const searchMaxY = Math.min(botY - 80, estCutY + Math.round(H * 0.025));
+  for (let y = searchMinY; y <= searchMaxY; y++) {
+    let dk = 0, transitions = 0, prevDk = false, tot = 0;
+    for (let x = v0 + 12; x < v1 - 12; x += 2) {
+      const isDk = lumAt(x, y) < 145;
+      if (isDk) dk++;
+      if (isDk !== prevDk) transitions++;
+      prevDk = isDk;
+      tot++;
+    }
+    const ratio = tot > 0 ? dk / tot : 0;
+    // Dashed cut line has 15%..72% dark pixels AND many black<->white dash transitions!
+    if (ratio >= 0.14 && ratio <= 0.74 && transitions >= 16) {
+      const distPen = Math.abs(y - estCutY) * 0.5;
+      const score = transitions - distPen;
+      if (score > bestDashScore) {
+        bestDashScore = score;
+        cutY = y;
+      }
+    }
+  }
+
+  // Inset cleanly inside outer black borders & below dashed scissor line/scissor icon -> crisp borderless CR80 Front & Back!
+  const insetX = Math.max(4, Math.round(W * 0.0028));
+  const insetTop = Math.max(8, Math.round(H * 0.0042));
+  const insetBot = Math.max(3, Math.round(H * 0.0014));
+  const fy0 = Math.min(botY - 40, cutY + insetTop);
+  const fy1 = botY - insetBot;
+  const fh = fy1 - fy0;
+  if (fh < H * 0.14 || fh > H * 0.25) return null;
+
+  return {
+    isOfficialAadhaar: true,
+    v0, v1, v2, v3, cutY, botY,
+    frontBox: {
+      x: (v0 + insetX) / W,
+      y: fy0 / H,
+      w: (fw - insetX * 2) / W,
+      h: fh / H
+    },
+    backBox: {
+      x: (v2 + insetX) / W,
+      y: fy0 / H,
+      w: (bw - insetX * 2) / W,
+      h: fh / H
+    }
+  };
+}
+
+async function extractAadhaarMobileFromPdfOrCanvas(pdfDoc, p1Canvas, geom) {
+  // Step 1: Try instant selectable PDF text layer first (0ms on older UIDAI PDFs!)
+  try {
+    if (pdfDoc) {
+      const pg = await pdfDoc.getPage(1);
+      const tc = await pg.getTextContent();
+      const txt = (tc && Array.isArray(tc.items)) ? tc.items.map(i => i.str || '').join(' ') : '';
+      const m = txt.match(/Mobile\s*[:\-]?\s*([6-9]\d{9})/i);
+      if (m) return m[1];
+    }
+  } catch (e) {}
+
+  // Step 2: Fast targeted in-browser OCR ONLY on the small upper-left address/mobile block (~0.8s!)
+  try {
+    if (!p1Canvas || !geom) return '';
+    const Tess = await ensureAgriTesseractLoaded();
+    const W = p1Canvas.width, H = p1Canvas.height;
+    const fw = geom.v1 - geom.v0;
+    const sx = Math.max(0, Math.round(geom.v0 + fw * 0.06));
+    const sy = Math.max(0, Math.round(H * 0.44));
+    const sw = Math.min(W - sx, Math.round(fw * 0.62));
+    const sh = Math.min(H - sy, Math.round(H * 0.11));
+    const up = 2.0;
+    const crop = document.createElement('canvas');
+    crop.width = Math.round(sw * up) + 24;
+    crop.height = Math.round(sh * up) + 24;
+    const ctx = crop.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, crop.width, crop.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(p1Canvas, sx, sy, sw, sh, 12, 12, Math.round(sw * up), Math.round(sh * up));
+
+    const worker = await Tess.createWorker('eng');
+    try {
+      const res = await worker.recognize(crop);
+      const txt = (res && res.data && res.data.text) ? res.data.text : '';
+      const mMob = txt.match(/Mobile\s*[:\-]?\s*([6-9]\d{9})/i) || txt.match(/\b([6-9]\d{9})\b/);
+      return mMob ? mMob[1] : '';
+    } finally {
+      await worker.terminate();
+    }
+  } catch (e) {
+    console.warn('Aadhaar mobile OCR skipped:', e);
+    return '';
+  }
+}
+
+function detectAadhaarFrontCautionBoxOnTile(ctx, W, H) {
+  // Dynamically locate the crisp red- or black-bordered Caution Box rectangle on the Front Aadhaar card
+  const fallback = {
+    x: Math.round(W * 0.334),
+    y: Math.round(H * 0.490),
+    w: Math.round(W * 0.646),
+    h: Math.round(H * 0.312)
+  };
+  try {
+    const d = ctx.getImageData(0, 0, W, H).data;
+    const isBorderPx = (x, y) => {
+      const o = (y * W + x) << 2;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      // Match UIDAI red caution border OR dark/black border
+      if (r > 150 && g < 105 && b < 115 && (r - g) > 55) return true;
+      return (0.299 * r + 0.587 * g + 0.114 * b) < 145;
+    };
+    const merge = (arr, gap) => {
+      const m = [];
+      for (const v of arr) if (!m.length || v - m[m.length - 1] > gap) m.push(v);
+      return m;
+    };
+
+    const hRaw = [];
+    const hx0 = Math.floor(W * 0.36), hx1 = Math.floor(W * 0.93);
+    for (let y = Math.floor(H * 0.43); y < Math.floor(H * 0.86); y++) {
+      let dk = 0, tot = 0;
+      for (let x = hx0; x < hx1; x += 2) {
+        if (isBorderPx(x, y)) dk++;
+        tot++;
+      }
+      if (tot > 0 && dk > tot * 0.78) hRaw.push(y);
+    }
+    const hLines = merge(hRaw, 10);
+    if (hLines.length < 2) return fallback;
+    const by0 = hLines[0], by1 = hLines[hLines.length - 1];
+    if ((by1 - by0) < H * 0.16 || (by1 - by0) > H * 0.42) return fallback;
+
+    const vRaw = [];
+    for (let x = Math.floor(W * 0.28); x < Math.floor(W * 0.995); x++) {
+      let dk = 0, tot = 0;
+      for (let y = by0; y <= by1; y += 2) {
+        if (isBorderPx(x, y)) dk++;
+        tot++;
+      }
+      if (tot > 0 && dk > tot * 0.75) vRaw.push(x);
+    }
+    const vLines = merge(vRaw, 10);
+    if (vLines.length < 2) return fallback;
+    const bx0 = vLines[0], bx1 = vLines[vLines.length - 1];
+    if ((bx1 - bx0) < W * 0.42 || (bx1 - bx0) > W * 0.72) return fallback;
+    return { x: bx0, y: by0, w: bx1 - bx0, h: by1 - by0 };
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function applyAadhaarCautionToMobileOnCanvas(ctx, W, H, mobileNum, customTopY) {
+  const box = detectAadhaarFrontCautionBoxOnTile(ctx, W, H);
+  // Expand slightly to wipe all 4 red/black border lines + disclaimer text cleanly
+  const pad = Math.max(5, Math.round(W * 0.004));
+  const rx = Math.max(0, box.x - pad);
+  const ry = Math.max(0, box.y - pad);
+  const rw = Math.min(W - rx, box.w + pad * 2);
+  const rh = Math.min(H - ry, box.h + pad * 2);
+
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(rx, ry, rw, rh);
+
+  const cleanMob = String(mobileNum || '').replace(/\D/g, '').slice(0, 10);
+  if (cleanMob) {
+    const labelText = `Mobile : ${cleanMob}`;
+    // Crisp bold matching font aligned cleanly below "ஆண்/ MALE"
+    const fontPx = Math.max(26, Math.round(H * 0.047));
+    ctx.fillStyle = '#000000';
+    ctx.font = `700 ${fontPx}px Arial, "Segoe UI", Calibri, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const textX = box.x + Math.round(W * 0.002);
+    const defaultY = box.y + Math.round(box.h * 0.04);
+    const textY = (typeof customTopY === 'number' && customTopY > 0)
+      ? Math.max(defaultY, Math.min(Math.round(H * 0.68), Math.round(customTopY)))
+      : defaultY;
+    ctx.fillText(labelText, textX, textY);
+  }
+  ctx.restore();
+  return box;
+}
+
+function upscaleAadhaarFrontDetailsBlockSafely(ctx, W, H, photoRect, scanBottomY, expandBottomY) {
+  // Safely scales the Front Name / DOB / Gender block slightly larger (+14% max) ONLY while guaranteed to stay inside open white space!
+  try {
+    const x0 = Math.max(Math.round(W * 0.33), photoRect ? (photoRect.x + photoRect.w + Math.round(W * 0.012)) : Math.round(W * 0.33));
+    const x1 = Math.round(W * 0.96);
+    const y0 = Math.round(H * 0.215);
+    const y1 = Math.min(Math.round(H * 0.50), Math.round(scanBottomY || H * 0.48));
+    const sw = x1 - x0, sh = y1 - y0;
+    if (sw < 100 || sh < 80) return null;
+
+    const d = ctx.getImageData(x0, y0, sw, sh).data;
+    let minX = sw, maxX = -1, minY = sh, maxY = -1;
+    for (let y = 0; y < sh; y++) {
+      const rowOff = y * sw;
+      for (let x = 0; x < sw; x++) {
+        const o = (rowOff + x) << 2;
+        const lum = 0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2];
+        if (lum < 215) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX <= minX || maxY <= minY) return null;
+
+    const pad = 6;
+    const bx = Math.max(0, minX - pad);
+    const by = Math.max(0, minY - pad);
+    const bw = Math.min(sw - bx, (maxX - minX + 1) + pad * 2);
+    const bh = Math.min(sh - by, (maxY - minY + 1) + pad * 2);
+
+    const absX = x0 + bx;
+    const absY = y0 + by;
+    const availW = Math.round(W * 0.955) - absX;
+    const limitBot = Math.round(expandBottomY || (H * 0.58));
+    const availH = limitBot - absY;
+    if (availW <= bw || availH <= bh) return { x: absX, y: absY, w: bw, h: bh, bottomY: absY + bh };
+
+    const scale = Math.min(1.14, availW / bw, availH / bh);
+    if (scale <= 1.02) return { x: absX, y: absY, w: bw, h: bh, bottomY: absY + bh };
+
+    const tmp = document.createElement('canvas');
+    tmp.width = bw;
+    tmp.height = bh;
+    tmp.getContext('2d').drawImage(ctx.canvas, absX, absY, bw, bh, 0, 0, bw, bh);
+
+    const newW = Math.round(bw * scale);
+    const newH = Math.round(bh * scale);
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(absX - 2, absY - 2, bw + 4, bh + 4);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(tmp, 0, 0, bw, bh, absX, absY, newW, newH);
+    ctx.restore();
+    return { x: absX, y: absY, w: newW, h: newH, bottomY: absY + newH };
+  } catch (e) {
+    return null;
+  }
+}
+
+function upscaleAadhaarBackAddressBlockSafely(ctx, W, H) {
+  // Safely scales the Back Tamil + English Address block slightly larger (+9% max), auto-capped so it NEVER touches the QR code or Aadhaar number!
+  try {
+    // 1) Find exact left edge of QR code on right half
+    const qx0 = Math.round(W * 0.55), qx1 = Math.round(W * 0.85);
+    const qy0 = Math.round(H * 0.22), qy1 = Math.round(H * 0.72);
+    const qd = ctx.getImageData(qx0, qy0, qx1 - qx0, qy1 - qy0).data;
+    const qw = qx1 - qx0, qh = qy1 - qy0;
+    let qrLeftX = Math.round(W * 0.60);
+    for (let x = 0; x < qw; x++) {
+      let dk = 0;
+      for (let y = 0; y < qh; y += 2) {
+        const o = (y * qw + x) << 2;
+        if ((0.299 * qd[o] + 0.587 * qd[o + 1] + 0.114 * qd[o + 2]) < 150) dk++;
+      }
+      if (dk > (qh / 2) * 0.30) {
+        qrLeftX = qx0 + x;
+        break;
+      }
+    }
+
+    // 2) Dynamically locate the exact white vertical gap between rotated "Details as on" (left) and "முகவரி:/Address:" (right)
+    const gx0 = Math.round(W * 0.035), gx1 = Math.round(W * 0.12);
+    const gy0 = Math.round(H * 0.22), gy1 = Math.round(H * 0.68);
+    const gw = gx1 - gx0, gh = gy1 - gy0;
+    const gd = ctx.getImageData(gx0, gy0, gw, gh).data;
+    const colInk = new Uint16Array(gw);
+    for (let x = 0; x < gw; x++) {
+      let dk = 0;
+      for (let y = 0; y < gh; y += 2) {
+        const o = (y * gw + x) << 2;
+        if ((0.299 * gd[o] + 0.587 * gd[o + 1] + 0.114 * gd[o + 2]) < 210) dk++;
+      }
+      colInk[x] = dk;
+    }
+    // Find the first ink run ("Details as on"), then find the clean white gap right after it
+    let sawDetailsInk = false;
+    let gapStart = -1, gapEnd = -1;
+    for (let x = 0; x < gw; x++) {
+      if (colInk[x] >= 3) {
+        if (!sawDetailsInk) {
+          sawDetailsInk = true;
+        } else if (gapStart >= 0 && (x - gapStart) >= 4) {
+          gapEnd = x;
+          break;
+        }
+      } else if (sawDetailsInk && gapStart < 0) {
+        gapStart = x;
+      }
+    }
+    const ax0 = (gapStart >= 0 && gapEnd > gapStart)
+      ? (gx0 + Math.floor((gapStart + gapEnd) * 0.5))
+      : Math.round(W * 0.072);
+
+    // 3) Find exact tight bounding box of the ENTIRE Address text (from white gap after "Details as on" to before QR code)
+    const ax1 = Math.max(ax0 + 100, qrLeftX - Math.round(W * 0.012));
+    const ay0 = Math.round(H * 0.215);
+    const ay1 = Math.round(H * 0.685);
+    const aw = ax1 - ax0, ah = ay1 - ay0;
+    if (aw < 120 || ah < 100) return;
+
+    const ad = ctx.getImageData(ax0, ay0, aw, ah).data;
+    let minX = aw, maxX = -1, minY = ah, maxY = -1;
+    for (let y = 0; y < ah; y++) {
+      const rowOff = y * aw;
+      for (let x = 0; x < aw; x++) {
+        const o = (rowOff + x) << 2;
+        if ((0.299 * ad[o] + 0.587 * ad[o + 1] + 0.114 * ad[o + 2]) < 215) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX <= minX || maxY <= minY) return;
+
+    const pad = 6;
+    const bx = Math.max(0, minX - pad);
+    const by = Math.max(0, minY - pad);
+    const bw = Math.min(aw - bx, (maxX - minX + 1) + pad * 2);
+    const bh = Math.min(ah - by, (maxY - minY + 1) + pad * 2);
+
+    const absX = ax0 + bx;
+    const absY = ay0 + by;
+    const availW = (qrLeftX - Math.round(W * 0.018)) - absX;
+    const availH = Math.round(H * 0.68) - absY;
+    if (availW <= bw || availH <= bh) return;
+
+    const scale = Math.min(1.09, availW / bw, availH / bh);
+    if (scale <= 1.015) return;
+
+    const tmp = document.createElement('canvas');
+    tmp.width = bw;
+    tmp.height = bh;
+    tmp.getContext('2d').drawImage(ctx.canvas, absX, absY, bw, bh, 0, 0, bw, bh);
+
+    const newW = Math.round(bw * scale);
+    const newH = Math.round(bh * scale);
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(absX - 2, absY - 2, bw + 4, bh + 4);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(tmp, 0, 0, bw, bh, absX, absY, newW, newH);
+    ctx.restore();
+  } catch (e) {}
+}
+
+function emboldenAadhaarBlackTextOnCanvas(ctx, W, H, side, protectPhotoBox) {
+  // Subtle 1px print-ink stroke emboldening at 600 DPI (0.04mm) for Aadhaar black letters ONLY!
+  // Excludes Face Photo (Front) and QR Code (Back) so photos stay smooth & QR stays 100% razor-scannable.
+  try {
+    const imgData = ctx.getImageData(0, 0, W, H);
+    const d = imgData.data;
+    const src = new Uint8ClampedArray(d);
+
+    const hasPhoto = Boolean(side === 'front' && protectPhotoBox && protectPhotoBox.w > 0);
+    const px0 = hasPhoto ? protectPhotoBox.x - 4 : -1;
+    const py0 = hasPhoto ? protectPhotoBox.y - 4 : -1;
+    const px1 = hasPhoto ? (protectPhotoBox.x + protectPhotoBox.w + 4) : -1;
+    const py1 = hasPhoto ? (protectPhotoBox.y + protectPhotoBox.h + 4) : -1;
+
+    // Exclude QR code area on Back side so QR quiet modules never thicken
+    const qx0 = side === 'back' ? Math.floor(W * 0.56) : -1;
+    const qy0 = side === 'back' ? Math.floor(H * 0.20) : -1;
+    const qx1 = side === 'back' ? Math.ceil(W * 0.99) : -1;
+    const qy1 = side === 'back' ? Math.ceil(H * 0.74) : -1;
+
+    // Exclude top Indian tricolor emblem/logo header (y < 20%) so fine Lion Emblem & colored header remain razor-crisp
+    const startY = Math.floor(H * 0.20);
+    const endY = H - 2;
+    const rowBytes = W << 2;
+
+    const isNeutralDarkInk = (o) => {
+      const r = src[o], g = src[o + 1], b = src[o + 2];
+      const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+      const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      if ((mx - mn) > 42) return false;
+      return (0.299 * r + 0.587 * g + 0.114 * b) < 115;
+    };
+
+    const blendStrength = 0.58; // Rich print boldness without closing tiny Tamil loops
+    for (let y = startY; y < endY; y++) {
+      const inPhotoY = hasPhoto && y >= py0 && y <= py1;
+      const inQrY = (side === 'back') && y >= qy0 && y <= qy1;
+      const rowOff = y * W;
+      for (let x = 2; x < W - 2; x++) {
+        if (inPhotoY && x >= px0 && x <= px1) continue;
+        if (inQrY && x >= qx0 && x <= qx1) continue;
+        const o = (rowOff + x) << 2;
+        const r = src[o], g = src[o + 1], b = src[o + 2];
+        // Skip colored pixels (red footer word "ஆதார்" / red horizontal line)
+        const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        if ((mx - mn) > 45) continue;
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        if (lum < 40) continue; // Already pure black
+
+        // Check 4-connected neighbors for solid black ink stroke
+        let darkNeighbors = 0;
+        if (isNeutralDarkInk(o - 4)) darkNeighbors++;
+        if (isNeutralDarkInk(o + 4)) darkNeighbors++;
+        if (isNeutralDarkInk(o - rowBytes)) darkNeighbors++;
+        if (isNeutralDarkInk(o + rowBytes)) darkNeighbors++;
+
+        if (darkNeighbors > 0) {
+          const w = darkNeighbors >= 2 ? 0.78 : blendStrength;
+          const nl = Math.round(lum * (1 - w));
+          d[o] = nl;
+          d[o + 1] = nl;
+          d[o + 2] = nl;
+        }
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch (e) {}
+}
+
+function detectAadhaarFrontPhotoBoxOnTile(ctx, W, H) {
+  // Dynamically locate the exact Aadhaar portrait photo rectangle on the left of the Front card
+  const fallback = {
+    x: Math.round(W * 0.068),
+    y: Math.round(H * 0.245),
+    w: Math.round(W * 0.228),
+    h: Math.round(H * 0.365)
+  };
+  try {
+    const sx0 = Math.floor(W * 0.055), sx1 = Math.floor(W * 0.325);
+    const sy0 = Math.floor(H * 0.20), sy1 = Math.floor(H * 0.68);
+    const rw = sx1 - sx0, rh = sy1 - sy0;
+    const d = ctx.getImageData(sx0, sy0, rw, rh).data;
+    // Find contiguous non-white rows & columns belonging to the portrait box
+    const denseRows = [];
+    for (let y = 0; y < rh; y++) {
+      let nonW = 0;
+      for (let x = 0; x < rw; x += 2) {
+        const o = (y * rw + x) << 2;
+        if ((0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2]) < 240) nonW++;
+      }
+      if (nonW > (rw / 2) * 0.45) denseRows.push(y);
+    }
+    if (denseRows.length < rh * 0.30) return fallback;
+    const py0 = denseRows[0], py1 = denseRows[denseRows.length - 1];
+    let minX = rw, maxX = 0;
+    const ph = py1 - py0 + 1;
+    for (let x = 0; x < rw; x++) {
+      let colNonW = 0;
+      for (let y = py0; y <= py1; y += 2) {
+        const o = (y * rw + x) << 2;
+        if ((0.299 * d[o] + 0.587 * d[o + 1] + 0.114 * d[o + 2]) < 240) colNonW++;
+      }
+      if (colNonW > (ph / 2) * 0.50) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+    }
+    const bw = maxX - minX + 1;
+    if (bw < W * 0.14 || bw > W * 0.28 || ph < H * 0.24 || ph > H * 0.48) return fallback;
+    return { x: sx0 + minX, y: sy0 + py0, w: bw, h: ph };
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function enhanceAadhaarPhotoAreaCleanly(ctx, W, H, photoBox) {
+  if (!photoBox || photoBox.w < 20 || photoBox.h < 20) return;
+  const { x, y, w, h } = photoBox;
+  const imgData = ctx.getImageData(x, y, w, h);
+  const d = imgData.data;
+
+  // Step 1: Natural studio shadow-lift + gentle brightness + balanced vibrance (keeps low-res UIDAI photos bright, clear & print-ready on PVC!)
+  const lut = new Uint8Array(256);
+  for (let v = 0; v < 256; v++) {
+    // Smooth shadow-lift gamma (0.74 lifts dark webcam faces clearly for inkjet/PVC printing without blowing out light backgrounds!)
+    const lifted = Math.pow(v / 255, 0.74) * 255;
+    // Mild crisp contrast around midtone + gentle brightness lift
+    const adj = (lifted - 128) * 1.08 + 136;
+    lut[v] = adj < 0 ? 0 : (adj > 255 ? 255 : Math.round(adj));
+  }
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = lut[d[i]];
+    let g = lut[d[i + 1]];
+    let b = lut[d[i + 2]];
+    // Subtle natural saturation lift (+12%) so skin tones look warm & healthy, never dull or dark
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    r = luma + (r - luma) * 1.12;
+    g = luma + (g - luma) * 1.12;
+    b = luma + (b - luma) * 1.12;
+    d[i]     = r < 0 ? 0 : (r > 255 ? 255 : Math.round(r));
+    d[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : Math.round(g));
+    d[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : Math.round(b));
+  }
+
+  // Step 2: Light unsharp-mask clarity pass (0.42 strength) to sharpen soft UIDAI webcam faces cleanly
+  const orig = new Uint8ClampedArray(d);
+  const sharpAmt = 0.42;
+  for (let py = 1; py < h - 1; py++) {
+    const row = py * w;
+    for (let px = 1; px < w - 1; px++) {
+      const idx = (row + px) << 2;
+      for (let ch = 0; ch < 3; ch++) {
+        const c = orig[idx + ch];
+        const avg = (
+          orig[idx - 4 + ch] + orig[idx + 4 + ch] +
+          orig[idx - (w << 2) + ch] + orig[idx + (w << 2) + ch]
+        ) * 0.25;
+        const v = c + (c - avg) * sharpAmt;
+        d[idx + ch] = v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
+      }
+    }
+  }
+  ctx.putImageData(imgData, x, y);
+}
+
+function extendAadhaarBottomRedLineEdgeToEdge(ctx, W, H, padX) {
+  // Extend the Aadhaar horizontal red divider bar smoothly across the safe white left/right margin so it looks 100% factory-original!
+  if (padX <= 2) return;
+  const y0 = Math.floor(H * 0.80), y1 = Math.floor(H * 0.94);
+  const d = ctx.getImageData(0, y0, W, y1 - y0).data;
+  const sampleX = Math.min(W - 1, padX + 20);
+  const redRows = [];
+  for (let y = 0; y < (y1 - y0); y++) {
+    const o = (y * W + sampleX) << 2;
+    const r = d[o], g = d[o + 1], b = d[o + 2];
+    if (r > 165 && g < 85 && b < 85 && (r - g) > 95) {
+      redRows.push({ y: y0 + y, r, g, b });
+    }
+  }
+  if (!redRows.length) return;
+  ctx.save();
+  for (const row of redRows) {
+    ctx.fillStyle = `rgb(${row.r},${row.g},${row.b})`;
+    ctx.fillRect(0, row.y, padX + 6, 1);
+    ctx.fillRect(W - padX - 6, row.y, padX + 6, 1);
+  }
+  ctx.restore();
+}
+
+function syncIdAadhaarSmartPanelUI() {
+  const panel = document.getElementById('idAadhaarSmartPanel');
+  const chk = document.getElementById('chkIdAadhaarReplaceCaution');
+  const row = document.getElementById('idAadhaarMobileInputRow');
+  const inp = document.getElementById('idAadhaarMobileInput');
+  const st = document.getElementById('lblIdAadhaarMobileStatus');
+  const isAad = Boolean(idCardStudioState.isOfficialAadhaar && !isLongAadhaarModeActive());
+  if (panel) panel.style.display = isAad ? 'block' : 'none';
+  if (chk) chk.checked = Boolean(idCardStudioState.aadhaarReplaceCaution);
+  if (row) row.style.display = idCardStudioState.aadhaarReplaceCaution ? 'flex' : 'none';
+  if (inp && document.activeElement !== inp) {
+    inp.value = idCardStudioState.aadhaarMobileNumber || '';
+  }
+  if (st) {
+    if (idCardStudioState.aadhaarMobileNumber) {
+      st.textContent = '✅ Mobile Auto-Filled';
+      st.style.background = '#dcfce7';
+      st.style.color = '#15803d';
+    } else {
+      st.textContent = '⌨️ Enter Mobile No.';
+      st.style.background = '#fef3c7';
+      st.style.color = '#92400e';
+    }
+  }
+}
+
+function onIdAadhaarOptionChange() {
+  const chk = document.getElementById('chkIdAadhaarReplaceCaution');
+  const inp = document.getElementById('idAadhaarMobileInput');
+  idCardStudioState.aadhaarReplaceCaution = Boolean(chk ? chk.checked : true);
+  if (inp) idCardStudioState.aadhaarMobileNumber = (inp.value || '').replace(/\D/g, '').slice(0, 10);
+  syncIdAadhaarSmartPanelUI();
+  refreshIdCardStudioPreview();
+}
+
+function resetIdAadhaarSmartState(resetSlidersToNormal = false) {
+  idCardStudioState.isOfficialAadhaar = false;
+  idCardStudioState.aadhaarReplaceCaution = true;
+  idCardStudioState.aadhaarMobileNumber = '';
+  idCardStudioState.aadhaarCautionBoxCache = null;
+  syncIdAadhaarSmartPanelUI();
+  if (resetSlidersToNormal) {
+    if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
+    if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 10;
+    if (document.getElementById('idCardColorSlider')) document.getElementById('idCardColorSlider').value = 100;
+    if (document.getElementById('idCardBlackTextSlider')) document.getElementById('idCardBlackTextSlider').value = 0;
+  }
+}
+
 function autoDetectIdCardFrontBackBoxes(renderedPages) {
   const pages = Array.isArray(renderedPages) ? renderedPages : [];
   if (!pages.length) return null;
@@ -9835,6 +10533,16 @@ function autoDetectIdCardFrontBackBoxes(renderedPages) {
       backBox: bBox,
       frontPageIdx: 0,
       backPageIdx: 1
+    };
+  }
+  const aadGeom = detectOfficialEAadhaarGeometry(pages[0]);
+  if (aadGeom) {
+    return {
+      frontBox: aadGeom.frontBox,
+      backBox: aadGeom.backBox,
+      frontPageIdx: 0,
+      backPageIdx: 0,
+      aadhaarGeom: aadGeom
     };
   }
   const boxes = detectSmartIdCardBoxesFromCanvas(pages[0]);
@@ -9977,6 +10685,7 @@ function loadFullSheetImageForSmartIdCrop(file) {
       idCardStudioState.pdfFullPageCanvas = fullCanvas;
       idCardStudioState.cropModalMode = 'dual';
       resetIdPhotoZoneForNewCard();
+      resetIdAadhaarSmartState(true);
 
       const imgSig = identifyIdCardImageSignature(fullCanvas.width, fullCanvas.height, file.name || '');
       await applySmartAutoOrLearnedCrop([fullCanvas], imgSig);
@@ -10035,6 +10744,51 @@ async function renderUploadedIdCardPdfToCanvas() {
     idCardStudioState.pdfFullPageCanvas = renderedPages[0];
     resetIdPhotoZoneForNewCard();
 
+    // Check if this is an official UIDAI e-Aadhaar PDF (exact auto-crop + Caution -> Mobile + Print Boost!)
+    const aadGeom = (!isLongAadhaarModeActive() && renderedPages.length === 1)
+      ? detectOfficialEAadhaarGeometry(renderedPages[0])
+      : null;
+
+    if (aadGeom) {
+      idCardStudioState.isOfficialAadhaar = true;
+      idCardStudioState.aadhaarReplaceCaution = true; // ON by default per shop requirement!
+      idCardStudioState.aadhaarMobileNumber = '';
+      idCardStudioState.currentDocSig = { key: 'aadhaar_uidai_official', label: 'Official e-Aadhaar Card' };
+      idCardStudioState.frontBoxNorm = { ...aadGeom.frontBox };
+      idCardStudioState.backBoxNorm = { ...aadGeom.backBox };
+      idCardStudioState.frontBoxPageIdx = 0;
+      idCardStudioState.backBoxPageIdx = 0;
+      idCardStudioState.cropModalMode = 'dual';
+      setIdCardOrientation('landscape', true);
+
+      // Auto-apply Aadhaar-only Print Quality Boost (vivid colour + dark bold crisp Name & text; Photo area auto-protected & brightened!)
+      if (document.getElementById('idCardBrightSlider')) document.getElementById('idCardBrightSlider').value = 0;
+      if (document.getElementById('idCardContrastSlider')) document.getElementById('idCardContrastSlider').value = 14;
+      if (document.getElementById('idCardColorSlider')) document.getElementById('idCardColorSlider').value = 122;
+      if (document.getElementById('idCardBlackTextSlider')) document.getElementById('idCardBlackTextSlider').value = 90;
+
+      syncIdAadhaarSmartPanelUI();
+      applyCropBoxesToRawCanvases();
+      updateIdPdfLearnedStatusUI('learned_applied', 'Official e-Aadhaar Card');
+      showToast('🪪 Official e-Aadhaar Auto-Cropped! Extracting Mobile Number from PDF...');
+
+      const stEl = document.getElementById('lblIdAadhaarMobileStatus');
+      if (stEl) { stEl.textContent = '⏳ Reading Mobile...'; stEl.style.background = '#e0f2fe'; stEl.style.color = '#0369a1'; }
+
+      const foundMob = await extractAadhaarMobileFromPdfOrCanvas(pdfDoc, renderedPages[0], aadGeom);
+      idCardStudioState.aadhaarMobileNumber = foundMob || '';
+      syncIdAadhaarSmartPanelUI();
+      refreshIdCardStudioPreview();
+      if (foundMob) {
+        showToast(`✅ Aadhaar Ready! Replaced Caution Box with "Mobile : ${foundMob}" + Print Boost applied!`);
+      } else {
+        showToast('✅ Aadhaar Auto-Cropped! No mobile number found in PDF — you can type it in the Mobile box.', '#f59e0b');
+      }
+      return;
+    }
+
+    // Non-Aadhaar PDF -> turn off Aadhaar-only mode & restore standard sliders cleanly
+    resetIdAadhaarSmartState(true);
     await applySmartAutoOrLearnedCrop(renderedPages, docSig);
   } catch (err) {
     if (String(err?.name).includes('Password') || String(err?.message).toLowerCase().includes('password')) {
@@ -11936,6 +12690,7 @@ function loadSampleIdCardDemo() {
   idCardStudioState.backRawCanvas = makeSampleSide(false);
   idCardStudioState.frontRot = 0;
   idCardStudioState.backRot = 0;
+  resetIdAadhaarSmartState(false);
   refreshIdCardStudioPreview();
   showToast('✨ Loaded Sample Front & Back ID Card (85.6 × 54.0 mm)');
 }
@@ -11955,6 +12710,7 @@ function clearIdCardPrinterAll() {
   idCardStudioState.portraitBackFlip180 = false;
   idCardStudioState.currentDocSig = null;
   setIdCardOrientation('landscape', true);
+  resetIdAadhaarSmartState(false);
   resetIdPhotoZoneForNewCard();
   resetIdTextOverlaysForNewCard();
   updateIdPdfLearnedStatusUI('default');
@@ -12020,6 +12776,12 @@ function buildUprightIdCardCanvas(side, opts = {}) {
   const cMult = 1 + contrastVal / 100;
   const sMult = Math.max(0.2, colorVal / 100);
 
+  const isAadhaarSmartCard = Boolean(!isLong && idCardStudioState.isOfficialAadhaar && rot === 0);
+  // Safe inner die-cutter margin for official Aadhaar (~1.9mm extra left/right, ~1.3mm extra top/bottom on top of UIDAI's built-in whitespace) so edge text & QR are NEVER clipped by die cutter!
+  const aadSafePadX = isAadhaarSmartCard ? Math.round(cardW * 0.022) : 0;
+  const aadSafePadY = isAadhaarSmartCard ? Math.round(cardH * 0.024) : 0;
+
+  // Draw clean un-darkened raw copy first (used to keep Aadhaar Photo crisp & un-crushed by Contrast/Black-Text!)
   const rawOriented = document.createElement('canvas');
   rawOriented.width = cardW;
   rawOriented.height = cardH;
@@ -12029,16 +12791,27 @@ function buildUprightIdCardCanvas(side, opts = {}) {
   rCtx.fillStyle = '#ffffff';
   rCtx.fillRect(0, 0, cardW, cardH);
 
-  rCtx.save();
-  rCtx.filter = `brightness(${bMult.toFixed(2)}) contrast(${cMult.toFixed(2)}) saturate(${sMult.toFixed(2)})`;
-  rCtx.translate(cardW / 2, cardH / 2);
-  rCtx.rotate((rot * Math.PI) / 180);
-  if (rot === 90 || rot === 270) {
-    rCtx.drawImage(src, -cardH / 2, -cardW / 2, cardH, cardW);
-  } else {
-    rCtx.drawImage(src, -cardW / 2, -cardH / 2, cardW, cardH);
+  const drawSrcOnto = (targetCtx, filterStr) => {
+    targetCtx.save();
+    targetCtx.filter = filterStr;
+    if (isAadhaarSmartCard) {
+      targetCtx.drawImage(src, aadSafePadX, aadSafePadY, cardW - aadSafePadX * 2, cardH - aadSafePadY * 2);
+    } else {
+      targetCtx.translate(cardW / 2, cardH / 2);
+      targetCtx.rotate((rot * Math.PI) / 180);
+      if (rot === 90 || rot === 270) {
+        targetCtx.drawImage(src, -cardH / 2, -cardW / 2, cardH, cardW);
+      } else {
+        targetCtx.drawImage(src, -cardW / 2, -cardH / 2, cardW, cardH);
+      }
+    }
+    targetCtx.restore();
+  };
+
+  drawSrcOnto(rCtx, `brightness(${bMult.toFixed(2)}) contrast(${cMult.toFixed(2)}) saturate(${sMult.toFixed(2)})`);
+  if (isAadhaarSmartCard) {
+    extendAadhaarBottomRedLineEdgeToEdge(rCtx, cardW, cardH, aadSafePadX);
   }
-  rCtx.restore();
 
   // OPTIONAL SELECTIVE PHOTO PLACE ALONE BRIGHTNESS, CONTRAST & COLOUR BOOST (ONLY when user checked box AND marked exact photo!)
   const photoZoneEnabled = Boolean(document.getElementById('chkIdPhotoZoneEnable')?.checked && idCardStudioState.photoZoneNorm);
@@ -12057,9 +12830,68 @@ function buildUprightIdCardCanvas(side, opts = {}) {
     };
   }
 
-  // OPTIONAL BLACK LETTER DARKNESS BOOST (Selectively darkens neutral grey/black letters while preserving coloured backgrounds & marked photo!)
+  // AUTOMATIC AADHAAR PHOTO PROTECTION & CLARITY LIFT:
+  // Detect the exact Aadhaar portrait box -> NEVER darken the face with Black Letter Darkness, and lift dark shadows cleanly!
+  let autoAadhaarPhotoRect = null;
+  if (side === 'front' && isAadhaarSmartCard && !photoExcludeRect) {
+    autoAadhaarPhotoRect = detectAadhaarFrontPhotoBoxOnTile(rCtx, cardW, cardH);
+    // Restore clean raw un-boosted portrait into that exact photo box first so high card contrast never crushes face shadows!
+    rCtx.save();
+    rCtx.beginPath();
+    rCtx.rect(autoAadhaarPhotoRect.x, autoAadhaarPhotoRect.y, autoAadhaarPhotoRect.w, autoAadhaarPhotoRect.h);
+    rCtx.clip();
+    drawSrcOnto(rCtx, 'none');
+    rCtx.restore();
+    enhanceAadhaarPhotoAreaCleanly(rCtx, cardW, cardH, autoAadhaarPhotoRect);
+  }
+
+  // OPTIONAL AADHAAR-ONLY SAFE TEXT SCALE-UP + CAUTION BOX -> MOBILE NUMBER REPLACEMENT
+  if (isAadhaarSmartCard) {
+    if (side === 'front') {
+      const cautionBox = detectAadhaarFrontCautionBoxOnTile(rCtx, cardW, cardH);
+      const replaceCaution = Boolean(idCardStudioState.aadhaarReplaceCaution);
+      // Scan strictly ABOVE the Caution Box so its red border is never included in the Name/DOB/Gender block!
+      const scanBotY = Math.max(Math.round(cardH * 0.42), cautionBox.y - Math.round(cardH * 0.015));
+      if (replaceCaution) {
+        // Erase Caution Box first so scaled details can expand cleanly into that open white space
+        const cPad = Math.max(5, Math.round(cardW * 0.004));
+        rCtx.save();
+        rCtx.fillStyle = '#ffffff';
+        rCtx.fillRect(Math.max(0, cautionBox.x - cPad), Math.max(0, cautionBox.y - cPad), cautionBox.w + cPad * 2, cautionBox.h + cPad * 2);
+        rCtx.restore();
+      }
+      const expandBotY = replaceCaution ? Math.round(cardH * 0.57) : Math.max(Math.round(cardH * 0.46), cautionBox.y - Math.round(cardH * 0.012));
+      const scaledDetails = upscaleAadhaarFrontDetailsBlockSafely(rCtx, cardW, cardH, photoExcludeRect || autoAadhaarPhotoRect, scanBotY, expandBotY);
+      if (replaceCaution) {
+        const cleanMob = String(idCardStudioState.aadhaarMobileNumber || '').replace(/\D/g, '').slice(0, 10);
+        if (cleanMob) {
+          const mobFontPx = Math.max(26, Math.round(cardH * 0.048));
+          rCtx.save();
+          rCtx.fillStyle = '#000000';
+          rCtx.font = `700 ${mobFontPx}px Arial, "Segoe UI", Calibri, sans-serif`;
+          rCtx.textAlign = 'left';
+          rCtx.textBaseline = 'top';
+          const textX = scaledDetails ? (scaledDetails.x + 2) : (cautionBox.x + Math.round(cardW * 0.002));
+          const textY = scaledDetails
+            ? Math.min(Math.round(cardH * 0.67), scaledDetails.bottomY + Math.round(cardH * 0.022))
+            : (cautionBox.y + Math.round(cautionBox.h * 0.04));
+          rCtx.fillText(`Mobile : ${cleanMob}`, textX, textY);
+          rCtx.restore();
+        }
+      }
+    } else if (side === 'back') {
+      upscaleAadhaarBackAddressBlockSafely(rCtx, cardW, cardH);
+    }
+  }
+
+  // OPTIONAL BLACK LETTER DARKNESS BOOST (Selectively darkens neutral grey/black letters while preserving coloured backgrounds & face photo!)
   if (blackTextVal > 0) {
-    applyIdCardBlackLetterDarkness(rCtx, cardW, cardH, blackTextVal, photoExcludeRect);
+    const protectPhotoBox = photoExcludeRect || autoAadhaarPhotoRect;
+    applyIdCardBlackLetterDarkness(rCtx, cardW, cardH, blackTextVal, protectPhotoBox);
+    // For Official Aadhaar cards with strong Black Letter Darkness (>= 40%), add subtle 1px print stroke emboldening (photo & QR excluded!)
+    if (isAadhaarSmartCard && blackTextVal >= 40) {
+      emboldenAadhaarBlackTextOnCanvas(rCtx, cardW, cardH, side, protectPhotoBox);
+    }
   }
 
   if (photoExcludeRect && (photoBrightVal !== 0 || photoContrastVal !== 0 || photoColorVal !== 100)) {
@@ -12074,14 +12906,7 @@ function buildUprightIdCardCanvas(side, opts = {}) {
     rCtx.clip();
     rCtx.fillStyle = '#ffffff';
     rCtx.fillRect(zx, zy, zw, zh);
-    rCtx.filter = `brightness(${totalB.toFixed(2)}) contrast(${totalC.toFixed(2)}) saturate(${totalS.toFixed(2)})`;
-    rCtx.translate(cardW / 2, cardH / 2);
-    rCtx.rotate((rot * Math.PI) / 180);
-    if (rot === 90 || rot === 270) {
-      rCtx.drawImage(src, -cardH / 2, -cardW / 2, cardH, cardW);
-    } else {
-      rCtx.drawImage(src, -cardW / 2, -cardH / 2, cardW, cardH);
-    }
+    drawSrcOnto(rCtx, `brightness(${totalB.toFixed(2)}) contrast(${totalC.toFixed(2)}) saturate(${totalS.toFixed(2)})`);
     rCtx.restore();
   }
 
