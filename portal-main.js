@@ -9861,23 +9861,18 @@ function detectOfficialEAadhaarGeometry(pageCanvas) {
   const vLines = mergePts(vRaw, Math.max(8, Math.round(W * 0.008)));
   if (vLines.length < 3) return null;
 
-  // Pick left panel [v0, v1] and right panel [v2, v3]
+  // Pick left panel [v0, v1] and right panel [v2, v3] strictly across page midpoint so v1/v2 NEVER cross over and inner INFORMATION borders are NEVER picked!
   const v0 = vLines[0];
   const v3 = vLines[vLines.length - 1];
-  let v1 = -1, v2 = -1;
-  if (vLines.length >= 4) {
-    // Center two vertical lines around 45%..55%
-    const centerVs = vLines.filter(x => x > W * 0.44 && x < W * 0.56);
-    if (centerVs.length >= 2) {
-      v1 = centerVs[0];
-      v2 = centerVs[centerVs.length - 1];
-    } else if (centerVs.length === 1) {
-      v1 = v2 = centerVs[0];
-    }
-  } else {
-    v1 = v2 = vLines[1];
-  }
-  if (v1 <= v0 || v3 <= v2) return null;
+  const midX = (v0 + v3) * 0.5;
+  const leftCenterCandidates = vLines.filter(x => x > v0 + W * 0.30 && x <= midX);
+  const rightCenterCandidates = vLines.filter(x => x >= midX && x < v3 - W * 0.30);
+  let v1 = leftCenterCandidates.length ? leftCenterCandidates[leftCenterCandidates.length - 1] : -1;
+  let v2 = rightCenterCandidates.length ? rightCenterCandidates[0] : -1;
+  // Fallback for single-divider cards where 1 shared line sits right near midX
+  if (v1 < 0 && v2 >= 0 && Math.abs(v2 - midX) <= W * 0.012) v1 = v2;
+  if (v2 < 0 && v1 >= 0 && Math.abs(v1 - midX) <= W * 0.012) v2 = v1;
+  if (v1 <= v0 || v3 <= v2 || v2 < v1) return null;
   const fw = v1 - v0, bw = v3 - v2;
   if (fw < W * 0.34 || fw > W * 0.47 || bw < W * 0.34 || bw > W * 0.47) return null;
   if (Math.abs(fw - bw) > W * 0.03) return null;
@@ -9982,9 +9977,9 @@ async function extractAadhaarMobileFromPdfOrCanvas(pdfDoc, p1Canvas, geom) {
     const W = p1Canvas.width, H = p1Canvas.height;
     const fw = geom.v1 - geom.v0;
     const sx = Math.max(0, Math.round(geom.v0 + fw * 0.06));
-    const sy = Math.max(0, Math.round(H * 0.44));
-    const sw = Math.min(W - sx, Math.round(fw * 0.62));
-    const sh = Math.min(H - sy, Math.round(H * 0.11));
+    const sy = Math.max(0, Math.round(H * 0.42));
+    const sw = Math.min(W - sx, Math.round(fw * 0.65));
+    const sh = Math.min(H - sy, Math.round(H * 0.16));
     const up = 2.0;
     const crop = document.createElement('canvas');
     crop.width = Math.round(sw * up) + 24;
