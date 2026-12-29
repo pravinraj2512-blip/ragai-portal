@@ -4013,15 +4013,21 @@ function updatePassportPreview() {
   const autoSummaryEl = document.getElementById('lblPassPrinterAutoSummary');
   if (autoSummaryEl) {
     const marginText = marginMode === 'safe_margin' ? 'Safe 4mm Margin' : 'None (0mm Borderless)';
-    autoSummaryEl.textContent = `✓ Auto-Selected: ${stats.paperLabel} • Margin: ${marginText} • Scale: 100% Actual Size (${stats.wCm}×${stats.hCm} cm)`;
+    const sizeText = stats.isCombo ? stats.comboSummary : `${stats.wCm}×${stats.hCm} cm`;
+    autoSummaryEl.textContent = `✓ Auto-Selected: ${stats.paperLabel} • Margin: ${marginText} • Scale: 100% Actual Size (${sizeText})`;
   }
 
   const infoEl = document.getElementById('passStatsLabel');
   if (stats.totalPhotos > 0) {
-    const splitNote = passImg2
-      ? `2-Photo Split (${stats.count1} of Photo 1 + ${stats.count2} of Photo 2)`
-      : `${stats.totalPhotos} Copies on ${stats.paperLabel}`;
-    infoEl.textContent = `✓ Ready: ${splitNote} | Photo Size: ${stats.wCm}×${stats.hCm} cm (${stats.cols}×${stats.rows} Grid @ ${stats.dpi} DPI Ultra-HD)`;
+    if (stats.isCombo) {
+      const personNote = passImg2 ? ' (Photo 1 = Passport, Photo 2 = Stamp)' : ' (Single Photo Combo)';
+      infoEl.textContent = `✓ Ready: ${stats.comboSummary}${personNote} on ${stats.paperLabel} @ ${stats.dpi} DPI Ultra-HD`;
+    } else {
+      const splitNote = passImg2
+        ? `2-Photo Split (${stats.count1} of Photo 1 + ${stats.count2} of Photo 2)`
+        : `${stats.totalPhotos} Copies on ${stats.paperLabel}`;
+      infoEl.textContent = `✓ Ready: ${splitNote} | Photo Size: ${stats.wCm}×${stats.hCm} cm (${stats.cols}×${stats.rows} Grid @ ${stats.dpi} DPI Ultra-HD)`;
+    }
   }
 }
 

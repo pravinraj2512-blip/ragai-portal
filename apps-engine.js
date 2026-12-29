@@ -1008,6 +1008,29 @@
     "Stamp Size (2.5 x 3.0 cm)": [2.5, 3.0]
   };
 
+  const PASSPORT_COMBO_PRESETS = {
+    "Combo: 4 Passport + 4 Stamp (Row Split)": {
+      mode: 'row', passCols: 4, passRows: 1, stampCols: 4, stampRows: 1,
+      passWcm: 3.5, passHcm: 4.5, stampWcm: 2.5, stampHcm: 3.0,
+      label: '4 Passport (3.5×4.5 cm) + 4 Stamp (2.5×3.0 cm)'
+    },
+    "Combo: 4 Passport + 5 Stamp (Row Split)": {
+      mode: 'row', passCols: 4, passRows: 1, stampCols: 5, stampRows: 1,
+      passWcm: 3.5, passHcm: 4.5, stampWcm: 2.5, stampHcm: 3.0,
+      label: '4 Passport (3.5×4.5 cm) + 5 Stamp (2.5×3.0 cm)'
+    },
+    "Combo: 4 Passport + 6 Stamp (Side Split)": {
+      mode: 'side', passCols: 2, passRows: 2, stampCols: 2, stampRows: 3,
+      passWcm: 3.5, passHcm: 4.5, stampWcm: 2.5, stampHcm: 3.0,
+      label: '4 Passport (3.5×4.5 cm) + 6 Stamp (2.5×3.0 cm)'
+    },
+    "Combo: 4 Passport + 9 Stamp (Side Split)": {
+      mode: 'side', passCols: 2, passRows: 2, stampCols: 3, stampRows: 3,
+      passWcm: 3.5, passHcm: 4.5, stampWcm: 2.5, stampHcm: 3.0,
+      label: '4 Passport (3.5×4.5 cm) + 9 Stamp (2.5×3.0 cm)'
+    }
+  };
+
   const PASSPORT_BORDERS = {
     "Subtle Gray (Recommended for cutting)": "#bebebe",
     "Dark Gray": "#646464",
@@ -1122,6 +1145,128 @@
       return {
         totalPhotos: 0, cols: 0, rows: 0, count1: 0, count2: 0,
         wCm, hCm, paperSize, paperLabel, pageWidthMm, pageHeightMm, pageCssSize, orientation, dpi: DPI
+      };
+    }
+
+    const comboCfg = PASSPORT_COMBO_PRESETS[opts.preset] || null;
+    if (comboCfg) {
+      const pW = Math.round(comboCfg.passWcm * CM_TO_PX);
+      const pH = Math.round(comboCfg.passHcm * CM_TO_PX);
+      const sW = Math.round(comboCfg.stampWcm * CM_TO_PX);
+      const sH = Math.round(comboCfg.stampHcm * CM_TO_PX);
+
+      const passTile = buildSinglePassportTile(opts.img1, pW, pH, opts.zoom1, opts.x1, opts.y1, borderColor, opts.bgColor1);
+      const stampTile = opts.img2
+        ? buildSinglePassportTile(opts.img2, sW, sH, opts.zoom2, opts.x2, opts.y2, borderColor, opts.bgColor2)
+        : buildSinglePassportTile(opts.img1, sW, sH, opts.zoom1, opts.x1, opts.y1, borderColor, opts.bgColor1);
+
+      const usableW = Math.max(pW, layoutW - safePadPx * 2);
+      const usableH = Math.max(pH, layoutH - safePadPx * 2);
+      const topAlignA4 = isA4;
+      let passCount = 0, stampCount = 0;
+
+      if (comboCfg.mode === 'row') {
+        const pCols = comboCfg.passCols;
+        const sCols = comboCfg.stampCols;
+        const pGapX = Math.min(spacing, Math.max(0, Math.floor((usableW - pCols * pW) / Math.max(1, pCols - 1))));
+        const sGapX = Math.min(spacing, Math.max(0, Math.floor((usableW - sCols * sW) / Math.max(1, sCols - 1))));
+        const rowGap = Math.min(Math.max(spacing, Math.round(3.0 * MM_TO_PX)), Math.max(0, usableH - pH - sH));
+
+        const topRowW = pCols * pW + (pCols - 1) * pGapX;
+        const botRowW = sCols * sW + (sCols - 1) * sGapX;
+        const totalH = pH + rowGap + sH;
+
+        const topStartX = Math.floor((layoutW - topRowW) / 2);
+        const botStartX = Math.floor((layoutW - botRowW) / 2);
+        const startY = topAlignA4
+          ? Math.max(safePadPx, Math.round(8 * MM_TO_PX))
+          : Math.floor((layoutH - totalH) / 2);
+
+        for (let c = 0; c < pCols; c++) {
+          ctx.drawImage(passTile, topStartX + c * (pW + pGapX), startY);
+          passCount++;
+        }
+        const stampStartY = startY + pH + rowGap;
+        for (let c = 0; c < sCols; c++) {
+          ctx.drawImage(stampTile, botStartX + c * (sW + sGapX), stampStartY);
+          stampCount++;
+        }
+      } else {
+        // Side-by-side combo: Left 2x2 Passport + Right 2x3 or 3x3 Stamp
+        const pCols = comboCfg.passCols, pRows = comboCfg.passRows;
+        const sCols = comboCfg.stampCols, sRows = comboCfg.stampRows;
+        const pureW = pCols * pW + sCols * sW;
+        const gapSlots = (pCols - 1) + 1 + (sCols - 1);
+        const maxGapX = Math.max(0, Math.floor((usableW - pureW) / Math.max(1, gapSlots)));
+        const gapX = Math.min(spacing, maxGapX);
+        const leftoverX = Math.max(0, usableW - pureW - (gapSlots - 1) * gapX);
+        const midGap = Math.min(Math.max(gapX, Math.round(2.5 * MM_TO_PX)), Math.max(gapX, leftoverX));
+
+        const pGapY = Math.min(spacing, Math.max(0, Math.floor((usableH - pRows * pH) / Math.max(1, pRows - 1))));
+        const sGapY = Math.min(spacing, Math.max(0, Math.floor((usableH - sRows * sH) / Math.max(1, sRows - 1))));
+
+        const leftBlockW = pCols * pW + (pCols - 1) * gapX;
+        const rightBlockW = sCols * sW + (sCols - 1) * gapX;
+        const leftBlockH = pRows * pH + (pRows - 1) * pGapY;
+        const rightBlockH = sRows * sH + (sRows - 1) * sGapY;
+
+        const totalW = leftBlockW + midGap + rightBlockW;
+        const maxBlockH = Math.max(leftBlockH, rightBlockH);
+        const startX = Math.floor((layoutW - totalW) / 2);
+        const baseY = topAlignA4
+          ? Math.max(safePadPx, Math.round(8 * MM_TO_PX))
+          : Math.floor((layoutH - maxBlockH) / 2);
+
+        const leftStartY = baseY + Math.floor((maxBlockH - leftBlockH) / 2);
+        const rightStartY = baseY + Math.floor((maxBlockH - rightBlockH) / 2);
+
+        for (let r = 0; r < pRows; r++) {
+          for (let c = 0; c < pCols; c++) {
+            ctx.drawImage(passTile, startX + c * (pW + gapX), leftStartY + r * (pH + pGapY));
+            passCount++;
+          }
+        }
+        const rightStartX = startX + leftBlockW + midGap;
+        for (let r = 0; r < sRows; r++) {
+          for (let c = 0; c < sCols; c++) {
+            ctx.drawImage(stampTile, rightStartX + c * (sW + gapX), rightStartY + r * (sH + sGapY));
+            stampCount++;
+          }
+        }
+      }
+
+      if (paperSize === '4x6_portrait') {
+        canvas.width = layoutH;
+        canvas.height = layoutW;
+        const fCtx = canvas.getContext('2d');
+        fCtx.imageSmoothingEnabled = true;
+        fCtx.imageSmoothingQuality = 'high';
+        fCtx.fillStyle = '#ffffff';
+        fCtx.fillRect(0, 0, canvas.width, canvas.height);
+        fCtx.save();
+        fCtx.translate(canvas.width, 0);
+        fCtx.rotate(Math.PI / 2);
+        fCtx.drawImage(workCanvas, 0, 0);
+        fCtx.restore();
+      }
+
+      return {
+        totalPhotos: passCount + stampCount,
+        cols: comboCfg.passCols,
+        rows: comboCfg.passRows,
+        count1: passCount,
+        count2: stampCount,
+        isCombo: true,
+        comboSummary: comboCfg.label,
+        wCm: comboCfg.passWcm,
+        hCm: comboCfg.passHcm,
+        paperSize,
+        paperLabel,
+        pageWidthMm,
+        pageHeightMm,
+        pageCssSize,
+        orientation,
+        dpi: DPI
       };
     }
 
