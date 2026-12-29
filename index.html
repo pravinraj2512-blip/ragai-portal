@@ -2622,165 +2622,195 @@
             </div>
           </div>
 
-          <!-- OPTIONAL Selective Face / Photo Area Alone Brightness, Contrast & Colour (OFF BY DEFAULT!) -->
-          <div style="background:#fffbeb; border:1.5px solid #fcd34d; border-radius:9px; padding:8px 10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-              <label
-                style="font-size:11.5px; font-weight:800; color:#92400e; display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
-                <input type="checkbox" id="chkIdPhotoZoneEnable" onchange="onToggleIdPhotoZoneOptional(this.checked)"
-                  style="width:15px; height:15px;">
-                <span>🧑 Enhance Photo / Face Area Only (Optional)</span>
-              </label>
-              <button type="button" id="btnIdRemarkPhotoPlace" class="q-btn size-btn"
-                style="display:none; background:#fef3c7; border-color:#f59e0b; color:#b45309; font-weight:800;"
-                onclick="openIdPhotoZoneAdjustModal(true)">
-                🎯 Mark Photo Place
+          <!-- COMPACT 4-TAB STUDIO TOOL BAR (Photo | Text | Eraser | Cut/Shift) -->
+          <div id="idStudioToolTabsWrap"
+            style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:10px; overflow:hidden; margin-top:6px;">
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); background:#f1f5f9; border-bottom:1.5px solid #cbd5e1; padding:4px; gap:4px;">
+              <button type="button" id="idTabBtn_photo" onclick="switchIdStudioToolTab('photo')"
+                style="position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px 2px; border-radius:7px; font-size:10.5px; font-weight:800; color:#475569; background:transparent; border:1px solid transparent; cursor:pointer; transition:all 0.15s;">
+                <span id="idTabDot_photo" style="display:none; position:absolute; top:4px; right:5px; width:7px; height:7px; border-radius:50%; background:#16a34a; border:1.5px solid #ffffff;"></span>
+                <span style="font-size:14px; line-height:1;">🧑</span>
+                <span>Photo</span>
+              </button>
+              <button type="button" id="idTabBtn_text" onclick="switchIdStudioToolTab('text')"
+                style="position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px 2px; border-radius:7px; font-size:10.5px; font-weight:800; color:#475569; background:transparent; border:1px solid transparent; cursor:pointer; transition:all 0.15s;">
+                <span id="idTabDot_text" style="display:none; position:absolute; top:4px; right:5px; width:7px; height:7px; border-radius:50%; background:#16a34a; border:1.5px solid #ffffff;"></span>
+                <span style="font-size:14px; line-height:1;">✍️</span>
+                <span>Text</span>
+              </button>
+              <button type="button" id="idTabBtn_eraser" onclick="switchIdStudioToolTab('eraser')"
+                style="position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px 2px; border-radius:7px; font-size:10.5px; font-weight:800; color:#1d4ed8; background:#ffffff; border:1px solid #93c5fd; box-shadow:0 1px 4px rgba(37,99,235,0.14); cursor:pointer; transition:all 0.15s;">
+                <span id="idTabDot_eraser" style="display:none; position:absolute; top:4px; right:5px; width:7px; height:7px; border-radius:50%; background:#16a34a; border:1.5px solid #ffffff;"></span>
+                <span style="font-size:14px; line-height:1;">🧹</span>
+                <span>Eraser</span>
+              </button>
+              <button type="button" id="idTabBtn_cut" onclick="switchIdStudioToolTab('cut')"
+                style="position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:6px 2px; border-radius:7px; font-size:10.5px; font-weight:800; color:#475569; background:transparent; border:1px solid transparent; cursor:pointer; transition:all 0.15s;">
+                <span id="idTabDot_cut" style="display:none; position:absolute; top:4px; right:5px; width:7px; height:7px; border-radius:50%; background:#16a34a; border:1.5px solid #ffffff;"></span>
+                <span style="font-size:14px; line-height:1;">✂️</span>
+                <span>Cut/Shift</span>
               </button>
             </div>
-            <div id="idPhotoZoneSlidersWrap" style="display:none; margin-top:7px; padding-top:7px; border-top:1px dashed #fcd34d;">
-              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:6px;">
-                <div>
-                  <div
-                    style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
-                    <span>🌟 Photo Brightness</span>
-                    <span id="lblIdPhotoBrightVal" style="color:#d97706;">+25%</span>
-                  </div>
-                  <input type="range" id="idPhotoZoneBrightSlider" min="-40" max="100" value="25" style="width:100%;"
-                    oninput="onIdPhotoZoneSliderInput()">
-                </div>
-                <div>
-                  <div
-                    style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
-                    <span>✨ Photo Contrast</span>
-                    <span id="lblIdPhotoContrastVal" style="color:#b45309;">+15%</span>
-                  </div>
-                  <input type="range" id="idPhotoZoneContrastSlider" min="-40" max="100" value="15" style="width:100%;"
-                    oninput="onIdPhotoZoneSliderInput()">
-                </div>
-              </div>
-              <div>
-                <div
-                  style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#78350f;">
-                  <span>🎨 Photo Colour (Face / Photo Only)</span>
-                  <span id="lblIdPhotoColorVal" style="color:#db2777;">100%</span>
-                </div>
-                <input type="range" id="idPhotoZoneColorSlider" min="50" max="180" step="2" value="100" style="width:100%;"
-                  oninput="onIdPhotoZoneSliderInput()">
-              </div>
-            </div>
-          </div>
 
-          <!-- OPTIONAL ADD TEXT / MOBILE NUMBER ON ID CARD (OFF BY DEFAULT!) -->
-          <div style="background:#eef2ff; border:1.5px solid #a5b4fc; border-radius:9px; padding:8px 10px; margin-top:8px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-              <label
-                style="font-size:11.5px; font-weight:800; color:#3730a3; display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
-                <input type="checkbox" id="chkIdTextOverlayEnable" onchange="onToggleIdTextOverlayOptional(this.checked)"
-                  style="width:15px; height:15px;">
-                <span>✍️ Add Text / Mobile No. on Card (Optional)</span>
-              </label>
-              <button type="button" id="btnIdPlaceTextModal" class="q-btn size-btn"
-                style="display:none; background:#e0e7ff; border-color:#6366f1; color:#3730a3; font-weight:800;"
-                onclick="openIdTextOverlayModal()">
-                📍 Drag on Card
-              </button>
-            </div>
-            <div id="idTextOverlayControlsWrap" style="display:none; margin-top:8px; padding-top:8px; border-top:1px dashed #a5b4fc;">
-              <div id="idTextOverlayTabsRow" style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-bottom:7px;"></div>
-              <div style="display:grid; grid-template-columns:108px 1fr; gap:6px; margin-bottom:6px;">
-                <select id="idTextOverlaySideSelect" class="form-select" style="padding:4px 6px; font-size:11.5px; font-weight:800;"
-                  onchange="onIdTextOverlayFieldChange()">
-                  <option value="front">🟢 Front Side</option>
-                  <option value="back">🔵 Back Side</option>
-                </select>
-                <input type="text" id="idTextOverlayValueInput" class="form-input"
-                  style="padding:5px 8px; font-size:12px; font-weight:700;"
-                  placeholder="e.g. Mobile: 9876543210"
-                  oninput="onIdTextOverlayFieldChange()">
+            <!-- TAB 1: PHOTO / FACE ENHANCE -->
+            <div id="idTabPanel_photo" style="display:none; padding:10px; background:#ffffff;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <label
+                  style="font-size:11.5px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+                  <input type="checkbox" id="chkIdPhotoZoneEnable" onchange="onToggleIdPhotoZoneOptional(this.checked); syncIdStudioToolTabDots();"
+                    style="width:15px; height:15px; accent-color:#2563eb; cursor:pointer;">
+                  <span>Enhance Face / Photo Only</span>
+                </label>
+                <button type="button" id="btnIdRemarkPhotoPlace" class="q-btn size-btn"
+                  style="display:none; background:#fffbeb; border-color:#f59e0b; color:#b45309; font-weight:800; white-space:nowrap;"
+                  onclick="openIdPhotoZoneAdjustModal(true)">
+                  🎯 Mark Photo
+                </button>
               </div>
-              <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-                <div style="display:flex; align-items:center; gap:4px;">
+              <div id="idPhotoZoneSlidersWrap" style="display:none; margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:7px;">
+                  <div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#334155;">
+                      <span>🌟 Brightness</span>
+                      <span id="lblIdPhotoBrightVal" style="color:#d97706;">+25%</span>
+                    </div>
+                    <input type="range" id="idPhotoZoneBrightSlider" min="-40" max="100" value="25" style="width:100%;"
+                      oninput="onIdPhotoZoneSliderInput()">
+                  </div>
+                  <div>
+                    <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#334155;">
+                      <span>✨ Contrast</span>
+                      <span id="lblIdPhotoContrastVal" style="color:#b45309;">+15%</span>
+                    </div>
+                    <input type="range" id="idPhotoZoneContrastSlider" min="-40" max="100" value="15" style="width:100%;"
+                      oninput="onIdPhotoZoneSliderInput()">
+                  </div>
+                </div>
+                <div>
+                  <div style="display:flex; justify-content:space-between; font-size:11px; font-weight:700; color:#334155;">
+                    <span>🎨 Photo Colour (Face / Photo Only)</span>
+                    <span id="lblIdPhotoColorVal" style="color:#db2777;">100%</span>
+                  </div>
+                  <input type="range" id="idPhotoZoneColorSlider" min="50" max="180" step="2" value="100" style="width:100%;"
+                    oninput="onIdPhotoZoneSliderInput()">
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: ADD CUSTOM TEXT / MOBILE NUMBER -->
+            <div id="idTabPanel_text" style="display:none; padding:10px; background:#ffffff;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <label
+                  style="font-size:11.5px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:6px; cursor:pointer; margin:0;">
+                  <input type="checkbox" id="chkIdTextOverlayEnable" onchange="onToggleIdTextOverlayOptional(this.checked); syncIdStudioToolTabDots();"
+                    style="width:15px; height:15px; accent-color:#2563eb; cursor:pointer;">
+                  <span>Add Custom Text / Mobile No.</span>
+                </label>
+              </div>
+              <div id="idTextOverlayControlsWrap" style="display:none; margin-top:8px; padding-top:8px; border-top:1px solid #e2e8f0;">
+                <div id="idTextOverlayTabsRow" style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-bottom:7px;"></div>
+                <div style="display:grid; grid-template-columns:96px minmax(0,1fr); gap:6px; margin-bottom:7px;">
+                  <select id="idTextOverlaySideSelect" class="form-select" style="width:100%; padding:5px 6px; font-size:11.5px; font-weight:800;"
+                    onchange="onIdTextOverlayFieldChange()">
+                    <option value="front">🟢 Front</option>
+                    <option value="back">🔵 Back</option>
+                  </select>
+                  <input type="text" id="idTextOverlayValueInput" class="form-input"
+                    style="width:100%; min-width:0; padding:5px 8px; font-size:12px; font-weight:700;"
+                    placeholder="e.g. Mobile: 9876543210"
+                    oninput="onIdTextOverlayFieldChange()">
+                </div>
+                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:7px;">
                   <button type="button" class="q-btn size-btn" onclick="stepIdTextOverlaySize(-2)" title="Smaller Text">A-</button>
                   <span id="lblIdTextOverlaySize" class="q-badge">26</span>
                   <button type="button" class="q-btn size-btn" onclick="stepIdTextOverlaySize(2)" title="Bigger Text">A+</button>
-                  <label style="font-size:11px; font-weight:800; color:#312e81; display:inline-flex; align-items:center; gap:3px; margin:0 0 0 4px; cursor:pointer;">
+                  <label style="font-size:11px; font-weight:800; color:#334155; display:inline-flex; align-items:center; gap:3px; margin:0 0 0 4px; cursor:pointer;">
                     <input type="checkbox" id="chkIdTextOverlayBold" checked onchange="onIdTextOverlayFieldChange()"> Bold
                   </label>
-                  <label style="font-size:11px; font-weight:800; color:#312e81; display:inline-flex; align-items:center; gap:3px; margin:0 0 0 4px; cursor:pointer;" title="Adds a crisp white box behind the text so it is readable over any card background">
+                  <label style="font-size:11px; font-weight:800; color:#334155; display:inline-flex; align-items:center; gap:3px; margin:0 0 0 4px; cursor:pointer;" title="Adds a crisp white box behind the text so it is readable over any card background">
                     <input type="checkbox" id="chkIdTextOverlayWhiteBg" onchange="onIdTextOverlayFieldChange()"> White BG
                   </label>
                 </div>
-                <div style="display:flex; align-items:center; gap:4px;">
-                  <button type="button" onclick="setIdTextOverlayColor('#000000')" title="Black" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#000000; cursor:pointer;"></button>
-                  <button type="button" onclick="setIdTextOverlayColor('#1e3a8a')" title="Dark Blue" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#1e3a8a; cursor:pointer;"></button>
-                  <button type="button" onclick="setIdTextOverlayColor('#b91c1c')" title="Dark Red" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#b91c1c; cursor:pointer;"></button>
-                  <button type="button" onclick="setIdTextOverlayColor('#065f46')" title="Dark Green" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#065f46; cursor:pointer;"></button>
-                  <input type="color" id="idTextOverlayColorPicker" value="#000000" onchange="setIdTextOverlayColor(this.value)" style="width:22px; height:20px; padding:0; border:none; background:none; cursor:pointer;" title="Custom Text Color">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+                  <div style="display:flex; align-items:center; gap:4px;">
+                    <button type="button" onclick="setIdTextOverlayColor('#000000')" title="Black" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#000000; cursor:pointer;"></button>
+                    <button type="button" onclick="setIdTextOverlayColor('#1e3a8a')" title="Dark Blue" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#1e3a8a; cursor:pointer;"></button>
+                    <button type="button" onclick="setIdTextOverlayColor('#b91c1c')" title="Dark Red" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#b91c1c; cursor:pointer;"></button>
+                    <button type="button" onclick="setIdTextOverlayColor('#065f46')" title="Dark Green" style="width:18px; height:18px; border-radius:50%; border:2px solid #cbd5e1; background:#065f46; cursor:pointer;"></button>
+                    <input type="color" id="idTextOverlayColorPicker" value="#000000" onchange="setIdTextOverlayColor(this.value)" style="width:20px; height:18px; padding:0; border:none; background:none; cursor:pointer;" title="Custom Text Color">
+                  </div>
+                  <div style="display:flex; align-items:center; gap:3px;">
+                    <button type="button" class="q-btn" style="padding:2px 6px;" onclick="nudgeIdTextOverlay(-0.015, 0)" title="Move Left">⬅</button>
+                    <button type="button" class="q-btn" style="padding:2px 6px;" onclick="nudgeIdTextOverlay(0, -0.02)" title="Move Up">⬆</button>
+                    <button type="button" class="q-btn" style="padding:2px 6px;" onclick="nudgeIdTextOverlay(0, 0.02)" title="Move Down">⬇</button>
+                    <button type="button" class="q-btn" style="padding:2px 6px;" onclick="nudgeIdTextOverlay(0.015, 0)" title="Move Right">➡</button>
+                  </div>
                 </div>
-              </div>
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-                <div style="display:flex; align-items:center; gap:3px;">
-                  <span style="font-size:10.5px; font-weight:800; color:#4338ca;">Move:</span>
-                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(-0.015, 0)" title="Move Left">⬅️</button>
-                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0, -0.02)" title="Move Up">⬆️</button>
-                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0, 0.02)" title="Move Down">⬇️</button>
-                  <button type="button" class="q-btn" onclick="nudgeIdTextOverlay(0.015, 0)" title="Move Right">➡️</button>
-                </div>
-                <button type="button" class="btn btn-primary btn-sm" style="padding:4px 9px; font-size:11px; background:#4f46e5; border-color:#4f46e5;"
+                <button type="button" class="btn btn-primary btn-sm"
+                  style="width:100%; justify-content:center; padding:6px 10px; font-size:11.5px; background:linear-gradient(135deg,#2563eb,#4f46e5); border:none;"
                   onclick="openIdTextOverlayModal()">
                   📍 Place / Drag Text on Card
                 </button>
               </div>
             </div>
-          </div>
 
-          <!-- OPTIONAL ERASER / REMOVE BLACK TEXT & MARKS TOOL -->
-          <div style="background:#fdf2f8; border:1.5px solid #f9a8d4; border-radius:9px; padding:8px 10px; margin-top:8px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-              <div style="font-size:11.5px; font-weight:800; color:#9d174d;">
-                🧹 Eraser Tool (Brush, Rectangle &amp; Black Text Only)
+            <!-- TAB 3: ERASER TOOL (Default Open — Compact & Quick) -->
+            <div id="idTabPanel_eraser" style="display:block; padding:10px; background:#ffffff;">
+              <div style="font-size:11px; font-weight:800; color:#9d174d; margin-bottom:7px;">
+                🧹 Brush, Rectangle &amp; Black Text Remover
               </div>
-              <div style="display:flex; gap:5px;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
                 <button type="button" class="q-btn size-btn"
-                  style="background:#fce7f3; border-color:#ec4899; color:#9d174d; font-weight:800;"
+                  style="width:100%; justify-content:center; padding:7px 6px; background:#fdf2f8; border-color:#ec4899; color:#be185d; font-weight:800; font-size:11.5px;"
                   onclick="openIdCardEraserModal('front')">
                   🧹 Erase Front
                 </button>
                 <button type="button" class="q-btn size-btn"
-                  style="background:#fce7f3; border-color:#ec4899; color:#9d174d; font-weight:800;"
+                  style="width:100%; justify-content:center; padding:7px 6px; background:#fdf2f8; border-color:#ec4899; color:#be185d; font-weight:800; font-size:11.5px;"
                   onclick="openIdCardEraserModal('back')">
                   🧹 Erase Back
                 </button>
               </div>
-            </div>
-          </div>
-
-          <!-- OPTIONAL CUTTING MARKS, DIE-CUTTER ANTI-WHITE-EDGE BLEED & BACK ALIGNMENT -->
-          <div style="background:#ecfdf5; border:1.5px solid #6ee7b7; border-radius:9px; padding:8px 10px; margin-top:8px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:7px; padding-bottom:6px; border-bottom:1px dashed #a7f3d0;">
-              <label style="display:flex; align-items:center; gap:7px; font-size:11.5px; font-weight:800; color:#065f46; margin:0; cursor:pointer;">
-                <input type="checkbox" id="chkIdCuttingMarks" onchange="onIdCuttingMarksToggle()" style="width:15px; height:15px; accent-color:#059669; cursor:pointer;">
-                <span>✂️ Print Cutting Marks / Scissor Guides (Optional)</span>
-              </label>
-              <span id="lblIdCutMarksStatus" style="font-size:10.5px; font-weight:800; color:#64748b;">OFF (Clean Card)</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
-              <label style="font-size:11.5px; font-weight:800; color:#065f46; margin:0;">
-                🛡️ Die-Cutter Anti-White-Edge Bleed (Optional):
-              </label>
-              <select id="idDieCutterBleedMode" class="form-select" style="width:auto; padding:3px 8px; font-size:11.5px; font-weight:800; color:#047857; border-color:#34d399;" onchange="refreshIdCardStudioPreview()">
-                <option value="none" selected>📏 Exact 85.6×54mm Edge (No Bleed — Default)</option>
-                <option value="bleed_smooth_pad">⭐ +1.0mm Smart Background Bleed (Optional)</option>
-              </select>
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center;">
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:700; color:#065f46;">
-                <span>↔️ Back Shift L/R (mm):</span>
-                <input type="number" id="idBackShiftX" value="0" min="-8" max="8" step="0.25" class="form-input" style="width:64px; padding:2px 6px; font-size:11.5px; font-weight:800; text-align:center;" oninput="onIdDoubleSidedShiftInput()" title="Nudge Side 2 (Back) Left (-) or Right (+) in mm if your printer shifts on flip">
+              <div style="font-size:10px; color:#64748b; font-weight:600; margin-top:6px; line-height:1.35;">
+                Remove stamps, unwanted black text, borders, or stray marks cleanly on either side.
               </div>
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:700; color:#065f46;">
-                <span>↕️ Back Shift U/D (mm):</span>
-                <input type="number" id="idBackShiftY" value="0" min="-8" max="8" step="0.25" class="form-input" style="width:64px; padding:2px 6px; font-size:11.5px; font-weight:800; text-align:center;" oninput="onIdDoubleSidedShiftInput()" title="Nudge Side 2 (Back) Up (-) or Down (+) in mm if your printer shifts on flip">
+            </div>
+
+            <!-- TAB 4: CUTTING MARKS, BLEED & BACK SHIFT -->
+            <div id="idTabPanel_cut" style="display:none; padding:10px; background:#ffffff;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; padding-bottom:7px; border-bottom:1px solid #e2e8f0;">
+                <label style="display:flex; align-items:center; gap:7px; font-size:11.5px; font-weight:800; color:#0f172a; margin:0; cursor:pointer;">
+                  <input type="checkbox" id="chkIdCuttingMarks" onchange="onIdCuttingMarksToggle(); syncIdStudioToolTabDots();" style="width:15px; height:15px; accent-color:#059669; cursor:pointer;">
+                  <span>✂️ Print Cutting Marks</span>
+                </label>
+                <span id="lblIdCutMarksStatus" style="font-size:10px; font-weight:800; color:#64748b; white-space:nowrap;">OFF</span>
+              </div>
+              <div style="margin-bottom:8px;">
+                <label style="display:block; font-size:10.5px; font-weight:800; color:#475569; margin-bottom:4px;">
+                  🛡️ Anti-White-Edge Bleed (Optional)
+                </label>
+                <select id="idDieCutterBleedMode" class="form-select"
+                  style="width:100%; max-width:100%; padding:5px 8px; font-size:11.5px; font-weight:700; color:#0f172a; border-color:#cbd5e1;"
+                  onchange="refreshIdCardStudioPreview(); syncIdStudioToolTabDots();">
+                  <option value="none" selected>Exact 85.6×54mm (No Bleed — Default)</option>
+                  <option value="bleed_smooth_pad">⭐ +1.0mm Smart Background Bleed</option>
+                </select>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <div>
+                  <label style="display:block; font-size:10.5px; font-weight:800; color:#475569; margin-bottom:3px;">↔️ Back Shift L/R (mm)</label>
+                  <input type="number" id="idBackShiftX" value="0" min="-8" max="8" step="0.25" class="form-input"
+                    style="width:100%; padding:4px 6px; font-size:12px; font-weight:800; text-align:center;"
+                    oninput="onIdDoubleSidedShiftInput(); syncIdStudioToolTabDots();"
+                    title="Nudge Side 2 (Back) Left (-) or Right (+) in mm if your printer shifts on flip">
+                </div>
+                <div>
+                  <label style="display:block; font-size:10.5px; font-weight:800; color:#475569; margin-bottom:3px;">↕️ Back Shift U/D (mm)</label>
+                  <input type="number" id="idBackShiftY" value="0" min="-8" max="8" step="0.25" class="form-input"
+                    style="width:100%; padding:4px 6px; font-size:12px; font-weight:800; text-align:center;"
+                    oninput="onIdDoubleSidedShiftInput(); syncIdStudioToolTabDots();"
+                    title="Nudge Side 2 (Back) Up (-) or Down (+) in mm if your printer shifts on flip">
+                </div>
               </div>
             </div>
           </div>
@@ -4416,7 +4446,7 @@
   <div id="portalToast" class="toast-msg"></div>
 
   <!-- MAIN PORTAL CONTROLLER -->
-  <script src="./portal-main.js?v=131"></script>
+  <script src="./portal-main.js?v=132"></script>
 </body>
 
 </html>

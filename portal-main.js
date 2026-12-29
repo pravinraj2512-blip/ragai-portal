@@ -11983,6 +11983,42 @@ function resetIdCardEnhancements() {
   refreshIdCardStudioPreview();
 }
 
+function switchIdStudioToolTab(tabName) {
+  const tabs = ['photo', 'text', 'eraser', 'cut'];
+  const active = tabs.includes(tabName) ? tabName : 'eraser';
+  for (const t of tabs) {
+    const btn = document.getElementById(`idTabBtn_${t}`);
+    const panel = document.getElementById(`idTabPanel_${t}`);
+    const isAct = (t === active);
+    if (panel) panel.style.display = isAct ? 'block' : 'none';
+    if (btn) {
+      btn.style.background = isAct ? '#ffffff' : 'transparent';
+      btn.style.color = isAct ? '#1d4ed8' : '#475569';
+      btn.style.borderColor = isAct ? '#93c5fd' : 'transparent';
+      btn.style.boxShadow = isAct ? '0 1px 4px rgba(37,99,235,0.14)' : 'none';
+    }
+  }
+  syncIdStudioToolTabDots();
+}
+
+function syncIdStudioToolTabDots() {
+  const photoOn = Boolean(document.getElementById('chkIdPhotoZoneEnable')?.checked);
+  const textOn = Boolean(document.getElementById('chkIdTextOverlayEnable')?.checked);
+  const cutMarksOn = Boolean(document.getElementById('chkIdCuttingMarks')?.checked);
+  const bleedOn = (document.getElementById('idDieCutterBleedMode')?.value || 'none') !== 'none';
+  const shiftX = Math.abs(parseFloat(document.getElementById('idBackShiftX')?.value || '0') || 0);
+  const shiftY = Math.abs(parseFloat(document.getElementById('idBackShiftY')?.value || '0') || 0);
+  const cutOn = cutMarksOn || bleedOn || shiftX > 0.001 || shiftY > 0.001;
+
+  const setDot = (id, show) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = show ? 'block' : 'none';
+  };
+  setDot('idTabDot_photo', photoOn);
+  setDot('idTabDot_text', textOn);
+  setDot('idTabDot_cut', cutOn);
+}
+
 function onIdCuttingMarksToggle() {
   const chk = document.getElementById('chkIdCuttingMarks');
   const lbl = document.getElementById('lblIdCutMarksStatus');
@@ -11990,12 +12026,16 @@ function onIdCuttingMarksToggle() {
   const mode = document.getElementById('idPrintModeSelect')?.value || '4x6_double_sided';
   const isOn = Boolean(chk && chk.checked);
   if (lbl) {
-    lbl.textContent = isOn ? 'ON ✓' : 'OFF (Clean Card)';
-    lbl.style.color = isOn ? '#059669' : '#64748b';
+    lbl.textContent = isOn ? 'ON ✓' : 'OFF';
+    lbl.style.color = isOn ? '#15803d' : '#64748b';
+    lbl.style.background = isOn ? '#dcfce7' : '#f1f5f9';
+    lbl.style.padding = '2px 7px';
+    lbl.style.borderRadius = '99px';
   }
   if (borderEl) {
     borderEl.value = (isOn && mode !== 'pvc_direct_cr80') ? 'corner_marks_only' : 'none';
   }
+  syncIdStudioToolTabDots();
   refreshIdCardStudioPreview();
 }
 
@@ -14662,6 +14702,7 @@ function drawCardWithGuidesOnSheet(ctx, tileCanvas, x, y, w, h, borderMode, mirr
 }
 
 function refreshIdCardStudioPreview() {
+  if (typeof syncIdStudioToolTabDots === 'function') syncIdStudioToolTabDots();
   const brightVal = parseInt(document.getElementById('idCardBrightSlider')?.value || '0', 10);
   const contrastVal = parseInt(document.getElementById('idCardContrastSlider')?.value || '10', 10);
   const colorVal = parseInt(document.getElementById('idCardColorSlider')?.value || '100', 10);
