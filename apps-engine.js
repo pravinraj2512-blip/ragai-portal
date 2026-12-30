@@ -1018,7 +1018,7 @@
         // Format cleanly as "• குடும்ப உறுப்பினர்கள் - 3" matching the official 2025/26 TN Smart Card!
         overrideText = `குடும்ப உறுப்பினர்கள் - ${cleanCnt}`;
         el.font_mode = 'Auto Mixed';
-        el.font_size = Math.max(46, Math.min(58, Number(membersFontSz) || 58));
+        el.font_size = Number(membersFontSz) || 65;
         el.english_font_size = Math.round(el.font_size * 0.72);
         el.english_bold = true;
         el.bold = false;
