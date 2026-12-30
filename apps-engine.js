@@ -1018,19 +1018,21 @@
         // Format cleanly as "• குடும்ப உறுப்பினர்கள் - 3" matching the official 2025/26 TN Smart Card!
         overrideText = `குடும்ப உறுப்பினர்கள் - ${cleanCnt}`;
         el.font_mode = 'Auto Mixed';
-        el.font_size = Number(membersFontSz) || 65;
+        // Respect user's independent A-/A+ size on member_count (defaulting to membersFontSz when still at Old 45pt default)
+        const curFs = Number(el.font_size) || 0;
+        el.font_size = (curFs <= 0 || curFs === 45) ? (Number(membersFontSz) || 65) : curFs;
         el.english_font_size = Math.round(el.font_size * 0.72);
         el.english_bold = true;
         el.bold = false;
         el.bullet_enabled = true;
         el.bullet_size = Number(inputs.membersBulletSize) || 22;
         el.wrap = false;
-        // Auto-place cleanly right below the family members list when at Old Format position (x > 450, y > 720)
-        if ((x > 450 && y > 720) || (Math.abs(x - 52) <= 12 && el._newAutoY !== false)) {
+        // ONLY auto-place when still sitting at Old Format spot (x > 450, y > 720); otherwise respect user's dragged x,y 100%!
+        if (x > 450 && y > 720) {
           x = 52;
           y = Math.min(820, Math.max(membersRenderedEndY + 38, 355));
           w = 668;
-          h = 80;
+          h = 84;
         } else {
           w = Math.max(w, 668);
           h = Math.max(h, 80);

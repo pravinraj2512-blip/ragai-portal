@@ -4916,7 +4916,8 @@ function setSmartCardFormat(fmt) {
       : 'Classic layout: right-aligned Address + Back "மொத்த எண்ணிக்கை - N". Switch anytime without re-typing!';
   }
 
-  // Keep Easy-Adjust address box synced cleanly when still at format defaults
+  // Keep Easy-Adjust address & member_count drag boxes synced cleanly so BOTH can be dragged independently!
+  if (!smartCardLayoutData) smartCardLayoutData = normalizeSmartCardLayout(null);
   if (smartCardLayoutData && smartCardLayoutData.address) {
     const a = smartCardLayoutData.address;
     const ax = a.x !== undefined ? Number(a.x) : Number(a.pos?.[0] || 1175);
@@ -4928,6 +4929,26 @@ function setSmartCardFormat(fmt) {
       a.x = 1175; a.pos = [1175, Number(a.y ?? a.pos?.[1] ?? 794)];
       a.width = 805; a.height = 220;
       a.size = [805, 220];
+    }
+  }
+  if (smartCardLayoutData && smartCardLayoutData.member_count) {
+    const mc = smartCardLayoutData.member_count;
+    const mcx = mc.x !== undefined ? Number(mc.x) : Number(mc.pos?.[0] || 690);
+    const mcy = mc.y !== undefined ? Number(mc.y) : Number(mc.pos?.[1] || 848);
+    if (isNew && mcx > 450 && mcy > 720) {
+      const mLines = (document.getElementById('scMembers')?.value || '').split(/\r?\n/).filter(l => l.trim().length > 0).length;
+      const mEl = smartCardLayoutData.members || {};
+      const mY = Number(mEl.y ?? mEl.pos?.[1] ?? 165);
+      const mFs = Number(mEl.font_size || 65);
+      const lineStep = Math.round(mFs * 1.333) + Number(mEl.line_spacing || 6);
+      const autoY = Math.min(820, Math.max(355, mY + Math.max(1, mLines) * lineStep + 38));
+      mc.x = 52; mc.y = autoY; mc.width = 668; mc.height = 84;
+      mc.pos = [52, autoY]; mc.size = [668, 84];
+      mc.font_size = mFs;
+    } else if (!isNew && mcx < 350) {
+      mc.x = 690; mc.y = 848; mc.width = 120; mc.height = 60;
+      mc.pos = [690, 848]; mc.size = [120, 60];
+      mc.font_size = 45;
     }
   }
 
