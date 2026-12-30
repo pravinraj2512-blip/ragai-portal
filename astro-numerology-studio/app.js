@@ -16,15 +16,20 @@
     phone: ''
   };
 
-  function isPortalServerMode() {
+  function getAstroApiBase() {
     try {
-      if (window.location.protocol && window.location.protocol.startsWith('http')) return true;
-      if (document.baseURI && document.baseURI.startsWith('http')) return true;
-      if (window.parent && window.parent !== window && window.parent.location.protocol.startsWith('http')) return true;
-      return false;
-    } catch (e) {
-      return false;
-    }
+      if (window.location.protocol && window.location.protocol.startsWith('http')) {
+        return window.location.origin;
+      }
+      if (window.parent && window.parent !== window && window.parent.location.protocol.startsWith('http')) {
+        return window.parent.location.origin;
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function isPortalServerMode() {
+    return Boolean(getAstroApiBase());
   }
 
   function isEmbeddedInPortalIframe() {
@@ -376,7 +381,7 @@
       if (luck === 'excellent' && ev.tier !== 'excellent') continue;
       if (luck === 'lucky' && !(ev.tier === 'excellent' || ev.tier === 'good')) continue;
 
-      const rank = (item.isFreshAI ? 30 : 0) + (matchesPada ? 200 : (matchesNak ? 100 : 0)) + ev.score;
+      const rank = (item.isFreshAI ? 500 : 0) + (matchesPada ? 200 : (matchesNak ? 100 : 0)) + ev.score;
       scored.push({ ...item, withInit, ev, matchesPada, matchesNak, rank });
     }
 
@@ -455,7 +460,7 @@
     if (!en) { showToast('⚠️ Enter an English name to add.', '#f59e0b'); return; }
     DB().addCustomBabyName({ en, ta, gender, style, meaning });
     if (isPortalServerMode()) {
-      fetch('../api/astro/names', {
+      fetch(`${getAstroApiBase()}/api/astro/names`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ names: [{ en, ta: ta || en, g: gender, s: style, m: meaning || 'Custom added name' }] })
@@ -471,7 +476,7 @@
   async function loadSharedOnlineBabyNames() {
     if (!isPortalServerMode()) return;
     try {
-      const r = await fetch('../api/astro/names', { cache: 'no-store' });
+      const r = await fetch(`${getAstroApiBase()}/api/astro/names`, { cache: 'no-store' });
       if (!r.ok) return;
       const data = await r.json();
       if (data && data.ok && Array.isArray(data.names) && data.names.length) {
@@ -509,12 +514,14 @@
     const scope = document.getElementById('babyFilterScope')?.value || 'pada';
     const style = document.getElementById('babyFilterStyle')?.value || 'all';
     const padaIdx = Math.max(0, Math.min(3, (pada || 1) - 1));
+    const prefixesArr = Array.isArray(nakObj.prefixes) ? nakObj.prefixes : [];
+    const padasTaArr = Array.isArray(nakObj.padasTa) ? nakObj.padasTa : [];
     const syllablesEn = scope === 'nak'
-      ? [...new Set(nakObj.prefixes.flat())].map(s => s.charAt(0).toUpperCase() + s.slice(1))
-      : (nakObj.prefixes[padaIdx] || []).map(s => s.charAt(0).toUpperCase() + s.slice(1));
+      ? [...new Set(prefixesArr.flat())].map(s => s.charAt(0).toUpperCase() + s.slice(1))
+      : (prefixesArr[padaIdx] || []).map(s => s.charAt(0).toUpperCase() + s.slice(1));
     const syllablesTa = scope === 'nak'
-      ? nakObj.sylTa
-      : [nakObj.sylTa[padaIdx]].filter(Boolean);
+      ? padasTaArr
+      : [padasTaArr[padaIdx]].filter(Boolean);
     const existingNames = (lastBabyReport.topSuggestions || []).slice(0, 60).map(x => x.en);
 
     aiFetchInFlight = true;
@@ -527,7 +534,7 @@
       let fetchedNames = [];
 
       if (isPortalServerMode()) {
-        const resp = await fetch('../api/astro/fetch-ai-names', {
+        const resp = await fetch(`${getAstroApiBase()}/api/astro/fetch-ai-names`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

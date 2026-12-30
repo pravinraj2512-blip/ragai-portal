@@ -568,7 +568,7 @@ const DEFAULT_SETTINGS = {
       category: 'astro',
       bg: '#fef3c7',
       type: 'iframe',
-      url: './astro-numerology-studio/index.html?v=3',
+      url: './astro-numerology-studio/index.html?v=4',
       clickCost: 15,
       distributorCost: 15,
       retailerCost: 25
