@@ -5547,6 +5547,12 @@ function attachDirectPreviewDragEvents() {
       }
     };
 
+    canvas.addEventListener('contextmenu', (ev) => {
+      if (!isSmartCardFilledWithRealDetails()) {
+        ev.preventDefault();
+        showToast('⚠️ Plain/blank Ration Card cannot be saved — please fill in the card details first!', '#e11d48');
+      }
+    });
     canvas.addEventListener('mousedown', onStartDrag);
     canvas.addEventListener('touchstart', onStartDrag, { passive: false });
     window.addEventListener('mousemove', onMoveDrag);
@@ -5658,7 +5664,38 @@ function triggerReliableDownload(urlOrBlob, filename) {
   }
 }
 
+function isSmartCardFilledWithRealDetails() {
+  const inputs = getSmartCardInputs();
+  const hasRealChars = (val) => {
+    const cleaned = String(val || '').replace(/[\s.\-_,:;/\\|]+/g, '');
+    return cleaned.length >= 2;
+  };
+  const keyFields = [
+    inputs.head,
+    inputs.father,
+    inputs.dob,
+    inputs.card,
+    inputs.address,
+    inputs.members,
+    inputs.shop
+  ];
+  const filledCount = keyFields.filter(hasRealChars).length;
+  // Require at least 2 real fields filled (e.g., Head Name + Card No / Address) so plain/blank background cards can never be exported!
+  return filledCount >= 2;
+}
+
+function ensureSmartCardHasFilledDetails(actionLabel) {
+  if (isSmartCardFilledWithRealDetails()) return true;
+  showToast(`⚠️ Please fill in the Ration Card details (Head Name, Card No., Address, etc.) before ${actionLabel || 'downloading'} — plain/blank cards cannot be downloaded or printed!`, '#e11d48');
+  const headEl = document.getElementById('scHead');
+  if (headEl && !String(headEl.value || '').trim()) {
+    headEl.focus();
+  }
+  return false;
+}
+
 function downloadSmartCardImages() {
+  if (!ensureSmartCardHasFilledDetails('downloading JPG')) return;
   if (!deductWalletForCurrentApp('Download Front & Back Smart Ration Card JPG')) return;
   try {
     refreshSmartCardPreviews(true);
@@ -5684,6 +5721,7 @@ function downloadSmartCardImages() {
 }
 
 function downloadSmartCardPDF() {
+  if (!ensureSmartCardHasFilledDetails('downloading PDF')) return;
   if (!deductWalletForCurrentApp('Download Smart Ration Card Print PDF')) return;
   try {
     refreshSmartCardPreviews(true);
@@ -5743,6 +5781,7 @@ function downloadSmartCardPDF() {
  * (so the user can print on 4x6 Paper Top Slot, 2 Cards on 4x6, Direct PVC Card, or 1-10 Cards on A4 with Corner Crop Marks!)
  */
 function sendSmartCardToIdPrintStudio() {
+  if (!ensureSmartCardHasFilledDetails('sending to ID Card Print Studio')) return;
   refreshSmartCardPreviews(true);
   const frontCanvas = document.getElementById('smartCardFrontCanvas');
   const backCanvas = document.getElementById('smartCardBackCanvas');
@@ -5780,6 +5819,7 @@ function sendSmartCardToIdPrintStudio() {
 
 let smartCardStep1PaidTimestamp = 0;
 function printSmartCardSideDirectly(whichSide) {
+  if (!ensureSmartCardHasFilledDetails('printing')) return;
   const isBack = whichSide === 'back';
   const withinPairWindow = isBack && (Date.now() - smartCardStep1PaidTimestamp < 15 * 60 * 1000);
   if (!withinPairWindow) {
