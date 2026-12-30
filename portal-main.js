@@ -4883,6 +4883,67 @@ function changeSmartCardBulletSize(delta) {
   refreshSmartCardPreviews();
 }
 
+let scCardFormat = 'old';
+
+function setSmartCardFormat(fmt) {
+  const nextFmt = (fmt === 'new') ? 'new' : 'old';
+  scCardFormat = nextFmt;
+
+  const btnOld = document.getElementById('btnScFormatOld');
+  const btnNew = document.getElementById('btnScFormatNew');
+  const badge  = document.getElementById('lblScFormatBadge');
+  const hint   = document.getElementById('lblScFormatHint');
+
+  const isNew = (nextFmt === 'new');
+  if (btnOld) {
+    btnOld.style.borderColor = isNew ? '#cbd5e1' : '#16a34a';
+    btnOld.style.background  = isNew ? '#ffffff' : '#ecfdf5';
+    btnOld.style.color       = isNew ? '#475569' : '#065f46';
+  }
+  if (btnNew) {
+    btnNew.style.borderColor = isNew ? '#2563eb' : '#cbd5e1';
+    btnNew.style.background  = isNew ? '#eff6ff' : '#ffffff';
+    btnNew.style.color       = isNew ? '#1d4ed8' : '#475569';
+  }
+  if (badge) {
+    badge.textContent = isNew ? 'New Format (2025/26)' : 'Old Format (Classic)';
+    badge.style.background = isNew ? '#dbeafe' : '#dcfce7';
+    badge.style.color = isNew ? '#1d4ed8' : '#15803d';
+  }
+  if (hint) {
+    hint.textContent = isNew
+      ? 'New 2025/26 layout: Wide Address next to "முகவரி :" + Back "• குடும்ப உறுப்பினர்கள் - N" below members.'
+      : 'Classic layout: right-aligned Address + Back "மொத்த எண்ணிக்கை - N". Switch anytime without re-typing!';
+  }
+
+  // Keep Easy-Adjust address box synced cleanly when still at format defaults
+  if (smartCardLayoutData && smartCardLayoutData.address) {
+    const a = smartCardLayoutData.address;
+    const ax = a.x !== undefined ? Number(a.x) : Number(a.pos?.[0] || 1175);
+    if (isNew && Math.abs(ax - 1175) <= 8) {
+      a.x = 718; a.pos = [718, Number(a.y ?? a.pos?.[1] ?? 794)];
+      a.width = 1252; a.height = Math.max(Number(a.height ?? a.size?.[1] ?? 220), 290);
+      a.size = [a.width, a.height];
+    } else if (!isNew && Math.abs(ax - 718) <= 8) {
+      a.x = 1175; a.pos = [1175, Number(a.y ?? a.pos?.[1] ?? 794)];
+      a.width = 805; a.height = 220;
+      a.size = [805, 220];
+    }
+  }
+
+  // In New Format, auto-enable clean member bullets if currently unchecked (matches official 2025/26 Back style!)
+  if (isNew) {
+    const bChk = document.getElementById('scMembersBulletChk');
+    const bWrap = document.getElementById('scMembersBulletSizeWrap');
+    if (bChk && !bChk.checked) {
+      bChk.checked = true;
+      if (bWrap) bWrap.style.display = 'inline-flex';
+    }
+  }
+
+  refreshSmartCardPreviews();
+}
+
 function getSmartCardInputs() {
   return {
     head: document.getElementById('scHead').value,
@@ -4898,7 +4959,8 @@ function getSmartCardInputs() {
     address: document.getElementById('scAddress').value,
     members: document.getElementById('scMembers').value,
     membersBullet: Boolean(document.getElementById('scMembersBulletChk')?.checked),
-    membersBulletSize: scMembersBulletSize
+    membersBulletSize: scMembersBulletSize,
+    cardFormat: scCardFormat
   };
 }
 
