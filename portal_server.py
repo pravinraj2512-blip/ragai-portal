@@ -477,7 +477,7 @@ def _plan_meta_from_settings(settings, plan_key):
     q_fee = float(s.get("quarterlyPlanFee") if s.get("quarterlyPlanFee") is not None else 225)
     y_fee = float(s.get("yearlyPlanFee") if s.get("yearlyPlanFee") is not None else 800)
     if plan_key == "yearly":
-        return {"key": "yearly", "fee": y_fee, "days": 365, "roleUpgrade": "distributor", "label": "Distributor Yearly Unlimited (365 Days)"}
+        return {"key": "yearly", "fee": y_fee, "days": 365, "roleUpgrade": "distributor", "label": "1-Year Unlimited (365 Days)"}
     if plan_key == "quarterly":
         return {"key": "quarterly", "fee": q_fee, "days": 90, "roleUpgrade": None, "label": "3-Month Quarterly Unlimited (90 Days)"}
     return {"key": "monthly", "fee": m_fee, "days": 30, "roleUpgrade": None, "label": "Monthly Unlimited (30 Days)"}

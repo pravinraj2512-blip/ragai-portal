@@ -837,7 +837,7 @@ function getPlanMeta(planType) {
   const qFee = Number(portalSettings.quarterlyPlanFee ?? 225);
   const yFee = Number(portalSettings.yearlyPlanFee ?? 800);
   if (planType === 'yearly') {
-    return { key: 'yearly', fee: yFee, days: 365, roleUpgrade: 'distributor', label: 'Distributor Yearly Unlimited (365 Days)' };
+    return { key: 'yearly', fee: yFee, days: 365, roleUpgrade: 'distributor', label: '1-Year Unlimited (365 Days)' };
   }
   if (planType === 'quarterly') {
     return { key: 'quarterly', fee: qFee, days: 90, roleUpgrade: null, label: '3-Month Quarterly Unlimited (90 Days)' };
@@ -1466,7 +1466,7 @@ function getUserPlanStatus(user) {
   const daysLeft = Math.ceil(diffMs / 86400000);
   if (daysLeft > 0 && user.planType && user.planType !== 'payperuse') {
     const pTag = user.planType === 'yearly'
-      ? '🏢 Dist. Yearly'
+      ? '🏆 1-Year Unlimited'
       : (user.planType === 'quarterly' ? '📅 3-Month Unlimited' : '🗓️ Monthly Unlimited');
     return {
       active: true,
@@ -1532,7 +1532,7 @@ function syncHeaderAndWalletUI() {
     badge.textContent = `🌟 FREE ${currentUser.role.toUpperCase()}`;
   } else if (currentUser.role === 'distributor') {
     badge.classList.add('role-distributor');
-    badge.textContent = '🏢 DISTRIBUTOR';
+    badge.textContent = '🏆 1-YEAR PRO';
   } else {
     badge.classList.add('role-retailer');
     badge.textContent = '🏪 RETAILER';
@@ -16092,8 +16092,8 @@ function renderAdminUsersTable() {
   const tbody = document.getElementById('adminUsersTableBody');
   tbody.innerHTML = portalUsers.map(u => {
     const roleTag = u.role === 'distributor'
-      ? `<span class="role-badge role-distributor" style="font-size:10.5px; padding:2px 8px;">🏢 DISTRIBUTOR</span>`
-      : `<span class="role-badge role-retailer" style="font-size:10.5px; padding:2px 8px;">🏪 RETAILER</span>`;
+      ? `<span class="role-badge role-distributor" style="font-size:10.5px; padding:2px 8px;">🏆 1-YEAR PRO</span>`
+      : `<span class="role-badge role-retailer" style="font-size:10.5px; padding:2px 8px;">🏪 MEMBER</span>`;
 
     const pStat = getUserPlanStatus(u);
     const walletDisabled = Boolean(u.freeUnlimited || pStat.isUnlimited);
@@ -16102,7 +16102,7 @@ function renderAdminUsersTable() {
       planBoxHtml = `<div class="adm-plan-box unlimited"><span>🌟 FREE FOREVER</span><small>0 Credits • Never Expires</small></div>`;
     } else if (pStat.isUnlimited) {
       const planTitle = pStat.mode === 'yearly'
-        ? '🏢 Distributor Yearly'
+        ? '🏆 1-Year Unlimited'
         : (pStat.mode === 'quarterly' ? '📅 3-Month Unlimited' : '🗓️ Monthly Unlimited');
       planBoxHtml = `<div class="adm-plan-box unlimited"><span>${planTitle}</span><small>✅ ${pStat.daysLeft} Days Left (All Free)</small></div>`;
     } else {
@@ -16145,7 +16145,7 @@ function renderAdminUsersTable() {
               <span class="adm-action-lbl">Plan:</span>
               <button class="btn btn-outline btn-sm" style="border-color:#3b82f6; color:#1d4ed8; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 30, 'monthly')">+30d Month</button>
               <button class="btn btn-outline btn-sm" style="border-color:#0284c7; color:#0369a1; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 90, 'quarterly')">+90d 3-Mo</button>
-              <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'yearly')">+1Yr Dist</button>
+              <button class="btn btn-outline btn-sm" style="border-color:#7c3aed; color:#6d28d9; padding:4px 8px; font-size:11.5px;" onclick="adminExtendUserPlanDays('${u.id}', 365, 'yearly')">+1Yr Plan</button>
               ${walletModeBtnHtml}
             </div>
             <div class="adm-action-row">
@@ -16190,7 +16190,7 @@ function adminExtendUserPlanDays(userId, days, planKey) {
   u.planExpiryMs = baseTime + days * 86400000;
   u.planType = key;
   if (key === 'yearly') u.role = 'distributor';
-  const label = key === 'yearly' ? 'Distributor Yearly' : (key === 'quarterly' ? '3-Month Unlimited' : 'Monthly Unlimited');
+  const label = key === 'yearly' ? '1-Year Unlimited' : (key === 'quarterly' ? '3-Month Unlimited' : 'Monthly Unlimited');
   if (!Array.isArray(u.history)) u.history = [];
   u.history.unshift({
     time: new Date().toLocaleString('en-IN'),
@@ -16542,7 +16542,7 @@ async function adminDownloadUsersExcel() {
       expiryText = 'Never Expires';
     } else if (pStat.isUnlimited) {
       planName = pStat.mode === 'yearly'
-        ? 'Distributor Yearly'
+        ? '1-Year Unlimited'
         : (pStat.mode === 'quarterly' ? '3-Month Unlimited' : 'Monthly Unlimited');
       planStatusText = `Active (${pStat.daysLeft} Days Left)`;
       if (u.planExpiryMs) {
@@ -16983,7 +16983,7 @@ function openLegalPolicyModal(kind) {
         <h4 style="margin:10px 0 4px; color:#0f172a;">1. Nature of Service</h4>
         <p>RAGAI Online Services is a private commercial software utility platform providing photo sheet formatting, passport photo layouts, document cleanup, PDF compression/conversion, ID card print layout tools, and Tamil horoscope chart utilities for studios and print shops. We are an independent private service and are <strong>not</strong> affiliated with any Government agency.</p>
         <h4 style="margin:10px 0 4px; color:#0f172a;">2. Plans &amp; Pricing</h4>
-        <p>Users can register a <strong>Free Demo Account</strong> to test all tools live before upgrading to an <strong>Unlimited Subscription Plan</strong>: Monthly Unlimited (₹${mFee} / 30 days), 3-Month Unlimited (₹${qFee} / 90 days), or Distributor Yearly Unlimited (₹${yFee} / 365 days) — with 100% unlimited prints &amp; downloads and zero per-card charges.</p>
+        <p>Users can register a <strong>Free Demo Account</strong> to test all tools live before upgrading to an <strong>Unlimited Subscription Plan</strong>: Monthly Unlimited (₹${mFee} / 30 days), 3-Month Unlimited (₹${qFee} / 90 days), or 1-Year Unlimited (₹${yFee} / 365 days) — with 100% unlimited prints &amp; downloads and zero per-card charges.</p>
         <h4 style="margin:10px 0 4px; color:#0f172a;">3. Authorized Use</h4>
         <p>Users are solely responsible for ensuring they have lawful permission from their customers before formatting or printing any document or photo. Misuse or unauthorized reproduction of official documents is strictly prohibited.</p>
         <h4 style="margin:10px 0 4px; color:#0f172a;">4. Governing Law</h4>
