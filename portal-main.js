@@ -16332,7 +16332,9 @@ function adminDeleteUser(userId) {
   if (!u) return;
   if (!confirm(`Delete user "${u.name}" (${u.mobile})?`)) return;
   portalUsers = portalUsers.filter(x => x.id !== userId);
-  savePortalUsers(true);
+  localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(portalUsers));
+  // Send targeted single-user delete so a stale admin tab can NEVER wipe newly registered users!
+  pushPortalStateToServer({ deleteUserId: userId, isAdminEdit: true });
   renderAdminUsersTable();
   showToast('🗑️ User removed.');
 }

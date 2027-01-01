@@ -159,30 +159,54 @@ def load_db_from_github_cloud():
         return False
 
     with CLOUD_DB_LOCK:
-        try:
-            st, res = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}", token)
-            if st == 200 and isinstance(res, dict) and res.get("content"):
-                raw_bytes = base64.b64decode(res["content"])
-                parsed = json.loads(raw_bytes.decode("utf-8"))
-                if isinstance(parsed, dict):
-                    CLOUD_DB_STATE["sha"] = res.get("sha", "")
-                    # Write restored DB locally if it has real users/settings or local file does not exist
-                    has_cloud_data = bool(parsed.get("users") or parsed.get("settings"))
-                    if has_cloud_data or not os.path.isfile(PORTAL_DB_PATH):
-                        with DB_LOCK:
-                            tmp_path = PORTAL_DB_PATH + ".cloud_tmp"
-                            with open(tmp_path, "w", encoding="utf-8") as wf:
-                                json.dump(parsed, wf, indent=2, ensure_ascii=False)
-                            os.replace(tmp_path, PORTAL_DB_PATH)
-                    CLOUD_DB_STATE["lastSyncOk"] = True
-                    CLOUD_DB_STATE["lastSyncTime"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
-                    CLOUD_DB_STATE["lastError"] = ""
-                    print(f"[Cloud DB] Restored database from private repo {GITHUB_DB_REPO}")
-                    return True
-            CLOUD_DB_STATE["lastError"] = f"HTTP {st}"
-        except Exception as e:
-            CLOUD_DB_STATE["lastError"] = str(e)
-            print(f"[Cloud DB] Startup restore warning: {e}")
+        for attempt in range(3):
+            try:
+                blob_sha = ""
+                raw_bytes = None
+                st, res = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}", token)
+                if st == 200 and isinstance(res, dict):
+                    blob_sha = str(res.get("sha") or "")
+                    if res.get("content"):
+                        raw_bytes = base64.b64decode(res["content"])
+
+                # GitHub /contents/ omits "content" (returns "" or HTTP 403 too_large) for files > 1 MB!
+                # Always fall back to Git Trees + Git Blobs API (supports up to 100 MB cleanly!).
+                if not raw_bytes:
+                    if not blob_sha:
+                        st_t, tree_res = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/git/trees/HEAD", token)
+                        if st_t == 200 and isinstance(tree_res, dict):
+                            for entry in (tree_res.get("tree") or []):
+                                if isinstance(entry, dict) and entry.get("path") == GITHUB_DB_FILE and entry.get("sha"):
+                                    blob_sha = str(entry["sha"])
+                                    break
+                    if blob_sha:
+                        st_b, blob_res = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/git/blobs/{blob_sha}", token)
+                        if st_b == 200 and isinstance(blob_res, dict) and blob_res.get("content"):
+                            raw_bytes = base64.b64decode(blob_res["content"])
+
+                if raw_bytes:
+                    parsed = json.loads(raw_bytes.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        CLOUD_DB_STATE["sha"] = blob_sha
+                        has_cloud_data = bool(parsed.get("users") or parsed.get("settings"))
+                        if has_cloud_data or not os.path.isfile(PORTAL_DB_PATH):
+                            with DB_LOCK:
+                                tmp_path = PORTAL_DB_PATH + ".cloud_tmp"
+                                with open(tmp_path, "w", encoding="utf-8") as wf:
+                                    json.dump(parsed, wf, separators=(",", ":"), ensure_ascii=False)
+                                os.replace(tmp_path, PORTAL_DB_PATH)
+                        CLOUD_DB_STATE["lastSyncOk"] = True
+                        CLOUD_DB_STATE["lastSyncTime"] = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+                        CLOUD_DB_STATE["lastError"] = ""
+                        u_cnt = len(parsed.get("users") or []) if isinstance(parsed.get("users"), list) else 0
+                        print(f"[Cloud DB] Restored database from private repo {GITHUB_DB_REPO} ({u_cnt} users, {len(raw_bytes):,} bytes)")
+                        return True
+                CLOUD_DB_STATE["lastError"] = f"HTTP {st} (empty content)"
+            except Exception as e:
+                CLOUD_DB_STATE["lastError"] = str(e)
+                print(f"[Cloud DB] Startup restore warning (attempt {attempt + 1}/3): {e}")
+            if attempt < 2:
+                time.sleep(1.5)
     return False
 
 
@@ -196,8 +220,14 @@ def push_db_to_github_cloud():
     with DB_LOCK:
         if not os.path.isfile(PORTAL_DB_PATH):
             return False
-        with open(PORTAL_DB_PATH, "rb") as f:
-            raw_bytes = f.read()
+        try:
+            with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                db_obj = json.load(f)
+            # Compact JSON keeps backups ~45% smaller and well below API thresholds
+            raw_bytes = json.dumps(db_obj, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        except Exception:
+            with open(PORTAL_DB_PATH, "rb") as f:
+                raw_bytes = f.read()
 
     b64_content = base64.b64encode(raw_bytes).decode("ascii")
 
@@ -206,10 +236,18 @@ def push_db_to_github_cloud():
             try:
                 sha = CLOUD_DB_STATE.get("sha", "")
                 if not sha or attempt > 0:
-                    st_g, ex = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}", token)
-                    if st_g == 200 and isinstance(ex, dict) and ex.get("sha"):
-                        sha = ex["sha"]
-                        CLOUD_DB_STATE["sha"] = sha
+                    st_t, tree_res = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/git/trees/HEAD", token)
+                    if st_t == 200 and isinstance(tree_res, dict):
+                        for entry in (tree_res.get("tree") or []):
+                            if isinstance(entry, dict) and entry.get("path") == GITHUB_DB_FILE and entry.get("sha"):
+                                sha = str(entry["sha"])
+                                CLOUD_DB_STATE["sha"] = sha
+                                break
+                    if not sha:
+                        st_g, ex = _github_db_api("GET", f"/repos/{GITHUB_DB_REPO}/contents/{GITHUB_DB_FILE}", token)
+                        if st_g == 200 and isinstance(ex, dict) and ex.get("sha"):
+                            sha = ex["sha"]
+                            CLOUD_DB_STATE["sha"] = sha
 
                 payload = {
                     "message": f"Auto-backup portal_database.json ({time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())})",
@@ -372,7 +410,11 @@ def _merge_users_safely(existing_users, incoming_users, is_admin_edit=False):
     return merged
 
 
-def write_portal_db(settings=None, users=None, allow_delete=False, is_admin_edit=False):
+def write_portal_db(settings=None, users=None, allow_delete=False, is_admin_edit=False, delete_user_id=None):
+    # Safety guard: if cloud DB is configured but initial restore hasn't succeeded yet, retry before accepting any write!
+    if get_cloud_db_token() and not CLOUD_DB_STATE.get("lastSyncOk") and not os.path.isfile(PORTAL_DB_PATH):
+        load_db_from_github_cloud()
+
     with DB_LOCK:
         current = {"settings": None, "users": None}
         if os.path.isfile(PORTAL_DB_PATH):
@@ -385,14 +427,29 @@ def write_portal_db(settings=None, users=None, allow_delete=False, is_admin_edit
                 pass
         if settings is not None:
             current["settings"] = settings
-        if users is not None:
-            if allow_delete or not isinstance(current.get("users"), list):
+        if delete_user_id:
+            del_id = str(delete_user_id).strip()
+            if isinstance(current.get("users"), list) and del_id:
+                current["users"] = [
+                    u for u in current["users"]
+                    if not (isinstance(u, dict) and str(u.get("id") or "").strip() == del_id)
+                ]
+        elif users is not None:
+            existing_list = current.get("users")
+            if not isinstance(existing_list, list):
                 current["users"] = users
+            elif allow_delete and isinstance(users, list):
+                # Hard anti-wipe guard: never allow a stale tab with allow_delete=True to wipe >3 users at once!
+                if len(existing_list) - len(users) <= 3:
+                    current["users"] = users
+                else:
+                    print(f"[Cloud DB GUARD] Blocked stale bulk wipe ({len(existing_list)} -> {len(users)} users); merging safely instead!")
+                    current["users"] = _merge_users_safely(existing_list, users, is_admin_edit=is_admin_edit)
             else:
-                current["users"] = _merge_users_safely(current.get("users"), users, is_admin_edit=is_admin_edit)
+                current["users"] = _merge_users_safely(existing_list, users, is_admin_edit=is_admin_edit)
         tmp_path = PORTAL_DB_PATH + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(current, f, indent=2, ensure_ascii=False)
+            json.dump(current, f, separators=(",", ":"), ensure_ascii=False)
         os.replace(tmp_path, PORTAL_DB_PATH)
     schedule_cloud_db_push()
     return current
@@ -1322,7 +1379,14 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                 new_users = body.get("users") if "users" in body else None
                 allow_delete = bool(body.get("allowDelete", False))
                 is_admin_edit = bool(body.get("isAdminEdit", False))
-                updated = write_portal_db(settings=new_settings, users=new_users, allow_delete=allow_delete, is_admin_edit=is_admin_edit)
+                delete_user_id = str(body.get("deleteUserId") or "").strip() or None
+                updated = write_portal_db(
+                    settings=new_settings,
+                    users=new_users,
+                    allow_delete=allow_delete,
+                    is_admin_edit=is_admin_edit,
+                    delete_user_id=delete_user_id,
+                )
                 pub_updated = {
                     k: v for k, v in updated.items()
                     if k not in ("smartCardLayouts", "idCardLearnedCrops", "astroSharedBabyNames", "serverSecrets")
