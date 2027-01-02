@@ -594,8 +594,8 @@ const DEFAULT_SETTINGS = {
       category: 'eservice',
       bg: '#dbeafe',
       type: 'external-tab',
-      url: './esevai-service-tracker/index.html?v=10',
-      underWorking: true,
+      url: './esevai-service-tracker/index.html?v=11',
+      underWorking: false,
       clickCost: 0,
       distributorCost: 0,
       retailerCost: 0
@@ -2297,13 +2297,18 @@ function renderAppsGrid() {
       openBtnStyle = isAdmin
         ? 'background:#d97706; border-color:#d97706;'
         : 'background:#94a3b8; border-color:#94a3b8; cursor:not-allowed;';
+    } else if (app.type === 'external-tab') {
+      const hasUnlimited = Boolean(currentUser && (currentUser.role === 'admin' || isUserFreeUnlimited(currentUser) || isUserUnlimitedPlanActive(currentUser)));
+      costBadgeHtml = hasUnlimited
+        ? `<span class="click-cost-badge free">🌟 Unlimited Access</span>`
+        : `<span class="click-cost-badge" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">🔒 Included in Unlimited Plan</span>`;
+      openBtnLabel = hasUnlimited ? 'Open in New Tab ↗️' : '🌟 Unlock with Plan';
+      openBtnStyle = hasUnlimited ? '' : 'background:#ea580c; border-color:#ea580c;';
     } else {
       costBadgeHtml = (isDemo || isLowDemo)
         ? `<span class="click-cost-badge" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">👀 Free Demo (Upgrade to Print)</span>`
         : `<span class="click-cost-badge free">🌟 Unlimited Access</span>`;
-      openBtnLabel = app.type === 'external-tab'
-        ? ((isDemo || isLowDemo) ? '👀 Try Free Demo ↗️' : 'Open in New Tab ↗️')
-        : ((isDemo || isLowDemo) ? '👀 Try Free Demo ➡️' : 'Open Service ➡️');
+      openBtnLabel = (isDemo || isLowDemo) ? '👀 Try Free Demo ➡️' : 'Open Service ➡️';
       openBtnStyle = isLowDemo ? 'background:#ea580c; border-color:#ea580c;' : '';
     }
 
@@ -2434,6 +2439,13 @@ function openPortalApplication(appId) {
 
   // External Separate Browser Tab Apps (e.g., e-Sevai & Computer Shop Service Tracker)
   if (app.type === 'external-tab' && app.url) {
+    const canLaunchExternal = Boolean(currentUser && (currentUser.role === 'admin' || isUserFreeUnlimited(currentUser) || isUserUnlimitedPlanActive(currentUser)));
+    if (!canLaunchExternal) {
+      showToast(`🌟 ${app.title} is included 100% FREE with any Unlimited Plan (starting ₹${portalSettings.monthlyPlanFee || 100})!`, '#ea580c');
+      if (isDemoPreviewUser(currentUser)) openDemoUnlockModal(app.title);
+      else openPlanSubscriptionModal();
+      return;
+    }
     const uid = (currentUser && currentUser.id) ? String(currentUser.id) : '';
     const uname = (currentUser && currentUser.name) ? String(currentUser.name) : '';
     const sep = app.url.includes('?') ? '&' : '?';
