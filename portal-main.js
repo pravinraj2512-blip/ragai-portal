@@ -588,13 +588,13 @@ const DEFAULT_SETTINGS = {
     },
     {
       id: 'esevai-service-tracker',
-      title: 'e-Sevai & Computer Shop Service Tracker',
+      title: 'e-Sevai & CSC Shop Service Tracker',
       desc: 'Daily Customer Register, Top-Pinned Follow-up Reminders (AM/PM), Cash/UPI Closing, Expenses, Free WhatsApp Alerts & Multi-PC Google Sheet Sync.',
       icon: '📋',
       category: 'eservice',
       bg: '#dbeafe',
       type: 'external-tab',
-      url: './esevai-service-tracker/index.html?v=11',
+      url: './esevai-service-tracker/index.html?v=12',
       underWorking: false,
       clickCost: 0,
       distributorCost: 0,
@@ -670,6 +670,7 @@ function loadPortalSettings() {
           mergedApps[existingIdx].id = defApp.id;
           mergedApps[existingIdx].type = defApp.type;
           mergedApps[existingIdx].underWorking = Boolean(defApp.underWorking);
+          if (defApp.id === 'esevai-service-tracker') mergedApps[existingIdx].title = defApp.title;
           if (defApp.url) mergedApps[existingIdx].url = defApp.url;
         }
       });
@@ -1689,7 +1690,7 @@ function getAppCategoryInfo(app) {
     idcard: '🪪 ID & PAN Card',
     pdf: '📄 PDF & Document',
     astro: '📜 Horoscope & Astro',
-    eservice: '📋 e-Sevai & Shop'
+    eservice: '📋 e-Sevai & CSC Shop'
   };
   return { key: cat, label: labels[cat] || '🛠️ Online Service' };
 }
@@ -2126,7 +2127,7 @@ function getAppVisualIllustrationSvg(app) {
       <rect x="26" y="24" width="214" height="104" rx="12" fill="#ffffff" opacity="0.96"/>
       <rect x="26" y="24" width="214" height="22" rx="10" fill="#1e293b"/>
       <circle cx="40" cy="35" r="4" fill="#ef4444"/><circle cx="52" cy="35" r="4" fill="#f59e0b"/><circle cx="64" cy="35" r="4" fill="#10b981"/>
-      <text x="80" y="39" fill="#e2e8f0" font-family="Arial,sans-serif" font-weight="800" font-size="9">e-SEVAI SERVICE TRACKER</text>
+      <text x="80" y="39" fill="#e2e8f0" font-family="Arial,sans-serif" font-weight="800" font-size="9">e-SEVAI &amp; CSC TRACKER</text>
       <!-- Top Overdue Reminder Row -->
       <rect x="34" y="52" width="198" height="20" rx="5" fill="#fef2f2" stroke="#fca5a5"/>
       <rect x="38" y="56" width="52" height="12" rx="6" fill="#dc2626"/>
@@ -2455,7 +2456,7 @@ function openPortalApplication(appId) {
       showToast('⚠️ Please allow pop-ups in your browser to open Tracker in a separate tab.', '#ea580c');
       return;
     }
-    win.document.write('<!doctype html><html><body style="font-family:Inter,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#0f172a;color:#e2e8f0;"><div style="text-align:center;"><div style="font-size:36px;margin-bottom:8px;">📋</div><strong>Loading e-Sevai &amp; Shop Service Tracker...</strong></div></body></html>');
+    win.document.write('<!doctype html><html><body style="font-family:Inter,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#0f172a;color:#e2e8f0;"><div style="text-align:center;"><div style="font-size:36px;margin-bottom:8px;">📋</div><strong>Loading e-Sevai &amp; CSC Shop Service Tracker...</strong></div></body></html>');
     showToast(`↗️ Opening ${app.title} in a separate browser tab...`);
 
     (async () => {

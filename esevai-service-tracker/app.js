@@ -2556,7 +2556,7 @@ function jsonOut_(data) {
     }
 
     // Build crisp WhatsApp Closing Report text
-    const shopTitle = state.settings.shopName || 'e-Sevai & Computer Shop';
+    const shopTitle = state.settings.shopName || 'e-Sevai & CSC Shop';
     const labelPeriod = isMonth ? `Month ${monthPrefix}` : formatDisplayDate(dateVal);
     const lines = [
       `📊 *${shopTitle} — Closing Report*`,
