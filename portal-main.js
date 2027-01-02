@@ -3444,7 +3444,14 @@ function syncPassportAiStudioUI() {
 
   if (btnRemove && !passAiBusy) {
     btnRemove.disabled = false;
-    btnRemove.textContent = st.bgRemoved ? '✂️ Re-Run AI Cutout' : '✂️ Remove Background (AI)';
+    const modeTag = passAiEngineMode === 'hd' ? 'HD' : 'Fast';
+    btnRemove.textContent = st.bgRemoved ? `✂️ Re-Run ${modeTag} Cutout` : `✂️ Remove Background (${modeTag})`;
+  }
+  const btnEngHd = document.getElementById('btnPassEngineHd');
+  const btnEngFast = document.getElementById('btnPassEngineFast');
+  if (btnEngHd && btnEngFast) {
+    btnEngHd.className = passAiEngineMode === 'hd' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+    btnEngFast.className = passAiEngineMode === 'fast' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
   }
   if (btnBrush) {
     btnBrush.disabled = !st.bgRemoved || !st.maskCanvas;
@@ -3701,13 +3708,107 @@ function extractMaskFromMediaPipeResult(engine, res, totalPx) {
   return { rawFg, skinMask, fgRatio: fgCount / Math.max(1, totalPx) };
 }
 
+// Studio HD Portrait Matting Engine (Xenova/modnet — Apache-2.0, 100% Free In-Browser ONNX)
+let passAiEngineMode = 'hd'; // 'hd' (MODNet Studio Quality) | 'fast' (MediaPipe 1s)
+let passModnetState = { pipeline: null, RawImage: null, loadingPromise: null };
+
+function selectPassportAiEngineMode(mode) {
+  passAiEngineMode = mode === 'fast' ? 'fast' : 'hd';
+  syncPassportAiStudioUI();
+  if (passAiEngineMode === 'hd') {
+    setPassportAiStatus('✨ <strong>Studio HD (MODNet)</strong> selected — sharpest hair &amp; collar cutouts (100% Free, cached in browser after 1st run).', 'info');
+  } else {
+    setPassportAiStatus('⚡ <strong>Fast AI</strong> selected — instant 1-second background removal.', 'info');
+  }
+}
+
+async function ensurePassportModnetEngine(onStatus) {
+  if (passModnetState.pipeline && passModnetState.RawImage) {
+    return passModnetState;
+  }
+  if (passModnetState.loadingPromise) {
+    return passModnetState.loadingPromise;
+  }
+  passModnetState.loadingPromise = (async () => {
+    if (onStatus) onStatus('✨ Loading Studio HD AI engine (1-time browser cache ~25 MB)...');
+    const mod = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1/+esm');
+    mod.env.allowLocalModels = false;
+    mod.env.useBrowserCache = true;
+    const pipe = await mod.pipeline('background-removal', 'Xenova/modnet', {
+      dtype: 'fp32',
+      progress_callback: (info) => {
+        if (onStatus && info && typeof info.progress === 'number') {
+          onStatus(`✨ Downloading Studio HD AI (1-time cache)... ${Math.round(info.progress)}%`);
+        }
+      }
+    });
+    passModnetState.pipeline = pipe;
+    passModnetState.RawImage = mod.RawImage;
+    return passModnetState;
+  })().catch((err) => {
+    passModnetState.loadingPromise = null;
+    throw err;
+  });
+  return passModnetState.loadingPromise;
+}
+
+async function runPassportModnetMask(workCanvas, onStatus) {
+  const engine = await ensurePassportModnetEngine(onStatus);
+  if (onStatus) onStatus('✨ Studio HD AI matting hair, ears &amp; collar edges...');
+  await new Promise(r => setTimeout(r, 20));
+
+  const w = workCanvas.width;
+  const h = workCanvas.height;
+  const blob = await new Promise((resolve, reject) => {
+    workCanvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Canvas export failed'))), 'image/png');
+  });
+  const blobUrl = URL.createObjectURL(blob);
+  try {
+    const rawImg = await engine.RawImage.fromURL(blobUrl);
+    const output = await engine.pipeline(rawImg);
+    const item = Array.isArray(output) ? output[0] : output;
+    const res = (item && item.mask) ? item.mask : item;
+    if (!res || typeof res.toCanvas !== 'function') {
+      throw new Error('Unexpected MODNet output');
+    }
+
+    const resCanvas = res.toCanvas();
+    const scaled = document.createElement('canvas');
+    scaled.width = w;
+    scaled.height = h;
+    const sctx = scaled.getContext('2d', { willReadFrequently: true });
+    sctx.drawImage(resCanvas, 0, 0, w, h);
+    const sd = sctx.getImageData(0, 0, w, h).data;
+
+    // Convert to standard editable maskCanvas (R=G=B=alpha 0..255, A=255)
+    const mCanvas = document.createElement('canvas');
+    mCanvas.width = w;
+    mCanvas.height = h;
+    const mctx = mCanvas.getContext('2d', { willReadFrequently: true });
+    const mImg = mctx.createImageData(w, h);
+    const md = mImg.data;
+    const isRgbaCutout = res.channels === 4;
+    for (let i = 0; i < sd.length; i += 4) {
+      const aByte = isRgbaCutout ? sd[i + 3] : sd[i];
+      md[i] = aByte;
+      md[i + 1] = aByte;
+      md[i + 2] = aByte;
+      md[i + 3] = 255;
+    }
+    mctx.putImageData(mImg, 0, 0);
+    return mCanvas;
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
 async function runPassportAiBgRemove(explicitSlot) {
   if (passAiBusy) return;
   const slot = explicitSlot || passAiActiveSlot || 1;
   const st = passAiState[slot];
   if (!st || !st.workCanvas || st.isSample) {
     showToast(`📸 Please upload a customer photo in Photo ${slot} first!`);
-    setPassportAiStatus(`⚠️ Upload a customer photo in <strong>Photo ${slot}</strong> first, then click <strong>Remove Background (AI)</strong>.`, 'warn');
+    setPassportAiStatus(`⚠️ Upload a customer photo in <strong>Photo ${slot}</strong> first, then click <strong>Remove Background</strong>.`, 'warn');
     return;
   }
 
@@ -3715,57 +3816,69 @@ async function runPassportAiBgRemove(explicitSlot) {
   const btnRemove = document.getElementById('btnPassRemoveBg');
   if (btnRemove) {
     btnRemove.disabled = true;
-    btnRemove.textContent = '⏳ Removing BG...';
+    btnRemove.textContent = passAiEngineMode === 'hd' ? '⏳ Studio HD Cutout...' : '⏳ Removing BG...';
   }
 
   try {
-    const engine = await ensurePassportAiSegmenter((msg) => setPassportAiStatus(msg, 'busy'), false);
-    setPassportAiStatus(`✂️ Detecting hair, face &amp; shoulders on Photo ${slot} + sharpening edges...`, 'busy');
-    await new Promise(r => setTimeout(r, 30));
-
     const w = st.workCanvas.width;
     const h = st.workCanvas.height;
     const totalPx = w * h;
+    let mCanvas = null;
+    let skinMask = null;
+    let usedEngineLabel = 'Studio HD AI';
 
-    let parsed = extractMaskFromMediaPipeResult(engine, engine.segmenter.segment(st.workCanvas), totalPx);
-
-    // Smart Fallback: if multiclass detects < 5% person (e.g. unusual lighting/angle), cross-check with fast selfie_segmenter
-    if (parsed.fgRatio < 0.05 && engine.mode === 'multiclass') {
+    // 1. Try Studio HD Portrait AI (MODNet) first when in 'hd' mode
+    if (passAiEngineMode === 'hd') {
       try {
-        const fastEngine = await ensurePassportAiSegmenter((msg) => setPassportAiStatus(msg, 'busy'), true);
-        const fastParsed = extractMaskFromMediaPipeResult(fastEngine, fastEngine.segmenter.segment(st.workCanvas), totalPx);
-        if (fastParsed.fgRatio > parsed.fgRatio) {
-          parsed = fastParsed;
-        }
-      } catch (fbErr) {
-        console.warn('Secondary portrait detector fallback skipped:', fbErr);
+        mCanvas = await runPassportModnetMask(st.workCanvas, (msg) => setPassportAiStatus(msg, 'busy'));
+      } catch (hdErr) {
+        console.warn('Studio HD (MODNet) unavailable, falling back to Fast AI:', hdErr);
+        setPassportAiStatus('⚡ Switching to Fast AI backup automatically...', 'busy');
       }
     }
 
-    const rawFg = parsed.rawFg;
-    const skinMask = parsed.skinMask;
+    // 2. Fast AI (MediaPipe Multiclass) — either chosen directly or automatic fallback
+    if (!mCanvas) {
+      usedEngineLabel = 'Fast AI';
+      const engine = await ensurePassportAiSegmenter((msg) => setPassportAiStatus(msg, 'busy'), false);
+      setPassportAiStatus(`✂️ Detecting hair, face &amp; shoulders on Photo ${slot} + sharpening edges...`, 'busy');
+      await new Promise(r => setTimeout(r, 30));
 
-    // Edge-Aware Fast Guided Filter: snap AI probability mask cleanly onto real high-res hair/collar edges
-    const rgba = st.workCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
-    const guidedRadius = Math.max(4, Math.min(10, Math.round(Math.min(w, h) * 0.0085)));
-    const refined = refineMaskWithGuidedFilter(rgba, rawFg, w, h, guidedRadius, 0.008);
+      let parsed = extractMaskFromMediaPipeResult(engine, engine.segmenter.segment(st.workCanvas), totalPx);
+      if (parsed.fgRatio < 0.05 && engine.mode === 'multiclass') {
+        try {
+          const fastEngine = await ensurePassportAiSegmenter((msg) => setPassportAiStatus(msg, 'busy'), true);
+          const fastParsed = extractMaskFromMediaPipeResult(fastEngine, fastEngine.segmenter.segment(st.workCanvas), totalPx);
+          if (fastParsed.fgRatio > parsed.fgRatio) {
+            parsed = fastParsed;
+          }
+        } catch (fbErr) {
+          console.warn('Secondary portrait detector fallback skipped:', fbErr);
+        }
+      }
 
-    // Store editable mask canvas (R=G=B=alpha 0..255, A=255)
-    const mCanvas = document.createElement('canvas');
-    mCanvas.width = w;
-    mCanvas.height = h;
-    const mctx = mCanvas.getContext('2d', { willReadFrequently: true });
-    const mImg = mctx.createImageData(w, h);
-    const md = mImg.data;
-    for (let i = 0; i < totalPx; i++) {
-      const aByte = Math.max(0, Math.min(255, Math.round(refined[i] * 255)));
-      const o = i * 4;
-      md[o] = aByte;
-      md[o + 1] = aByte;
-      md[o + 2] = aByte;
-      md[o + 3] = 255;
+      const rawFg = parsed.rawFg;
+      skinMask = parsed.skinMask;
+      const rgba = st.workCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+      const guidedRadius = Math.max(4, Math.min(10, Math.round(Math.min(w, h) * 0.0085)));
+      const refined = refineMaskWithGuidedFilter(rgba, rawFg, w, h, guidedRadius, 0.008);
+
+      mCanvas = document.createElement('canvas');
+      mCanvas.width = w;
+      mCanvas.height = h;
+      const mctx = mCanvas.getContext('2d', { willReadFrequently: true });
+      const mImg = mctx.createImageData(w, h);
+      const md = mImg.data;
+      for (let i = 0; i < totalPx; i++) {
+        const aByte = Math.max(0, Math.min(255, Math.round(refined[i] * 255)));
+        const o = i * 4;
+        md[o] = aByte;
+        md[o + 1] = aByte;
+        md[o + 2] = aByte;
+        md[o + 3] = 255;
+      }
+      mctx.putImageData(mImg, 0, 0);
     }
-    mctx.putImageData(mImg, 0, 0);
 
     st.maskCanvas = mCanvas;
     st.aiBaseMaskCanvas = cloneCanvas2d(mCanvas);
@@ -3773,7 +3886,8 @@ async function runPassportAiBgRemove(explicitSlot) {
     st.bgRemoved = true;
 
     rebuildPassportSlotOutput(slot);
-    showToast(`✅ Background removed on Photo ${slot}! Pick White/Blue or tap 🖌️ Touch-Up.`);
+    setPassportAiStatus(`✅ <strong>${usedEngineLabel}</strong> removed background on Photo ${slot}! Pick White/Blue or use 🖌️ Touch-Up.`, 'ok');
+    showToast(`✅ ${usedEngineLabel} background removed on Photo ${slot}!`);
   } catch (err) {
     console.error('Passport AI BG Removal error:', err);
     setPassportAiStatus(`❌ AI model could not load (${err && err.message ? err.message : 'check internet'}). Please try again.`, 'err');
