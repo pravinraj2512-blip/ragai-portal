@@ -42,6 +42,10 @@ AUTO_SYNC_FILES = [
     "astro-numerology-studio/astro-numerology-engine.js",
     "astro-numerology-studio/baby-names-db.js",
     "astro-numerology-studio/app.js",
+    "esevai-service-tracker/index.html",
+    "esevai-service-tracker/styles.css",
+    "esevai-service-tracker/app.js",
+    "esevai-service-tracker/google-apps-script/Code.gs",
 ]
 
 

@@ -8,12 +8,14 @@
 (function () {
   'use strict';
 
-  // Detect RAGAI Portal launch parameters (?portal=1&uid=...&name=...)
+  // Detect RAGAI Portal launch parameters (?portal=1&uid=...&name=... or injected __RAGAI_PORTAL_CTX__)
   const _urlParams = new URLSearchParams(window.location.search || '');
+  const _injCtx = (typeof window !== 'undefined' && window.__RAGAI_PORTAL_CTX__) || {};
   const PORTAL_CTX = {
-    isPortal: _urlParams.get('portal') === '1',
-    userId: (_urlParams.get('uid') || '').trim(),
-    userName: (_urlParams.get('name') || '').trim()
+    isPortal: Boolean(_injCtx.isPortal) || _urlParams.get('portal') === '1',
+    userId: String(_injCtx.userId || _urlParams.get('uid') || '').trim(),
+    userName: String(_injCtx.userName || _urlParams.get('name') || '').trim(),
+    apiOrigin: String(_injCtx.apiOrigin || '').trim()
   };
   const _uidSuffix = PORTAL_CTX.userId ? `_${PORTAL_CTX.userId.replace(/[^a-zA-Z0-9_-]/g, '')}` : '';
 
@@ -834,6 +836,7 @@ function jsonOut_(data) {
 
   // ---------- RAGAI PORTAL CLOUD LINK (AUTO-CONNECT SAME SHEET ON NEW PC) ----------
   function getPortalApiOrigin() {
+    if (PORTAL_CTX.apiOrigin) return PORTAL_CTX.apiOrigin;
     if (window.location.protocol.startsWith('http')) return window.location.origin;
     return '';
   }

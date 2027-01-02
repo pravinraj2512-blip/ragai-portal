@@ -2438,8 +2438,51 @@ function openPortalApplication(appId) {
     const uname = (currentUser && currentUser.name) ? String(currentUser.name) : '';
     const sep = app.url.includes('?') ? '&' : '?';
     const targetUrl = `${app.url}${sep}portal=1&uid=${encodeURIComponent(uid)}&name=${encodeURIComponent(uname)}`;
-    window.open(targetUrl, '_blank', 'noopener');
-    showToast(`↗️ Opened ${app.title} in a separate browser tab!`);
+    const win = window.open('', '_blank');
+    if (!win) {
+      showToast('⚠️ Please allow pop-ups in your browser to open Tracker in a separate tab.', '#ea580c');
+      return;
+    }
+    win.document.write('<!doctype html><html><body style="font-family:Inter,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#0f172a;color:#e2e8f0;"><div style="text-align:center;"><div style="font-size:36px;margin-bottom:8px;">📋</div><strong>Loading e-Sevai &amp; Shop Service Tracker...</strong></div></body></html>');
+    showToast(`↗️ Opening ${app.title} in a separate browser tab...`);
+
+    (async () => {
+      try {
+        const headResp = await fetch(app.url, { method: 'HEAD', cache: 'no-store' });
+        if (headResp.ok) {
+          win.location.href = targetUrl;
+          return;
+        }
+      } catch (_) {}
+
+      // Fallback before Render Docker restart: seamlessly hydrate standalone tab from GitHub Raw!
+      try {
+        const relPath = app.url.replace(/^\.\//, '').split('?')[0];
+        const folder = relPath.split('/')[0];
+        const rawBase = `https://raw.githubusercontent.com/pravinraj2512-blip/ragai-portal/main/${folder}`;
+        const bust = 't=' + Date.now();
+        const [htmlRes, cssRes, jsRes] = await Promise.all([
+          fetch(`${rawBase}/index.html?${bust}`, { cache: 'no-store' }),
+          fetch(`${rawBase}/styles.css?${bust}`, { cache: 'no-store' }),
+          fetch(`${rawBase}/app.js?${bust}`, { cache: 'no-store' })
+        ]);
+        if (htmlRes.ok && cssRes.ok && jsRes.ok) {
+          let html = await htmlRes.text();
+          const css = await cssRes.text();
+          const js = await jsRes.text();
+          const ctxScript = `<script>window.__RAGAI_PORTAL_CTX__=${JSON.stringify({ isPortal: true, userId: uid, userName: uname, apiOrigin: window.location.origin })};<\/script>`;
+          html = html.replace(/<link\s+rel="stylesheet"\s+href="styles\.css[^"]*"\s*\/?>/i, () => `<style>${css}</style>`);
+          html = html.replace(/<script\s+src="app\.js[^"]*"><\/script>/i, () => `${ctxScript}<script>${js}<\/script>`);
+          win.document.open();
+          win.document.write(html);
+          win.document.close();
+          return;
+        }
+      } catch (err) {
+        console.error('External tab hydrate error:', err);
+      }
+      win.location.href = targetUrl;
+    })();
     return;
   }
 
