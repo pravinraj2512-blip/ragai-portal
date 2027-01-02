@@ -822,6 +822,57 @@ def set_user_idcard_crops(user_id, crops_data):
     return True
 
 
+def get_user_tracker_config(user_id):
+    uid = str(user_id or "").strip()
+    if not uid:
+        return None
+    db = read_portal_db()
+    all_cfgs = db.get("trackerUserConfigs")
+    if isinstance(all_cfgs, dict):
+        val = all_cfgs.get(uid)
+        if isinstance(val, dict):
+            return val
+    return None
+
+
+def set_user_tracker_config(user_id, cfg_data):
+    uid = str(user_id or "").strip()
+    if not uid:
+        return False
+    with DB_LOCK:
+        current = {"settings": None, "users": None}
+        if os.path.isfile(PORTAL_DB_PATH):
+            try:
+                with open(PORTAL_DB_PATH, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        current = loaded
+            except Exception:
+                pass
+        all_cfgs = current.get("trackerUserConfigs")
+        if not isinstance(all_cfgs, dict):
+            all_cfgs = {}
+        if cfg_data is None:
+            all_cfgs.pop(uid, None)
+        elif isinstance(cfg_data, dict):
+            # Store ONLY lightweight sheet link & shop metadata (never customer rows!)
+            clean_cfg = {
+                "sheetUrl": str(cfg_data.get("sheetUrl") or "").strip()[:400],
+                "sheetName": str(cfg_data.get("sheetName") or "").strip()[:120],
+                "shopName": str(cfg_data.get("shopName") or "").strip()[:80],
+                "ownerWhatsapp": "".join(c for c in str(cfg_data.get("ownerWhatsapp") or "") if c.isdigit())[-10:],
+                "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            }
+            all_cfgs[uid] = clean_cfg
+        current["trackerUserConfigs"] = all_cfgs
+        tmp_path = PORTAL_DB_PATH + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, PORTAL_DB_PATH)
+    schedule_cloud_db_push()
+    return True
+
+
 def _sanitize_baby_name_entry(item, default_gender="B", default_style="modern"):
     if not isinstance(item, dict):
         return None
@@ -1340,6 +1391,14 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
             self._send_json_bytes(200, payload)
             return
 
+        if parsed.path == "/api/tracker/user-config":
+            qs = parse_qs(parsed.query)
+            uid = (qs.get("userId", [""])[0] or "").strip()
+            cfg = get_user_tracker_config(uid)
+            payload = json.dumps({"ok": True, "userId": uid, "config": cfg}, ensure_ascii=False).encode("utf-8")
+            self._send_json_bytes(200, payload)
+            return
+
         if parsed.path == "/api/cloud-db/status":
             payload = json.dumps({"ok": True, **get_cloud_db_public_status()}, ensure_ascii=False).encode("utf-8")
             self._send_json_bytes(200, payload)
@@ -1790,6 +1849,24 @@ class PortalRequestHandler(SimpleHTTPRequestHandler):
                     self._send_json_bytes(400, json.dumps({"ok": False, "error": "crops must be an object or null"}).encode("utf-8"))
                     return
                 set_user_idcard_crops(uid, crops_data)
+                self._send_json_bytes(200, json.dumps({"ok": True, "userId": uid}).encode("utf-8"))
+            except Exception as e:
+                self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+            return
+
+        if parsed.path == "/api/tracker/user-config":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                uid = str(body.get("userId", "")).strip()
+                cfg_data = body.get("config", None)
+                if not uid or uid in ("guest", "demo_guest"):
+                    self._send_json_bytes(400, json.dumps({"ok": False, "error": "Valid userId required"}).encode("utf-8"))
+                    return
+                if cfg_data is not None and not isinstance(cfg_data, dict):
+                    self._send_json_bytes(400, json.dumps({"ok": False, "error": "config must be an object or null"}).encode("utf-8"))
+                    return
+                set_user_tracker_config(uid, cfg_data)
                 self._send_json_bytes(200, json.dumps({"ok": True, "userId": uid}).encode("utf-8"))
             except Exception as e:
                 self._send_json_bytes(500, json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))

@@ -585,6 +585,20 @@ const DEFAULT_SETTINGS = {
       clickCost: 30,
       distributorCost: 30,
       retailerCost: 30
+    },
+    {
+      id: 'esevai-service-tracker',
+      title: 'e-Sevai & Computer Shop Service Tracker',
+      desc: 'Daily Customer Register, Top-Pinned Follow-up Reminders (AM/PM), Cash/UPI Closing, Expenses, Free WhatsApp Alerts & Multi-PC Google Sheet Sync.',
+      icon: '📋',
+      category: 'eservice',
+      bg: '#dbeafe',
+      type: 'external-tab',
+      url: './esevai-service-tracker/index.html?v=10',
+      underWorking: true,
+      clickCost: 0,
+      distributorCost: 0,
+      retailerCost: 0
     }
   ]
 };
@@ -652,9 +666,10 @@ function loadPortalSettings() {
         if (existingIdx === -1) {
           mergedApps.push(JSON.parse(JSON.stringify(defApp)));
         } else {
-          // Ensure canonical id, type, and built-in iframe url are always up-to-date
+          // Ensure canonical id, type, underWorking flag, and built-in url are always up-to-date
           mergedApps[existingIdx].id = defApp.id;
           mergedApps[existingIdx].type = defApp.type;
+          mergedApps[existingIdx].underWorking = Boolean(defApp.underWorking);
           if (defApp.url) mergedApps[existingIdx].url = defApp.url;
         }
       });
@@ -1673,7 +1688,8 @@ function getAppCategoryInfo(app) {
     photo: '📸 Photo & Studio',
     idcard: '🪪 ID & PAN Card',
     pdf: '📄 PDF & Document',
-    astro: '📜 Horoscope & Astro'
+    astro: '📜 Horoscope & Astro',
+    eservice: '📋 e-Sevai & Shop'
   };
   return { key: cat, label: labels[cat] || '🛠️ Online Service' };
 }
@@ -2095,6 +2111,49 @@ function getAppVisualIllustrationSvg(app) {
     </svg>`;
   }
 
+  // 13. e-SEVAI & COMPUTER SHOP SERVICE TRACKER — Slate/Blue Dashboard + Reminder Bell + Google Sheet Sync
+  if (id === 'esevai-service-tracker' || type === 'external-tab') {
+    return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="gTracker" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#0f172a"/>
+          <stop offset="55%" stop-color="#1e3a8a"/>
+          <stop offset="100%" stop-color="#059669"/>
+        </linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#gTracker)"/>
+      <circle cx="315" cy="24" r="56" fill="rgba(52,211,153,0.14)"/>
+      <rect x="26" y="24" width="214" height="104" rx="12" fill="#ffffff" opacity="0.96"/>
+      <rect x="26" y="24" width="214" height="22" rx="10" fill="#1e293b"/>
+      <circle cx="40" cy="35" r="4" fill="#ef4444"/><circle cx="52" cy="35" r="4" fill="#f59e0b"/><circle cx="64" cy="35" r="4" fill="#10b981"/>
+      <text x="80" y="39" fill="#e2e8f0" font-family="Arial,sans-serif" font-weight="800" font-size="9">e-SEVAI SERVICE TRACKER</text>
+      <!-- Top Overdue Reminder Row -->
+      <rect x="34" y="52" width="198" height="20" rx="5" fill="#fef2f2" stroke="#fca5a5"/>
+      <rect x="38" y="56" width="52" height="12" rx="6" fill="#dc2626"/>
+      <text x="64" y="65" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="800" font-size="7.5">DUE TODAY</text>
+      <rect x="96" y="59" width="76" height="6" rx="3" fill="#334155"/>
+      <rect x="184" y="56" width="42" height="12" rx="4" fill="#059669"/>
+      <text x="205" y="65" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="800" font-size="7.5">DONE</text>
+      <!-- Pending Row -->
+      <rect x="34" y="77" width="198" height="19" rx="5" fill="#fffbeb" stroke="#fde68a"/>
+      <rect x="38" y="81" width="52" height="11" rx="5.5" fill="#d97706"/>
+      <text x="64" y="89.5" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="800" font-size="7">PENDING</text>
+      <rect x="96" y="84" width="90" height="5.5" rx="2.5" fill="#64748b"/>
+      <!-- Completed Row -->
+      <rect x="34" y="101" width="198" height="19" rx="5" fill="#ecfdf5" stroke="#a7f3d0"/>
+      <rect x="38" y="105" width="52" height="11" rx="5.5" fill="#059669"/>
+      <text x="64" y="113.5" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="800" font-size="7">COMPLETED</text>
+      <rect x="96" y="108" width="84" height="5.5" rx="2.5" fill="#94a3b8"/>
+      <!-- Google Sheet + Multi-PC Badge -->
+      <rect x="252" y="34" width="88" height="36" rx="10" fill="rgba(16,185,129,0.22)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="296" y="50" text-anchor="middle" fill="#ffffff" font-family="Arial,sans-serif" font-weight="900" font-size="10">GOOGLE SHEET</text>
+      <text x="296" y="62" text-anchor="middle" fill="#a7f3d0" font-family="Arial,sans-serif" font-weight="700" font-size="8.5">MULTI-PC SYNC</text>
+      <rect x="252" y="80" width="88" height="44" rx="10" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.35)"/>
+      <text x="296" y="99" text-anchor="middle" fill="#fde047" font-family="Arial,sans-serif" font-weight="900" font-size="10">CASH + UPI</text>
+      <text x="296" y="113" text-anchor="middle" fill="#e2e8f0" font-family="Arial,sans-serif" font-weight="700" font-size="8.5">DAILY CLOSING</text>
+    </svg>`;
+  }
+
   // Fallback for any Future Custom App added by Master Admin
   return `<svg viewBox="0 0 360 150" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
     <defs>
@@ -2120,7 +2179,7 @@ function renderLandingAppsShowcase() {
     <div class="hero-app-item">
       <div class="hero-app-thumb">${getAppVisualIllustrationSvg(app)}</div>
       <div>
-        <h4>${idx + 1}. ${escapeHtml(app.title)}</h4>
+        <h4>${idx + 1}. ${escapeHtml(app.title)}${app.underWorking ? ' <span style="display:inline-block;background:#fef3c7;color:#b45309;border:1px solid #f59e0b;border-radius:99px;padding:1px 7px;font-size:10px;font-weight:800;vertical-align:middle;">🚧 UNDER WORKING</span>' : ''}</h4>
         <span>${escapeHtml(app.desc)}</span>
       </div>
     </div>
@@ -2147,7 +2206,9 @@ function renderWorkspaceQuickAppStrip() {
   stripEl.innerHTML = apps.map((app, idx) => {
     const isAct = activeAppObj && activeAppObj.id === app.id ? 'active' : '';
     const isLow = isAppLowBalanceDemo(app, currentUser);
-    const lockTag = isLow ? ' <span title="Low Wallet — Demo Preview Only" style="font-size:11px;">🔒</span>' : '';
+    const lockTag = app.underWorking
+      ? ' <span title="Under Working — Coming Soon" style="font-size:11px;">🚧</span>'
+      : (isLow ? ' <span title="Low Wallet — Demo Preview Only" style="font-size:11px;">🔒</span>' : '');
     return `
       <button type="button" class="ws-app-pill ${isAct}" onclick="openPortalApplication('${app.id}')">
         <span>${app.icon || '🛠️'}</span>
@@ -2221,19 +2282,42 @@ function renderAppsGrid() {
     const catInfo = getAppCategoryInfo(app);
     const isDemo = isDemoPreviewUser(currentUser);
     const isLowDemo = isAppLowBalanceDemo(app, currentUser);
-    const costBadgeHtml = (isDemo || isLowDemo)
-      ? `<span class="click-cost-badge" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">👀 Free Demo (Upgrade to Print)</span>`
-      : `<span class="click-cost-badge free">🌟 Unlimited Access</span>`;
-    const openBtnLabel = (isDemo || isLowDemo) ? '👀 Try Free Demo ➡️' : 'Open Service ➡️';
-    const openBtnStyle = isLowDemo ? 'background:#ea580c; border-color:#ea580c;' : '';
+    const isAdmin = Boolean(currentUser && currentUser.role === 'admin');
+    const isUnderWorking = Boolean(app.underWorking);
+
+    let costBadgeHtml = '';
+    let openBtnLabel = '';
+    let openBtnStyle = '';
+
+    if (isUnderWorking) {
+      costBadgeHtml = isAdmin
+        ? `<span class="click-cost-badge" style="background:#fef3c7; color:#92400e; border-color:#f59e0b;">🚧 Under Working (Admin Test)</span>`
+        : `<span class="click-cost-badge" style="background:#fef3c7; color:#b45309; border-color:#f59e0b;">🚧 Under Working — Coming Soon</span>`;
+      openBtnLabel = isAdmin ? '🧪 Admin Test (New Tab) ↗️' : '🚧 Under Working';
+      openBtnStyle = isAdmin
+        ? 'background:#d97706; border-color:#d97706;'
+        : 'background:#94a3b8; border-color:#94a3b8; cursor:not-allowed;';
+    } else {
+      costBadgeHtml = (isDemo || isLowDemo)
+        ? `<span class="click-cost-badge" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;">👀 Free Demo (Upgrade to Print)</span>`
+        : `<span class="click-cost-badge free">🌟 Unlimited Access</span>`;
+      openBtnLabel = app.type === 'external-tab'
+        ? ((isDemo || isLowDemo) ? '👀 Try Free Demo ↗️' : 'Open in New Tab ↗️')
+        : ((isDemo || isLowDemo) ? '👀 Try Free Demo ➡️' : 'Open Service ➡️');
+      openBtnStyle = isLowDemo ? 'background:#ea580c; border-color:#ea580c;' : '';
+    }
+
+    const bannerRightTag = isUnderWorking
+      ? `<span class="app-cat-tag" style="background:#f59e0b; color:#ffffff; border-color:#fbbf24;">🚧 UNDER WORKING</span>`
+      : `<span class="app-cat-tag">${catInfo.label}</span>`;
 
     return `
-      <div class="app-card">
-        <div class="app-card-visual-banner" onclick="openPortalApplication('${app.id}')" title="Click to Open ${escapeHtml(app.title)}">
+      <div class="app-card"${isUnderWorking && !isAdmin ? ' style="opacity:0.92;"' : ''}>
+        <div class="app-card-visual-banner" onclick="openPortalApplication('${app.id}')" title="${isUnderWorking && !isAdmin ? 'Under Working — Launching Soon' : 'Click to Open ' + escapeHtml(app.title)}">
           ${getAppVisualIllustrationSvg(app)}
           <div class="app-banner-overlay-tags">
             <span class="app-num-tag">SERVICE #${index + 1}</span>
-            <span class="app-cat-tag">${catInfo.label}</span>
+            ${bannerRightTag}
           </div>
         </div>
         <div class="app-card-body">
@@ -2329,16 +2413,33 @@ function deductWalletForCurrentApp(actionName = 'Service Completed') {
 // =========================================================================
 function openPortalApplication(appId) {
   let app = portalSettings.apps.find(a => a.id === appId || a.type === appId);
-  if (!app && (appId === 'id-card-print-studio' || appId === 'pdf-editor' || appId === 'astro-numerology' || appId === 'agristack-card')) {
+  if (!app && (appId === 'id-card-print-studio' || appId === 'pdf-editor' || appId === 'astro-numerology' || appId === 'agristack-card' || appId === 'esevai-service-tracker')) {
     app = DEFAULT_SETTINGS.apps.find(a => a.id === appId);
     if (app) portalSettings.apps.push(JSON.parse(JSON.stringify(app)));
   }
   if (!app) return;
 
+  // Under Working Gate: only Master Admin can launch & test until final confirmation!
+  if (app.underWorking && (!currentUser || currentUser.role !== 'admin')) {
+    showToast(`🚧 ${app.title} is currently Under Working & Testing — launching very soon!`, '#d97706');
+    return;
+  }
+
   // Enforce active Monthly / Yearly Plan before opening an application
   if (currentUser && !isUserPlanActive(currentUser)) {
     showToast(`⚠️ Your Monthly / Yearly Portal Plan has expired! Please activate your Monthly (${portalSettings.monthlyPlanFee || 100}) or Yearly (${portalSettings.yearlyPlanFee || 1000}) Plan.`, '#e11d48');
     openPlanSubscriptionModal();
+    return;
+  }
+
+  // External Separate Browser Tab Apps (e.g., e-Sevai & Computer Shop Service Tracker)
+  if (app.type === 'external-tab' && app.url) {
+    const uid = (currentUser && currentUser.id) ? String(currentUser.id) : '';
+    const uname = (currentUser && currentUser.name) ? String(currentUser.name) : '';
+    const sep = app.url.includes('?') ? '&' : '?';
+    const targetUrl = `${app.url}${sep}portal=1&uid=${encodeURIComponent(uid)}&name=${encodeURIComponent(uname)}`;
+    window.open(targetUrl, '_blank', 'noopener');
+    showToast(`↗️ Opened ${app.title} in a separate browser tab!`);
     return;
   }
 

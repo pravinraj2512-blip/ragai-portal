@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>e-Sevai &amp; Computer Shop Service Tracker — RAGAI Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Tamil:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=10" />
+</head>
+<body>
+  <!-- TOP HEADER BAR -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-icon">📋</div>
+        <div>
+          <h1 class="brand-title">e-Sevai &amp; Shop Service Tracker</h1>
+          <p class="brand-sub">Daily Register • Follow-up Reminders • Personal Google Sheet Sync</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <!-- Linked RAGAI Account Pill (shown when launched from RAGAI Portal) -->
+        <span id="portalAccountBadge" class="pill-btn hidden" style="cursor:default; background:rgba(16,185,129,0.18); border-color:rgba(16,185,129,0.45); color:#a7f3d0;" title="Linked to your RAGAI ID — Google Sheet URL auto-syncs on any new PC!">
+          🔐 <span id="portalAccountName">Account</span>
+        </span>
+
+        <!-- Multi-System Counter Tag -->
+        <button type="button" id="btnCounterTag" class="pill-btn pill-neutral" title="Change this PC's Counter Name (useful when 2+ systems share one ID)">
+          🖥️ <span id="counterLabelText">Counter-1</span>
+        </button>
+
+        <!-- Live Google Sheet Sync Status -->
+        <div id="syncStatusPill" class="sync-pill sync-local" title="Click to open Google Sheet Sync Settings">
+          <span class="sync-dot"></span>
+          <span id="syncStatusText">Local Mode</span>
+        </div>
+
+        <button type="button" id="btnSyncNow" class="btn btn-outline btn-sm" title="Sync now with your Google Sheet">
+          🔄 Sync
+        </button>
+
+        <button type="button" id="btnOpenServices" class="btn btn-outline btn-sm">
+          ⚙️ Services &amp; Prices
+        </button>
+
+        <button type="button" id="btnOpenClosing" class="btn btn-outline btn-sm" title="View Day Closing Cash/UPI Report & Daily Shop Expenses">
+          📊 Closing / Expenses
+        </button>
+
+        <button type="button" id="btnOpenSheetSetup" class="btn btn-success btn-sm">
+          📊 Google Sheet Setup
+        </button>
+
+        <button type="button" id="btnPopoutWindow" class="btn btn-outline btn-sm" title="Open Tracker in a separate browser window so you can work on other apps simultaneously">
+          ↗️ Separate Window
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- URGENT REMINDER ALERT BANNER (Shows only when Due Today / Overdue > 0) -->
+    <section id="urgentBanner" class="urgent-banner hidden" role="alert">
+      <div class="urgent-banner-left">
+        <span class="urgent-bell">🔔</span>
+        <div>
+          <strong id="urgentBannerTitle">0 Applications Need Status Check Today!</strong>
+          <span id="urgentBannerSub">Pinned at the top of your list until marked Completed.</span>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="btnStartBatchCheck" class="btn btn-urgent-cta btn-sm">
+          🔎 Check All Due (Queue)
+        </button>
+        <button type="button" id="btnShowUrgentOnly" class="btn btn-urgent-outline btn-sm">
+          Filter Due List
+        </button>
+      </div>
+    </section>
+
+    <!-- SUMMARY DASHBOARD CARDS -->
+    <section class="stats-grid">
+      <div class="stat-card stat-blue" id="cardServicesCount">
+        <div class="stat-head">
+          <span class="stat-label" id="statPeriodLabel">Today's Services</span>
+          <span class="stat-emoji">🧾</span>
+        </div>
+        <div class="stat-value" id="statTotalCount">0</div>
+        <div class="stat-meta" id="statCountBreakdown">0 Pending • 0 Completed</div>
+      </div>
+
+      <div class="stat-card stat-green">
+        <div class="stat-head">
+          <span class="stat-label" id="statCollectedLabel">Today's Collected</span>
+          <span class="stat-emoji">💰</span>
+        </div>
+        <div class="stat-value" id="statTotalCollected">₹0</div>
+        <div class="stat-split">
+          <span class="split-chip chip-cash">💵 Cash: <strong id="statCashTotal">₹0</strong></span>
+          <span class="split-chip chip-upi">📱 UPI: <strong id="statUpiTotal">₹0</strong></span>
+        </div>
+      </div>
+
+      <div class="stat-card stat-amber clickable" id="cardBalanceDue" title="Click to filter customers with pending balance">
+        <div class="stat-head">
+          <span class="stat-label">Pending Balance Due</span>
+          <span class="stat-emoji">⏳</span>
+        </div>
+        <div class="stat-value" id="statTotalBalance">₹0</div>
+        <div class="stat-meta" id="statBalanceCount">0 customers with balance</div>
+      </div>
+
+      <div class="stat-card stat-red clickable" id="cardRemindersDue" title="Click to filter Due Today & Overdue reminders">
+        <div class="stat-head">
+          <span class="stat-label">Reminders Due / Overdue</span>
+          <span class="stat-emoji">🔔</span>
+        </div>
+        <div class="stat-value" id="statDueCount">0</div>
+        <div class="stat-meta" id="statDueMeta">0 overdue • 0 due today</div>
+      </div>
+    </section>
+
+    <!-- TWO-COLUMN WORKSPACE: QUICK ENTRY FORM + PRIORITY TRACKER TABLE -->
+    <div class="workspace-grid">
+      <!-- LEFT PANEL: NEW / EDIT CUSTOMER ENTRY -->
+      <aside class="card entry-card">
+        <div class="card-header">
+          <div>
+            <h2 id="formHeading">➕ New Service Entry</h2>
+            <p class="card-sub">All <span class="req">*</span> fields are mandatory</p>
+          </div>
+          <button type="button" id="btnCancelEdit" class="btn btn-ghost btn-xs hidden">✕ Cancel Edit</button>
+        </div>
+
+        <form id="entryForm" novalidate>
+          <input type="hidden" id="editingEntryId" value="" />
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="entryDate">Date <span class="req">*</span></label>
+              <input type="date" id="entryDate" required />
+            </div>
+            <div class="form-group">
+              <label for="entryMobile">Mobile / WhatsApp <span class="req">*</span></label>
+              <input type="tel" id="entryMobile" placeholder="10-digit mobile" maxlength="10" inputmode="numeric" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="entryCustomer">Customer Name <span class="req">*</span></label>
+              <span id="returningCustBadge" class="returning-badge hidden"></span>
+            </div>
+            <input type="text" id="entryCustomer" placeholder="e.g., Murugan S / முருகன்" required autocomplete="off" />
+            <div id="familyNameChips" class="family-chips hidden"></div>
+          </div>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="entryService">Service Given <span class="req">*</span></label>
+              <button type="button" id="btnQuickAddService" class="inline-link">+ Add New Service</button>
+            </div>
+            <select id="entryService" required>
+              <option value="">-- Select Service --</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="entryRefNo">Application / Reference No. <span class="req">*</span></label>
+              <button type="button" id="btnFillWalkin" class="inline-pill" title="Fill quick counter reference for walk-in prints">⚡ Walk-in Ref</button>
+            </div>
+            <input type="text" id="entryRefNo" placeholder="e.g., TN-5202701014589 or PAN Ack No." required autocomplete="off" />
+          </div>
+
+          <!-- PRICING & COLLECTION BOX -->
+          <div class="money-box">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="entryTotal">Total Price (₹) <span class="req">*</span></label>
+                <input type="number" id="entryTotal" min="0" step="1" placeholder="0" required />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="entryPaid">Collected (₹) <span class="req">*</span></label>
+                  <div class="mini-pills">
+                    <button type="button" id="btnFullPaid" class="inline-pill pill-green">Full</button>
+                    <button type="button" id="btnZeroPaid" class="inline-pill">₹0</button>
+                  </div>
+                </div>
+                <input type="number" id="entryPaid" min="0" step="1" placeholder="0" required />
+              </div>
+            </div>
+
+            <div class="balance-strip" id="balanceStrip">
+              <span>Balance Due:</span>
+              <strong id="balanceDisplay">₹0 (Settled)</strong>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Payment Mode <span class="req">*</span></label>
+              <div class="mode-toggle" id="paymentModeGroup">
+                <button type="button" class="mode-btn active" data-mode="Cash">💵 Cash</button>
+                <button type="button" class="mode-btn" data-mode="UPI">📱 UPI</button>
+                <button type="button" class="mode-btn" data-mode="Cash+UPI">🔀 Split</button>
+                <button type="button" class="mode-btn" data-mode="Unpaid">⏳ Unpaid</button>
+              </div>
+            </div>
+
+            <div class="form-row-2 split-inputs hidden" id="splitInputsWrap">
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="entryCashSplit">Cash Part (₹)</label>
+                <input type="number" id="entryCashSplit" min="0" step="1" value="0" />
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label for="entryUpiSplit">UPI Part (₹)</label>
+                <input type="number" id="entryUpiSplit" min="0" step="1" value="0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- STATUS & FOLLOW-UP REMINDER BOX -->
+          <div class="reminder-box">
+            <div class="form-group">
+              <label>Service Status <span class="req">*</span></label>
+              <div class="status-toggle" id="statusModeGroup">
+                <button type="button" class="status-btn active" data-status="Pending">⏳ Applied / Pending</button>
+                <button type="button" class="status-btn" data-status="Completed">✅ Completed</button>
+              </div>
+            </div>
+
+            <div id="reminderDateSection">
+              <div class="reminder-dt-row" style="margin-bottom: 8px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <div class="label-row">
+                    <label for="entryReminderDate">🔔 Follow-up Date</label>
+                    <button type="button" id="btnClearReminder" class="inline-link muted">Clear</button>
+                  </div>
+                  <input type="date" id="entryReminderDate" />
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                  <div class="label-row">
+                    <label for="entryReminderHour">🕒 Time (AM/PM)</label>
+                    <button type="button" id="btnClearReminderTime" class="inline-link muted">Clear</button>
+                  </div>
+                  <div class="time-ampm-picker" id="entryTimePicker">
+                    <select id="entryReminderHour" aria-label="Hour">
+                      <option value="">Hr</option>
+                      <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                      <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+                      <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+                      <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+                    </select>
+                    <span class="time-colon">:</span>
+                    <select id="entryReminderMin" aria-label="Minute">
+                      <option value="00">00</option><option value="05">05</option><option value="10">10</option>
+                      <option value="15">15</option><option value="20">20</option><option value="25">25</option>
+                      <option value="30">30</option><option value="35">35</option><option value="40">40</option>
+                      <option value="45">45</option><option value="50">50</option><option value="55">55</option>
+                    </select>
+                    <select id="entryReminderAmPm" aria-label="AM or PM">
+                      <option value="AM">AM</option>
+                      <option value="PM" selected>PM</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+              <div class="quick-days">
+                <button type="button" class="day-chip day-chip-today" data-days="0">Today</button>
+                <button type="button" class="day-chip" data-days="1">Tomorrow</button>
+                <button type="button" class="day-chip" data-days="3">+3 Days</button>
+                <button type="button" class="day-chip" data-days="5">+5 Days</button>
+                <button type="button" class="day-chip" data-days="7">+7 Days</button>
+                <button type="button" class="day-chip" data-days="15">+15 Days</button>
+              </div>
+              <div id="todayTimeQuickWrap" class="quick-times hidden">
+                <span class="quick-time-lbl">Today time:</span>
+                <button type="button" class="time-chip" data-addmins="30">+30m</button>
+                <button type="button" class="time-chip" data-addmins="60">+1 Hr</button>
+                <button type="button" class="time-chip" data-addmins="120">+2 Hrs</button>
+                <button type="button" class="time-chip" data-fixedtime="14:00">2:00 PM</button>
+                <button type="button" class="time-chip" data-fixedtime="16:00">4:00 PM</button>
+                <button type="button" class="time-chip" data-fixedtime="18:00">6:00 PM</button>
+              </div>
+              <p class="hint-text">Applied entries with a reminder stay <strong>pinned at the top</strong> until you mark them Completed.</p>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="entryNotes">Remarks / Notes (Optional)</label>
+            <input type="text" id="entryNotes" placeholder="e.g., Check VAO/RI approval, collect balance on delivery" />
+          </div>
+
+          <div id="formError" class="form-error hidden"></div>
+
+          <div class="form-actions form-actions-2">
+            <button type="submit" id="btnSaveEntry" class="btn btn-primary">
+              💾 Save Entry
+            </button>
+            <button type="button" id="btnSaveSameCustomer" class="btn btn-outline-primary" title="Save this service and keep Mobile + Customer Name filled to add another service quickly">
+              ⚡ Save + Same Cust.
+            </button>
+          </div>
+        </form>
+      </aside>
+
+      <!-- RIGHT PANEL: SMART PRIORITY TRACKER TABLE -->
+      <section class="card list-card">
+        <div class="list-toolbar">
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="searchInput" placeholder="Search customer, mobile, service, or App Ref No..." />
+          </div>
+
+          <div class="toolbar-right">
+            <select id="periodFilter" class="select-sm" title="Date Period for Stats & View">
+              <option value="today">📅 Today (Stats) + All Pending</option>
+              <option value="week">📅 Last 7 Days</option>
+              <option value="month">📅 This Month</option>
+              <option value="all" selected>📅 All Records</option>
+            </select>
+
+            <select id="serviceFilter" class="select-sm" title="Filter by Service">
+              <option value="all">All Services</option>
+            </select>
+
+            <select id="counterFilter" class="select-sm" title="Filter by Counter / PC">
+              <option value="all">🖥️ All Counters</option>
+            </select>
+
+            <button type="button" id="btnExportCsv" class="btn btn-outline btn-sm" title="Download Excel/CSV Report">
+              ⬇️ CSV
+            </button>
+
+            <button type="button" id="btnOpenCleanArchive" class="btn btn-outline btn-sm" title="Download & Clear old Completed entries or remove Demo samples">
+              🧹 Clean Old
+            </button>
+          </div>
+        </div>
+
+        <!-- STATUS FILTER TABS -->
+        <div class="filter-tabs" id="statusFilterTabs">
+          <button type="button" class="ftab active" data-filter="all">All <span class="fbadge" id="cntAll">0</span></button>
+          <button type="button" class="ftab ftab-red" data-filter="due">🔔 Due / Overdue <span class="fbadge" id="cntDue">0</span></button>
+          <button type="button" class="ftab ftab-amber" data-filter="pending">⏳ Applied / Pending <span class="fbadge" id="cntPending">0</span></button>
+          <button type="button" class="ftab ftab-purple" data-filter="balance">💰 Balance Due <span class="fbadge" id="cntBalance">0</span></button>
+          <button type="button" class="ftab ftab-green" data-filter="completed">✅ Completed <span class="fbadge" id="cntCompleted">0</span></button>
+          <button type="button" id="btnOpenCheckQueueTab" class="ftab ftab-check-queue" title="Step-by-step copy Ref No. & open official portal for pending applications">🔎 Check Pending Queue</button>
+        </div>
+
+        <!-- PER-COUNTER CASH & UPI CLOSING SUMMARY BAR -->
+        <div id="counterSummaryBar" class="counter-summary-bar hidden"></div>
+
+        <!-- ENTRIES TABLE -->
+        <div class="table-wrap">
+          <table class="tracker-table">
+            <thead>
+              <tr>
+                <th>Priority / Date</th>
+                <th>Customer &amp; Ref No.</th>
+                <th>Service &amp; Notes</th>
+                <th>Amount / Mode</th>
+                <th>Reminder / Status</th>
+                <th class="th-actions">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="entriesTableBody">
+              <!-- Populated dynamically -->
+            </tbody>
+          </table>
+
+          <div id="emptyState" class="empty-state hidden">
+            <div class="empty-emoji">📋</div>
+            <h3>No service entries match your filter</h3>
+            <p>Add a new customer service on the left, or switch your filter tab above.</p>
+          </div>
+        </div>
+
+        <div class="list-footer">
+          <span id="lastSyncFooter">Local demo storage active — connect your Google Sheet anytime for live cloud backup &amp; multi-PC sync.</span>
+          <span id="multiPcHint">Sorting: 🔴 Due/Overdue → 🟡 Pending → ✅ Completed (bottom)</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MODAL 1: SERVICES & PRICES MANAGER -->
+  <div id="servicesModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>⚙️ Service List &amp; Price Catalog</h2>
+          <p>Changes automatically sync to the <code>Service_Catalog</code> tab in your Google Sheet across all systems.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="servicesModal">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <form id="serviceForm" class="svc-add-form">
+          <input type="hidden" id="editingServiceId" value="" />
+          <div class="svc-form-grid">
+            <div class="form-group">
+              <label for="svcName">Service Name <span class="req">*</span></label>
+              <input type="text" id="svcName" placeholder="e.g., Income Certificate" required />
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="svcCategory">Category</label>
+                <button type="button" id="btnAddCategory" class="inline-link">+ New</button>
+              </div>
+              <select id="svcCategory"></select>
+            </div>
+            <div class="form-group">
+              <label for="svcPrice">Price (₹) <span class="req">*</span></label>
+              <input type="number" id="svcPrice" min="0" step="1" placeholder="60" required />
+            </div>
+            <div class="form-group">
+              <label for="svcReminderDays" title="0 means instant service (Completed by default); >0 auto-sets follow-up reminder">Follow-up Days</label>
+              <input type="number" id="svcReminderDays" min="0" max="180" step="1" value="5" />
+            </div>
+            <div class="form-group svc-btn-col">
+              <label>&nbsp;</label>
+              <button type="submit" id="btnSaveService" class="btn btn-primary">➕ Add</button>
+            </div>
+          </div>
+          <div id="newCategoryBar" class="new-cat-bar hidden">
+            <input type="text" id="newCategoryInput" placeholder="Enter new category name (e.g., RTO / License, Passport, Insurance)..." />
+            <button type="button" id="btnConfirmNewCategory" class="btn btn-success btn-sm">✓ Save Category</button>
+            <button type="button" id="btnCancelNewCategory" class="btn btn-ghost btn-sm">Cancel</button>
+          </div>
+          <div id="customCategoriesWrap" class="custom-cats-wrap hidden"></div>
+          <div class="form-group" style="margin-top:8px; margin-bottom:0;">
+            <label for="svcStatusUrl">Status Check Portal URL (Optional — auto-detected for TN e-Sevai, Patta, TNPDS, PAN, Voter ID)</label>
+            <input type="url" id="svcStatusUrl" placeholder="e.g., https://tnedistrict.tn.gov.in/tneda/ (leave blank for automatic official portal)" />
+          </div>
+          <p class="hint-text" style="margin-top:6px;">Tip: Set <strong>Follow-up Days = 0</strong> for instant services (e.g., Photo Print, Xerox) so they default to Completed; set <strong>3–15</strong> for e-Sevai applications so the reminder date auto-fills!</p>
+        </form>
+
+        <div class="table-wrap svc-table-wrap">
+          <table class="tracker-table compact-table">
+            <thead>
+              <tr>
+                <th>Service Name</th>
+                <th>Category</th>
+                <th>Default Price</th>
+                <th>Auto Reminder</th>
+                <th class="th-actions">Action</th>
+              </tr>
+            </thead>
+            <tbody id="servicesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btnResetStarterServices" class="btn btn-outline btn-sm">↺ Restore Starter Services</button>
+        <button type="button" class="btn btn-primary btn-sm" data-close="servicesModal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: GOOGLE SHEET SYNC SETUP (MULTI-PC SAFE) -->
+  <div id="sheetSetupModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>📊 Connect Your Own Google Sheet (1-Time Setup)</h2>
+          <p>Your customer data &amp; prices stay 100% private in your own Google Drive and auto-sync across multiple shop PCs.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="sheetSetupModal">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="setup-steps">
+          <div class="step-item">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Create a new blank Google Sheet</strong> in your Google Drive (e.g., name it <em>My e-Sevai Tracker</em>).
+            </div>
+          </div>
+          <div class="step-item">
+            <span class="step-num">2</span>
+            <div>
+              In that Sheet, open <strong>Extensions → Apps Script</strong>, delete the default code, paste our sync script below, and click <strong>Save</strong>.
+              <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="btnCopyGasCode" class="btn btn-primary btn-sm">📋 Copy Google Apps Script Code</button>
+                <button type="button" id="btnToggleGasPreview" class="btn btn-outline btn-sm">👁️ View Script</button>
+              </div>
+              <pre id="gasCodePreview" class="code-box hidden"></pre>
+            </div>
+          </div>
+          <div class="step-item">
+            <span class="step-num">3</span>
+            <div>
+              Click <strong>Deploy → New deployment → Web app</strong>. Set <em>Execute as:</em> <strong>Me</strong> and <em>Who has access:</em> <strong>Anyone</strong> → Click <strong>Deploy</strong> → Authorize → Copy the <strong>Web app URL</strong> (ends with <code>/exec</code>).
+            </div>
+          </div>
+          <div class="step-item">
+            <span class="step-num">4</span>
+            <div>
+              <strong>Paste your Web App URL below</strong>. On PC #1, PC #2, PC #3…, the sheet automatically creates a <code>Counters</code> tab and assigns <strong>Counter-1</strong>, <strong>Counter-2</strong>, <strong>Counter-3</strong> automatically (zero overwrite conflicts)!
+            </div>
+          </div>
+        </div>
+
+        <div class="sheet-connect-box">
+          <div class="form-group">
+            <label for="sheetWebAppUrl">Google Apps Script Web App URL <span class="req">*</span></label>
+            <input type="url" id="sheetWebAppUrl" placeholder="https://script.google.com/macros/s/AKfycb.../exec" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="setupCounterName">Counter Name (Auto-assigned, optional rename) <span id="setupDeviceIdTag" class="dev-id-tag"></span></label>
+              <input type="text" id="setupCounterName" placeholder="Leave blank for Auto Counter-1/2/3" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="setupSyncInterval">Auto-Sync Across PCs</label>
+              <select id="setupSyncInterval">
+                <option value="15">Every 15 seconds (Fast Multi-PC)</option>
+                <option value="25" selected>Every 25 seconds (Recommended)</option>
+                <option value="60">Every 60 seconds</option>
+                <option value="0">Manual Sync Only</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="sheetTestResult" class="test-result hidden"></div>
+
+          <div class="sheet-actions-row">
+            <button type="button" id="btnConnectSheet" class="btn btn-success">🔗 Test &amp; Connect Sheet</button>
+            <button type="button" id="btnPushLocalToSheet" class="btn btn-outline btn-sm" title="Upload all current local entries & services to the connected Google Sheet">⬆️ Push Local Data to Sheet</button>
+            <button type="button" id="btnDisconnectSheet" class="btn btn-danger-outline btn-sm">Disconnect (Local Only)</button>
+          </div>
+        </div>
+
+        <div class="backup-strip">
+          <span><strong>Extra Local Safety:</strong></span>
+          <button type="button" id="btnExportJson" class="btn btn-outline btn-xs">⬇️ Export JSON Backup</button>
+          <label class="btn btn-outline btn-xs" style="cursor:pointer; margin:0;">
+            ⬆️ Restore JSON Backup
+            <input type="file" id="inputImportJson" accept=".json" hidden />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: COMPLETE & SETTLE BALANCE DIALOG -->
+  <div id="completeModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2>✅ Mark Service Completed</h2>
+          <p id="completeSubTitle">Confirm final payment before moving down to Completed.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="completeModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="completeEntryId" value="" />
+        <div class="complete-summary" id="completeSummaryBox"></div>
+
+        <div id="settleBalanceBlock" class="settle-block">
+          <label class="check-row">
+            <input type="checkbox" id="chkCollectRemaining" checked />
+            <span>Collect remaining balance of <strong id="remainingAmtLabel">₹0</strong> now</span>
+          </label>
+
+          <div class="form-group" id="settleModeWrap" style="margin-top:10px; margin-bottom:0;">
+            <label>Balance Collected Via:</label>
+            <div class="mode-toggle" id="settleModeGroup">
+              <button type="button" class="mode-btn active" data-smode="Cash">💵 Cash</button>
+              <button type="button" class="mode-btn" data-smode="UPI">📱 UPI</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" data-close="completeModal">Cancel</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btnConfirmCompleteWa" class="btn btn-wa-outline btn-sm" title="Mark Completed and open Ready WhatsApp message">✅ Done + 💬 WhatsApp</button>
+          <button type="button" id="btnConfirmComplete" class="btn btn-success btn-sm">✅ Complete &amp; Move Down</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 4: RESCHEDULE / SNOOZE REMINDER -->
+  <div id="snoozeModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2>⏰ Reschedule Follow-up Reminder</h2>
+          <p id="snoozeSubTitle">Still pending approval? Pick the next check date.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="snoozeModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="snoozeEntryId" value="" />
+        <div class="quick-days" style="margin-bottom:10px;">
+          <button type="button" class="day-chip day-chip-today snooze-chip" data-sdays="0">Today</button>
+          <button type="button" class="day-chip snooze-chip" data-sdays="1">Tomorrow</button>
+          <button type="button" class="day-chip snooze-chip" data-sdays="2">+2 Days</button>
+          <button type="button" class="day-chip snooze-chip" data-sdays="3">+3 Days</button>
+          <button type="button" class="day-chip snooze-chip" data-sdays="7">+7 Days</button>
+        </div>
+        <div class="reminder-dt-row" style="margin-bottom:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="snoozeDateInput">Next Check Date</label>
+            <input type="date" id="snoozeDateInput" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="snoozeHour">Follow-up Time (AM/PM)</label>
+            <div class="time-ampm-picker" id="snoozeTimePicker">
+              <select id="snoozeHour" aria-label="Hour">
+                <option value="">Hr</option>
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+                <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+                <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+              </select>
+              <span class="time-colon">:</span>
+              <select id="snoozeMin" aria-label="Minute">
+                <option value="00">00</option><option value="05">05</option><option value="10">10</option>
+                <option value="15">15</option><option value="20">20</option><option value="25">25</option>
+                <option value="30">30</option><option value="35">35</option><option value="40">40</option>
+                <option value="45">45</option><option value="50">50</option><option value="55">55</option>
+              </select>
+              <select id="snoozeAmPm" aria-label="AM or PM">
+                <option value="AM">AM</option>
+                <option value="PM" selected>PM</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div id="snoozeTimeQuickWrap" class="quick-times hidden" style="margin-bottom:12px;">
+          <span class="quick-time-lbl">Today time:</span>
+          <button type="button" class="time-chip snooze-time-chip" data-addmins="30">+30m</button>
+          <button type="button" class="time-chip snooze-time-chip" data-addmins="60">+1 Hr</button>
+          <button type="button" class="time-chip snooze-time-chip" data-addmins="120">+2 Hrs</button>
+          <button type="button" class="time-chip snooze-time-chip" data-fixedtime="16:00">4:00 PM</button>
+          <button type="button" class="time-chip snooze-time-chip" data-fixedtime="18:00">6:00 PM</button>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="snoozeNoteInput">Update Remarks (Optional)</label>
+          <input type="text" id="snoozeNoteInput" placeholder="e.g., Checked portal — pending at RI level" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline btn-sm" data-close="snoozeModal">Cancel</button>
+        <button type="button" id="btnConfirmSnooze" class="btn btn-primary btn-sm">💾 Update Reminder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 5: RENAME COUNTER / STAFF SHIFT -->
+  <div id="renameCounterModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2>🖥️ Rename This Counter</h2>
+          <p id="renameCounterSub">Change label for this PC or start a new staff shift.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="renameCounterModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="renameCounterInput">New Counter / Staff Name <span class="req">*</span></label>
+          <input type="text" id="renameCounterInput" maxlength="24" placeholder="e.g., Front-Desk, Staff-Kumar, Counter-2" />
+        </div>
+        <div id="renameOldEntriesBox" class="settle-block" style="margin-top:10px;">
+          <label class="check-row">
+            <input type="checkbox" id="chkUpdateOldCounterEntries" checked />
+            <span id="lblUpdateOldCounterEntries">Also update previous entries to the new name</span>
+          </label>
+          <p class="hint-text" style="margin-top:6px;">
+            Keep <strong>checked</strong> when renaming this computer; <strong>untick</strong> if a new staff shift is starting so previous shift cash stays separate.
+          </p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline btn-sm" data-close="renameCounterModal">Cancel</button>
+        <button type="button" id="btnConfirmRenameCounter" class="btn btn-primary btn-sm">💾 Save Counter Name</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 6: SMART FREE WHATSAPP REMINDER TEMPLATES -->
+  <div id="whatsappModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-md">
+      <div class="modal-header">
+        <div>
+          <h2>💬 Send Free WhatsApp Message</h2>
+          <p id="waModalSub">Opens directly in your own WhatsApp (₹0 cost, zero ban risk).</p>
+        </div>
+        <button type="button" class="modal-close" data-close="whatsappModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="waEntryId" value="" />
+
+        <div class="wa-top-row">
+          <div class="form-group" style="margin-bottom:0; flex:1;">
+            <label for="waShopNameInput">🏪 Your Shop Name (Saved Once for Signature)</label>
+            <input type="text" id="waShopNameInput" placeholder="e.g., Sri Murugan e-Sevai Maiyam" maxlength="50" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Language</label>
+            <div class="wa-lang-toggle" id="waLangGroup">
+              <button type="button" class="wa-lang-btn active" data-lang="ta">தமிழ் + Eng</button>
+              <button type="button" class="wa-lang-btn" data-lang="en">English</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top:12px;">
+          <label>Choose Ready-Made Template:</label>
+          <div class="wa-template-grid" id="waTemplateGroup">
+            <button type="button" class="wa-tpl-btn active" data-tpl="receipt">🧾 Applied Receipt</button>
+            <button type="button" class="wa-tpl-btn" data-tpl="ready">✅ Ready / Completed</button>
+            <button type="button" class="wa-tpl-btn" data-tpl="balance">💰 Balance Reminder</button>
+            <button type="button" class="wa-tpl-btn" data-tpl="followup">📞 OTP / Doc Needed</button>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="waMessagePreview">Message Preview (Editable before sending)</label>
+          <textarea id="waMessagePreview" rows="6" class="wa-textarea"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnCopyWaMessage" class="btn btn-outline btn-sm">📋 Copy Text</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" data-close="whatsappModal">Close</button>
+          <button type="button" id="btnSendWaNow" class="btn btn-wa-primary btn-sm">💬 Open WhatsApp &amp; Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: STEP-BY-STEP CHECK ALL DUE / PENDING STATUS QUEUE -->
+  <div id="batchCheckModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-md">
+      <div class="modal-header">
+        <div>
+          <h2 id="batchCheckTitle">🔎 Status Check Queue (1 of 1)</h2>
+          <p id="batchCheckSub">1-click copy Ref No. &amp; open official portal — enter CAPTCHA on the portal, then log result here.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="batchCheckModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="batchCheckCard" class="batch-card">
+          <div class="batch-card-top">
+            <div>
+              <div class="batch-cust" id="bcCustomerName">-</div>
+              <div class="batch-meta" id="bcCustomerMeta">-</div>
+            </div>
+            <div id="bcPriorityBadge"></div>
+          </div>
+
+          <div class="batch-ref-box">
+            <div>
+              <div class="batch-ref-lbl">Application / Reference No.</div>
+              <div class="batch-ref-val" id="bcRefNo">-</div>
+            </div>
+            <button type="button" id="btnBcCopyOnly" class="btn btn-outline btn-xs">📋 Copy</button>
+          </div>
+
+          <button type="button" id="btnBcCopyAndOpen" class="btn btn-primary btn-block" style="margin-top:10px;">
+            🔎 Copy Ref No. &amp; Open Official Portal
+          </button>
+          <p class="hint-text" id="bcPortalHint" style="text-align:center; margin-top:5px;">
+            Press <strong>Ctrl + V</strong> &amp; enter CAPTCHA on the official portal, then mark the result below.
+          </p>
+        </div>
+
+        <div class="batch-result-box">
+          <label class="batch-section-lbl">Still Pending? Pick Quick Status &amp; Next Check:</label>
+          <div class="quick-days" id="bcStageChips" style="margin-bottom:8px;">
+            <button type="button" class="day-chip bc-stage-chip" data-stage="Pending at VAO">Pending at VAO</button>
+            <button type="button" class="day-chip bc-stage-chip" data-stage="Pending at RI">Pending at RI</button>
+            <button type="button" class="day-chip bc-stage-chip" data-stage="Pending at Tahsildar">Pending at Tahsildar</button>
+            <button type="button" class="day-chip bc-stage-chip" data-stage="OTP / Document Needed">OTP / Doc Needed</button>
+            <button type="button" class="day-chip bc-stage-chip" data-stage="Server Busy — Recheck">Server Busy</button>
+          </div>
+          <div class="form-row-2" style="margin-bottom:8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="bcRemarkInput">Status Remark</label>
+              <input type="text" id="bcRemarkInput" placeholder="e.g., Pending at RI level" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="bcNextDays">Recheck After</label>
+              <select id="bcNextDays">
+                <option value="1">Tomorrow (+1 Day)</option>
+                <option value="2" selected>+2 Days</option>
+                <option value="3">+3 Days</option>
+                <option value="5">+5 Days</option>
+                <option value="7">+7 Days</option>
+              </select>
+            </div>
+          </div>
+          <div class="batch-action-row">
+            <button type="button" id="btnBcStillPending" class="btn btn-outline btn-sm" style="border-color:#f59e0b; color:#92400e; background:#fffbeb;">
+              ⏰ Save &amp; Recheck Later
+            </button>
+            <button type="button" id="btnBcApprovedDone" class="btn btn-success btn-sm">
+              ✅ Approved (Complete)
+            </button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div style="display:flex; gap:6px;">
+          <button type="button" id="btnBcPrev" class="btn btn-outline btn-xs">◀ Prev</button>
+          <button type="button" id="btnBcNext" class="btn btn-outline btn-xs">Skip / Next ▶</button>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" data-close="batchCheckModal">Close Queue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 8: DAY CLOSING SUMMARY & DAILY SHOP EXPENSES -->
+  <div id="closingModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>📊 Day Closing Report &amp; Shop Expenses</h2>
+          <p>Check exact Net Cash in Drawer, log daily cash-outs, and send closing summary to Owner WhatsApp.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="closingModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs" id="closingTabs">
+          <button type="button" class="mtab active" data-ctab="closing">📊 Day Closing Summary</button>
+          <button type="button" class="mtab" data-ctab="expenses">💸 Shop Expenses (<span id="expTabCount">0</span>)</button>
+        </div>
+
+        <!-- TAB 1: DAY CLOSING SUMMARY -->
+        <div id="closingTabPane">
+          <div class="closing-filter-row">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="closingDateInput">Report Date</label>
+              <input type="date" id="closingDateInput" />
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="closingScopeSelect">Scope</label>
+              <select id="closingScopeSelect">
+                <option value="day" selected>Selected Day</option>
+                <option value="month">Full Month (Selected Date's Month)</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0; flex:1;">
+              <label for="ownerWhatsappInput">📱 Owner WhatsApp No. (Saved Once)</label>
+              <input type="tel" id="ownerWhatsappInput" maxlength="10" placeholder="10-digit owner WhatsApp" />
+            </div>
+          </div>
+
+          <div class="closing-kpi-grid">
+            <div class="ckpi ckpi-net">
+              <div class="ckpi-lbl">💵 Net Cash in Drawer</div>
+              <div class="ckpi-val" id="clNetCash">₹0</div>
+              <div class="ckpi-sub" id="clCashFormula">Collected ₹0 − Expenses ₹0</div>
+            </div>
+            <div class="ckpi ckpi-upi">
+              <div class="ckpi-lbl">📱 Net UPI Collection</div>
+              <div class="ckpi-val" id="clNetUpi">₹0</div>
+              <div class="ckpi-sub" id="clUpiFormula">Collected ₹0 − Expenses ₹0</div>
+            </div>
+            <div class="ckpi ckpi-gross">
+              <div class="ckpi-lbl">💰 Total Collected</div>
+              <div class="ckpi-val" id="clGrossTotal">₹0</div>
+              <div class="ckpi-sub" id="clServicesCount">0 services (0 Pending • 0 Done)</div>
+            </div>
+            <div class="ckpi ckpi-exp">
+              <div class="ckpi-lbl">💸 Total Expenses</div>
+              <div class="ckpi-val" id="clTotalExp">₹0</div>
+              <div class="ckpi-sub" id="clPendingBal">Total Pending Bal: ₹0</div>
+            </div>
+          </div>
+
+          <div id="closingCounterBreakdown" class="closing-counters-box"></div>
+
+          <div class="form-group" style="margin-top:12px; margin-bottom:0;">
+            <label for="closingReportPreview">Closing Report Text (Ready for Owner WhatsApp)</label>
+            <textarea id="closingReportPreview" rows="7" class="wa-textarea" readonly></textarea>
+          </div>
+        </div>
+
+        <!-- TAB 2: DAILY SHOP EXPENSES -->
+        <div id="expensesTabPane" class="hidden">
+          <form id="expenseForm" class="svc-add-form">
+            <div class="exp-form-grid">
+              <div class="form-group">
+                <label for="expDate">Date <span class="req">*</span></label>
+                <input type="date" id="expDate" required />
+              </div>
+              <div class="form-group">
+                <label for="expTitle">Expense / Cash-Out <span class="req">*</span></label>
+                <input type="text" id="expTitle" placeholder="e.g., A4 Paper, Tea, Wallet Load" required />
+              </div>
+              <div class="form-group">
+                <label for="expAmount">Amount (₹) <span class="req">*</span></label>
+                <input type="number" id="expAmount" min="1" step="1" placeholder="100" required />
+              </div>
+              <div class="form-group">
+                <label for="expMode">Paid Via</label>
+                <select id="expMode">
+                  <option value="Cash">💵 Cash</option>
+                  <option value="UPI">📱 UPI</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>&nbsp;</label>
+                <button type="submit" class="btn btn-primary">➕ Add</button>
+              </div>
+            </div>
+            <div class="quick-days" id="expQuickChips" style="margin-top:8px;">
+              <button type="button" class="day-chip exp-chip" data-exptitle="A4 / Photo Paper">A4 / Photo Paper</button>
+              <button type="button" class="day-chip exp-chip" data-exptitle="Lamination / PVC Sheets">Lamination / PVC</button>
+              <button type="button" class="day-chip exp-chip" data-exptitle="e-Sevai / Govt Wallet Load">Portal Wallet Load</button>
+              <button type="button" class="day-chip exp-chip" data-exptitle="Tea / Snacks">Tea / Snacks</button>
+              <button type="button" class="day-chip exp-chip" data-exptitle="Printer Ink / Toner">Ink / Toner</button>
+              <button type="button" class="day-chip exp-chip" data-exptitle="Shop EB / Internet / Rent">EB / Internet</button>
+            </div>
+          </form>
+
+          <div class="table-wrap svc-table-wrap">
+            <table class="tracker-table compact-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Expense Details</th>
+                  <th>Mode</th>
+                  <th>Amount</th>
+                  <th>Counter</th>
+                  <th class="th-actions">Action</th>
+                </tr>
+              </thead>
+              <tbody id="expensesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btnCopyClosingReport" class="btn btn-outline btn-sm">📋 Copy Report</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-sm" data-close="closingModal">Close</button>
+          <button type="button" id="btnSendClosingWa" class="btn btn-wa-primary btn-sm">💬 Send to Owner WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 9: DOWNLOAD & CLEAN OLD COMPLETED ENTRIES -->
+  <div id="cleanArchiveModal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-box modal-md">
+      <div class="modal-header">
+        <div>
+          <h2>🧹 Download &amp; Clean Old Entries</h2>
+          <p>Safely downloads an Excel/CSV backup FIRST, then clears Completed entries from the tracker &amp; Google Sheet.</p>
+        </div>
+        <button type="button" class="modal-close" data-close="cleanArchiveModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="archive-box">
+          <div class="form-group">
+            <label for="archiveRangeSelect">Which Completed Entries to Download &amp; Clear?</label>
+            <select id="archiveRangeSelect">
+              <option value="all_completed" selected>All Completed Entries</option>
+              <option value="older_7">Completed Entries Older Than 7 Days</option>
+              <option value="older_30">Completed Entries Older Than 30 Days</option>
+            </select>
+          </div>
+
+          <label class="check-row" style="margin-bottom:10px;">
+            <input type="checkbox" id="chkKeepUnpaidCompleted" checked />
+            <span><strong>Safety:</strong> Keep Completed entries that still have pending Balance Due (&gt; ₹0)</span>
+          </label>
+
+          <div class="archive-preview-strip" id="archiveMatchSummary">
+            0 Completed entries will be downloaded as CSV and cleared. (All Pending / Reminder rows stay 100% untouched!)
+          </div>
+
+          <button type="button" id="btnDownloadAndClearCompleted" class="btn btn-primary btn-block" style="margin-top:12px;">
+            ⬇️ Download CSV Backup &amp; Clear Completed Entries
+          </button>
+        </div>
+
+        <div id="demoCleanupSection" class="demo-cleanup-box hidden">
+          <div>
+            <strong>🧪 Sample Demo Rows Detected (<span id="demoRowCountLbl">0</span>)</strong>
+            <p class="hint-text" style="margin-top:2px;">Remove the built-in "(Demo)" test entries cleanly before using your real Google Sheet.</p>
+          </div>
+          <button type="button" id="btnClearDemoRows" class="btn btn-danger-outline btn-sm">🧹 Clear Demo Entries</button>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:11.5px; color:#64748b;">Pending &amp; Reminder entries are never deleted here.</span>
+        <button type="button" class="btn btn-outline btn-sm" data-close="cleanArchiveModal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js?v=10"></script>
+</body>
+</html>
